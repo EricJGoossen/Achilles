@@ -1,3 +1,6 @@
+// Hand-written .arow scenes for tests that run through Simulation: joints,
+// archetypes, and sensor and actuator files.
+
 #pragma once
 
 #include <array>
@@ -8,15 +11,19 @@
 
 namespace achilles::test_support {
 
-// One joint of a hand-written .arow scene, for the sensing tests: every
-// field the registered algorithms read, with defaults for a massive,
-// welded, shapeless body at its parent's origin. Set what a test needs.
+// One joint of a hand-written .arow scene: every field the registered
+// algorithms read, with defaults for a welded, shapeless body (1 kg, 0.1 kg
+// m^2 about each axis, its center of mass at the joint) at its parent's
+// origin. Set what a test needs.
 struct SceneJoint {
   std::string name;
   std::string parent = "null";
   // Which subspace column 0 entry (row 0..5: roll, pitch, yaw, x, y, z) is
   // this joint's one degree of freedom; -1 welds it, 6 makes it free.
   int dof = -1;
+  // Its subspace's columns, each a spatial axis (roll, pitch, yaw, x, y, z),
+  // for a joint `dof` can't describe; when given, `dof` is ignored.
+  std::vector<std::array<float, 6>> columns;
   std::array<float, 3> translation = {0, 0, 0};
   std::array<float, 4> rotation = {1, 0, 0, 0};
   std::array<float, 6> velocity = {0, 0, 0, 0, 0, 0};
@@ -36,8 +43,18 @@ inline std::string List(const auto& values) {
   return out.str();
 }
 
-inline std::string Subspace(int dof) {
-  std::array<int, 36> s{};
+inline std::string Subspace(const SceneJoint& joint) {
+  std::array<float, 36> s{};
+  // Row-major, so column k of row i is entry i * 6 + k.
+  for (std::size_t k = 0; k < joint.columns.size(); ++k) {
+    for (std::size_t i = 0; i < 6; ++i) {
+      s[(i * 6) + k] = joint.columns[k][i];
+    }
+  }
+  if (!joint.columns.empty()) {
+    return List(s);
+  }
+  const int dof = joint.dof;
   if (dof == 6) {
     for (std::size_t i = 0; i < 6; ++i) {
       s[(i * 6) + i] = 1;
@@ -48,7 +65,11 @@ inline std::string Subspace(int dof) {
   return List(s);
 }
 
-inline std::string ActivationMask(int dof) {
+inline std::string ActivationMask(const SceneJoint& joint) {
+  if (!joint.columns.empty()) {
+    return "[" + std::to_string((1U << joint.columns.size()) - 1U) + "]";
+  }
+  const int dof = joint.dof;
   if (dof == 6) {
     return "[63]";
   }
@@ -80,8 +101,8 @@ inline std::string Archetype(
   for (const SceneJoint& joint : joints) {
     out << "  - name: " << joint.name << "\n    parent: " << joint.parent
         << "\n    fields:\n"
-        << "      joint_subspace: " << Subspace(joint.dof) << '\n'
-        << "      joint_activation_mask: " << ActivationMask(joint.dof) << '\n'
+        << "      joint_subspace: " << Subspace(joint) << '\n'
+        << "      joint_activation_mask: " << ActivationMask(joint) << '\n'
         << "      fixed_joint_transform: {translation: "
         << List(joint.translation) << ", rotation: " << List(joint.rotation)
         << "}\n"
@@ -111,6 +132,27 @@ inline std::string SensorFile(
 ) {
   std::ostringstream out;
   out << "sensor: " << name << "\nkind: " << kind
+      << "\nattach: {archetype: " << archetype << ", joint: " << joint << "}\n";
+  if (!config.empty()) {
+    out << "config:\n";
+    for (const std::string& line : config) {
+      out << "  " << line << '\n';
+    }
+  }
+  return out.str();
+}
+
+// An actuator file: `config` is the body of its config: block, each line
+// "key: value".
+inline std::string ActuatorFile(
+    const std::string& name,
+    const std::string& kind,
+    const std::string& archetype,
+    const std::string& joint,
+    const std::vector<std::string>& config = {}
+) {
+  std::ostringstream out;
+  out << "actuator: " << name << "\nkind: " << kind
       << "\nattach: {archetype: " << archetype << ", joint: " << joint << "}\n";
   if (!config.empty()) {
     out << "config:\n";

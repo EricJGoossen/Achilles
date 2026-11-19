@@ -95,7 +95,7 @@ struct BadBufferingTraits<BadBufferingField::kBad> {
 // Whether FieldBufferingT resolves at all -- a concept so a rejected policy
 // reads as `false` instead of a hard error.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
-concept BufferingResolves =
+concept FieldHasBuffering =
     requires { typename FieldBufferingT<EnumT, Traits, F>; };
 
 }  // namespace
@@ -158,11 +158,11 @@ TEST(ResolvedFieldBuffering, UsesExplicitlyDeclaredBuffering) {
 // not silently treated as undeclared (which would quietly single-buffer a
 // field its author meant to double-buffer).
 TEST(ResolvedFieldBuffering, RejectsADeclaredTypeThatIsNotABufferingPolicy) {
-  EXPECT_FALSE((BufferingResolves<
+  EXPECT_FALSE((FieldHasBuffering<
                 BadBufferingField,
                 BadBufferingTraits,
                 BadBufferingField::kBad>));
-  EXPECT_TRUE((BufferingResolves<
+  EXPECT_TRUE((FieldHasBuffering<
                BindingTestField,
                BindingTestTraits,
                BindingTestField::kGlobalBuffered>));

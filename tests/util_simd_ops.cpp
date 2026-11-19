@@ -1,9 +1,8 @@
 #include <gtest/gtest.h>
 
-// Emulated batches give this file the 4-, 8- and 32-lane widths TESTING.md
-// 9.4 asks for regardless of the build's native SIMD target; they have to
-// be switched on before xsimd is first included.
-#define XSIMD_WITH_EMULATED 1  // NOLINT(cppcoreguidelines-macro-usage)
+// Emulated batches give this file the 4-, 8- and 32-lane widths testing.md
+// 9.4 asks for regardless of the build's native SIMD target: tests/
+// CMakeLists.txt switches them on for this target.
 
 #include <array>
 #include <cstddef>

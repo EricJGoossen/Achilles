@@ -921,7 +921,7 @@ struct UpdateSearchOp : SolverOp {
 static_assert(engine::spec::OpLike<UpdateSearchOp>);
 static_assert(engine::spec::OpFitsViewLike<UpdateSearchOp, ContactSolverView>);
 
-// The constrained qacc, handed back to ABA's qdd for VI to integrate.
+// The constrained qacc, handed back to ABA's qdd for Euler to integrate.
 struct FinishSolveOp : SolverOp {
   static constexpr std::array<ArgData, 1> kInputs = {
       ArgData{FieldEnum::kQacc, ArgIndex::kTarget},

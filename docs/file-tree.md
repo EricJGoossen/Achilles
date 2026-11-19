@@ -312,8 +312,14 @@ Mirrors `include/`; see the `(.cpp)` marks above.
 - `registered_sim.hpp`: every hosted algorithm, built from real `.arow`.
 - `aba_reference.hpp`: hand-derived ABA reference cases.
 - `joint_row.hpp`: the row a joint lives at in ABA's views.
-- `sensing_scene.hpp`: hand-written scenes for sensor tests.
-- `shaft_scene.hpp`: a one-body shaft scene for actuator tests.
+- `sensing_scene.hpp`: hand-written `.arow` joints, archetypes, and sensor
+  and actuator files.
+- `arms_scene.hpp`: three copies of an arm carrying a gyroscope, for handle,
+  attachment-list and simulation tests.
+- `spinner_scene.hpp`: a freely spinning body carrying each sensor kind whose
+  reading that motion gives in closed form.
+- `shaft_scene.hpp`: a one-body shaft scene and a test motor, for actuator
+  tests.
 - `temp_dir.hpp`: a scratch directory removed on destruction.
 
 ## `examples/`

@@ -13,8 +13,11 @@
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
 #include "algorithms/sim_types.hpp"
+#include "domain/actuation/dc_motor.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
+#include "domain/sensing/encoder.hpp"
+#include "domain/sensing/gyroscope.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
 #include "interface/attachment_handle.hpp"
@@ -26,6 +29,9 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/aba_reference.hpp"
+#include "support/arms_scene.hpp"
+#include "support/sensing_scene.hpp"
+#include "support/shaft_scene.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
 
@@ -53,6 +59,7 @@ using achilles::test_support::ComputeAbaAcceleration;
 using achilles::test_support::ComputeAbaVelocity;
 using achilles::test_support::RevoluteZSubspace;
 using achilles::test_support::TempDir;
+namespace scene = achilles::test_support;
 
 using B = MathematicalT;
 
@@ -159,11 +166,11 @@ Acceleration SpatialAcceleration(Simulation& sim) {
 }
 
 // Reads kJointPosition/kJointVelocity back through ABA's OWN view --
-// deliberately not through VI's/PI's own View types -- so a passing
+// deliberately not through Euler's own View type -- so a passing
 // assertion against these actually proves the SharedAs wiring
 // (algorithms/shared_slots.hpp) is doing its job: if kJointVelocity/
-// kJointPosition weren't shared, ABA's own view would never see VI's/
-// PI's writes and would stay frozen at whatever the archetype originally
+// kJointPosition weren't shared, ABA's own view would never see Euler's
+// writes and would stay frozen at whatever the archetype originally
 // populated.
 Transform JointPosition(Simulation& sim) {
   return sim.Context()
@@ -464,13 +471,13 @@ TEST(Simulation, TorqueChangesAcceleration) {
   ));
 }
 
-// Proves the SharedAs wiring between ABA/VI/PI (algorithms/shared_slots.hpp)
-// actually connects the three algorithms into one real pipeline, rather
-// than each carving its own private, unconnected copy of
+// Proves the SharedAs wiring between ABA and Euler
+// (algorithms/shared_slots.hpp) actually connects the three algorithms into one
+// real pipeline, rather than each carving its own private, unconnected copy of
 // kJointVelocity/kJointPosition/kJointAcceleration -- reading
 // kJointPosition/kJointVelocity back through ABA's OWN view (see
 // JointPosition/JointVelocityField above) after real Step() calls must
-// reflect VI's/PI's writes, not the archetype's original populated
+// reflect Euler's writes, not the archetype's original populated
 // values.
 //
 // For this joint (a diagonal inertia -- SimpleInertia in
@@ -501,7 +508,7 @@ TEST(
   );
   auto inertia = AccumulateAbaInertia(velocity, tau, i_a_base, p_base);
   // ComputeAbaAcceleration returns the full SPATIAL acceleration `a`
-  // (kSpatialAcceleration = a_pre + S*qdd), not the generalized qdd VI/PI
+  // (kSpatialAcceleration = a_pre + S*qdd), not the generalized qdd Euler's ops
   // actually consume as kJointAcceleration/read via S themselves --
   // RevoluteZSubspace's single nonzero entry (row 2, column 0, see its
   // own comment) means that lift is exactly 1:1, so the generalized
@@ -913,4 +920,106 @@ TEST(SimulationClock, FailedStepLeavesTimeAlone) {
   Simulation sim;
   EXPECT_FALSE(sim.Step(0.01F));
   EXPECT_EQ(sim.Time(), 0.0);
+}
+
+// ---------------------------------------------------------------------------
+// Finding sensors and actuators
+// ---------------------------------------------------------------------------
+
+TEST(SimulationLookup, SensorRejectsAnUnknownNameOrInstance) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation sim;
+  ASSERT_TRUE(scene::LoadArms(dir, sim));
+  using achilles::domain::sensing::Gyroscope;
+  EXPECT_THROW((void)sim.Sensor<Gyroscope>("nope"), std::invalid_argument);
+  EXPECT_THROW(
+      (void)sim.Sensor<Gyroscope>("gyro", scene::kArmCopies),
+      std::invalid_argument
+  );
+}
+
+TEST(SimulationLookup, SensorRejectsTheWrongKind) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation sim;
+  ASSERT_TRUE(scene::LoadArms(dir, sim));
+  EXPECT_THROW(
+      (void)sim.Sensor<achilles::domain::sensing::Encoder>("gyro"),
+      std::invalid_argument
+  );
+}
+
+TEST(SimulationLookup, ActuatorRejectsTheWrongKind) {
+  TempDir dir;
+  Simulation sim;
+  ASSERT_TRUE(scene::LoadShaft(dir, sim, "angular", ""));
+  EXPECT_THROW(
+      (void)sim.Actuator<achilles::domain::actuation::DcMotor>("shaft_motor"),
+      std::invalid_argument
+  );
+}
+
+TEST(SimulationLookup, SensorThrowsBeforeInit) {
+  Simulation sim;
+  EXPECT_THROW(
+      (void)sim.Sensor<achilles::domain::sensing::Gyroscope>("gyro"),
+      std::runtime_error
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bad attachment files
+// ---------------------------------------------------------------------------
+
+TEST(SimulationAttachmentFiles, InitRemembersItsSeed) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation seeded;
+  ASSERT_TRUE(scene::LoadArms(dir, seeded, 42));
+  EXPECT_EQ(seeded.Seed(), 42U);
+}
+
+// A misspelled setting would otherwise silently do nothing.
+TEST(SimulationAttachmentFiles, AnUnknownSensorSettingFailsInit) {
+  TempDir dir;
+  scene::WriteArms(dir, {"perod: 0.1"});
+  Simulation sim;
+  EXPECT_FALSE(scene::LoadArms(dir, sim));
+}
+
+TEST(SimulationAttachmentFiles, AnUnknownActuatorSettingFailsInit) {
+  TempDir dir;
+  Simulation sim;
+  EXPECT_FALSE(
+      scene::LoadShaft(dir, sim, "dc_motor", scene::kShaftMotor + "  nope: 1\n")
+  );
+}
+
+TEST(SimulationAttachmentFiles, AnUnknownKindFailsInit) {
+  TempDir dir;
+  dir.Write(
+      "odd.arow", scene::SensorFile("odd", "no_such_kind", "arm", "link")
+  );
+  scene::WriteArms(dir, {}, {"odd.arow"});
+  Simulation sim;
+  EXPECT_FALSE(scene::LoadArms(dir, sim));
+}
+
+TEST(SimulationAttachmentFiles, TwoSensorsWithOneNameFailToLoad) {
+  TempDir dir;
+  dir.Write("twin.arow", scene::SensorFile("gyro", "gyroscope", "arm", "link"));
+  scene::WriteArms(dir, {}, {"twin.arow"});
+  Simulation sim;
+  EXPECT_FALSE(sim.LoadArowFile((dir.Path() / "world.arow").string()));
+}
+
+TEST(SimulationAttachmentFiles, ASensorOnAnUnknownJointFails) {
+  TempDir dir;
+  dir.Write(
+      "lost.arow", scene::SensorFile("lost", "gyroscope", "arm", "elbow")
+  );
+  scene::WriteArms(dir, {}, {"lost.arow"});
+  Simulation sim;
+  EXPECT_FALSE(scene::LoadArms(dir, sim));
 }

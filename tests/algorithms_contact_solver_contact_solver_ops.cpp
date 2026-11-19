@@ -26,8 +26,6 @@
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::contact_solver;
-using ContactActiveMask;
-using kSweptBoxContactSlots;
 
 namespace {
 

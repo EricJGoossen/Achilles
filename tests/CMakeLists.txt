@@ -58,6 +58,11 @@ foreach(_test_src ${ACHILLES_TEST_SOURCES})
     gtest_discover_tests(${target})
 endforeach()
 
+# Emulated batches give util_simd_ops the 4-, 8- and 32-lane widths
+# testing.md 9.4 asks for, whatever the build's native SIMD target; xsimd
+# reads the switch before it is first included.
+target_compile_definitions(util_simd_ops PRIVATE XSIMD_WITH_EMULATED=1)
+
 # tests/consumer, configured, built and run as its own project -- Achilles
 # included the way another repo includes it -- once without the GPU and,
 # when this build has it, once with. Same generator and compilers as this build; the nested build

@@ -42,4 +42,4 @@ which becomes the `JointTopology` and `JointLayout` the loop walks.
 
 - `ordering_plan.hpp` and `domain/topology/joint_topology.hpp` if the plan's shape
   changes.
-- `tests/engine_topology_orderings.cpp`, at lane sizes 4, 8 and 32.
+- `tests/policy_ordering_base_ordering.cpp`, at lane sizes 4, 8 and 32.

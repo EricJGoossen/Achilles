@@ -38,5 +38,5 @@ time, so each costs the same as a hand-written loop.
 ## When changing it
 
 - the source, range and scan policies for the building blocks.
-- `tests/engine_pass_traversals.cpp`, at lane sizes 4, 8 and 32, in both
+- `tests/policy_traversal_row_traversal.cpp`, at lane sizes 4, 8 and 32, in both
   directions.

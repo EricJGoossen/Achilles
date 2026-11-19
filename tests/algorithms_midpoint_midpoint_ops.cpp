@@ -12,7 +12,7 @@
 //   UpdateNextVelocityOp (qd_n, qdd)     -> qd_next = qd_n + qdd dt
 //   CommitOp             (S, q_n, qd_n, qd_next) -> committed (q, qd)
 // algorithms_midpoint_midpoint_step.cpp covers them through the real
-// View/traversal; algorithms_integrators.cpp covers the whole tick.
+// View/traversal; algorithms_step_lists.cpp covers the whole tick.
 //
 // All four overwrite their outputs: none of their incoming output values
 // is meaningful (see each Op's comment), so each test seeds the outputs

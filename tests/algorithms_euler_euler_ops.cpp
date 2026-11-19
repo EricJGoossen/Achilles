@@ -1,13 +1,28 @@
 #include <gtest/gtest.h>
 
-#include "algorithms/pi/pi_ops.hpp"
+#include "algorithms/euler/euler_ops.hpp"
 #include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
+// IntegrateVelocityOp wires SpatialAcceleration::Integrate (domain/spatial/
+// dual.hpp: `SpatialVelocity<T>(this->AsVector6() * dt)`) into a single
+// explicit-Euler velocity update: qd += qdd * dt. These tests confirm that
+// wiring -- right scale, right sign, accumulate rather than overwrite --
+// not an independent derivation of explicit Euler integration from first
+// principles; that's a top-to-bottom correctness file to design separately
+// (matches the scope aba_ops.cpp's own header comment describes).
+//
+// Every domain type here is instantiated at achilles::algorithms'
+// MathematicalT (xsimd::batch<float>), the only scalar shape this Op is
+// ever actually called with in production -- not float. Values are
+// broadcast uniformly across lanes and read back as whole batches;
+// per-lane independence is already covered generically for the underlying
+// math types (e.g. Vector3Batched), so it isn't re-proven here.
+//
 // IntegratePositionOp wires S*qd (lifting a joint's generalized velocity
 // into a real spatial twist -- the same lift PropagateVelocityOp performs
 // in aba_ops.cpp) into Transform::Exp/operator* to advance a pose. Unlike
-// IntegrateVelocityOp (algorithms_vi_vi_ops.cpp), this is not a vector
+// IntegrateVelocityOp (above), this is not a vector
 // accumulation: SE(3) doesn't compose additively, so most tests here
 // confirm composition (`*`) is used, not addition -- right operand order,
 // right frame (composed on the RIGHT of the existing pose, matching
@@ -17,13 +32,9 @@
 // answer for any joint with more than one active rotational DOF (see this
 // file's own header comment history / aba_data.hpp's kJointPosition
 // comment for why).
-//
-// Every domain type here is instantiated at achilles::algorithms'
-// MathematicalT (xsimd::batch<float>), the only scalar shape this Op is
-// ever actually called with in production.
 
 using namespace achilles::algorithms;
-using namespace achilles::algorithms::pi;
+using namespace achilles::algorithms::euler;
 
 namespace {
 
@@ -68,6 +79,67 @@ Matrix6x6 UniversalXYSubspace() {
 }
 
 }  // namespace
+
+// qdd == 0 means Integrate(dt) contributes exactly nothing, regardless of
+// dt -- the pre-existing velocity must survive unchanged, proving the Op
+// doesn't zero or otherwise disturb its output when there's nothing to add.
+TEST(IntegrateVelocityOpTest, ZeroAccelerationLeavesVelocityUnchanged) {
+  Acceleration qdd = Acceleration::Zero();
+  Velocity qd_initial(
+      Vector3(B(0.1F), B(0.2F), B(0.3F)), Vector3(B(0.4F), B(0.5F), B(0.6F))
+  );
+  Velocity qd_out = qd_initial;
+
+  IntegrateVelocityOp op(0.5F);
+  op(qdd, &qd_out);
+
+  EXPECT_TRUE(BatchTrue(qd_out.IsApprox(qd_initial)));
+}
+
+// dt == 0 means no time has passed -- velocity must survive unchanged no
+// matter how large the acceleration is. Distinct from the zero-acceleration
+// case above: this exercises the dt argument's own zero, not qdd's.
+TEST(IntegrateVelocityOpTest, ZeroDtLeavesVelocityUnchanged) {
+  Acceleration qdd(
+      Vector3(B(10.0F), B(-5.0F), B(2.0F)), Vector3(B(1.0F), B(1.0F), B(1.0F))
+  );
+  Velocity qd_initial(
+      Vector3(B(0.1F), B(0.2F), B(0.3F)), Vector3(B(0.4F), B(0.5F), B(0.6F))
+  );
+  Velocity qd_out = qd_initial;
+
+  IntegrateVelocityOp op(0.0F);
+  op(qdd, &qd_out);
+
+  EXPECT_TRUE(BatchTrue(qd_out.IsApprox(qd_initial)));
+}
+
+// Nonzero acceleration and dt: qd_out must equal the pre-existing velocity
+// plus qdd*dt, recomputed independently via Vector6's own scalar multiply
+// (domain_math_vector6.cpp) rather than by calling Integrate again. The
+// pre-existing nonzero value must still be present in the result -- proving
+// += (accumulate into whatever the View already held), not = (overwrite) --
+// see testing.md 9.2 on overwrite-vs-accumulate coverage.
+TEST(
+    IntegrateVelocityOpTest, AccumulatesScaledAccelerationOntoExistingVelocity
+) {
+  Acceleration qdd(
+      Vector3(B(2.0F), B(-1.0F), B(0.5F)), Vector3(B(-3.0F), B(4.0F), B(0.0F))
+  );
+  Velocity qd_initial(
+      Vector3(B(0.1F), B(0.2F), B(0.3F)), Vector3(B(0.4F), B(0.5F), B(0.6F))
+  );
+  Velocity qd_out = qd_initial;
+  B dt(0.1F);
+
+  IntegrateVelocityOp op(0.1F);
+  op(qdd, &qd_out);
+
+  Velocity expected_delta(qdd.AsVector6() * dt);
+  Velocity expected = qd_initial + expected_delta;
+
+  EXPECT_TRUE(BatchTrue(qd_out.IsApprox(expected)));
+}
 
 // qd == 0 means the incremental Transform::Exp is Exp(0) == Identity, so
 // composing it on must leave the existing pose exactly unchanged --

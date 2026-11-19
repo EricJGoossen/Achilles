@@ -35,4 +35,4 @@ instance or a whole SIMD batch at once. Every field's traits name an
 ## When changing it
 
 - [file-formats.md](../conventions/file-formats.md) if a leaf order changes.
-- `tests/engine_assembler.cpp`.
+- `tests/engine_assembly_assembler.cpp`.

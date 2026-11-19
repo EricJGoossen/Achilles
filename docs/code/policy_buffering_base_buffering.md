@@ -36,4 +36,4 @@ swapped by flipping its group's parity.
 ## When changing it
 
 - `engine/view/view.hpp` and `sim_allocator.hpp`.
-- `tests/engine_memory_buffering_policy.cpp`.
+- `tests/policy_buffering_base_buffering.cpp`.

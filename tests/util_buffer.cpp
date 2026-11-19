@@ -67,28 +67,32 @@ TEST(BufferIsAlignedTo, FalseForAlignmentLargerThanConstructed) {
 TEST(BufferMove, MoveConstructionTransfersOwnershipAndClearsSource) {
   Buffer original(128, 16);
   std::byte* original_data = original.Data();
+  // The moved-from state is what's under test, read through a name the
+  // move doesn't touch.
+  const Buffer& moved_from = original;
 
   Buffer moved(std::move(original));
 
   EXPECT_EQ(moved.Data(), original_data);
   EXPECT_EQ(moved.Bytes(), 128U);
   EXPECT_EQ(moved.Alignment(), 16U);
-  EXPECT_EQ(original.Data(), nullptr);  // NOLINT
-  EXPECT_EQ(original.Bytes(), 0U);
+  EXPECT_EQ(moved_from.Data(), nullptr);
+  EXPECT_EQ(moved_from.Bytes(), 0U);
 }
 
 TEST(BufferMove, MoveAssignmentReleasesPreviousStorageAndTransfersNew) {
   Buffer target(32, 8);
   Buffer source(64, 16);
   std::byte* source_data = source.Data();
+  const Buffer& moved_from = source;
 
   target = std::move(source);
 
   EXPECT_EQ(target.Data(), source_data);
   EXPECT_EQ(target.Bytes(), 64U);
   EXPECT_EQ(target.Alignment(), 16U);
-  EXPECT_EQ(source.Data(), nullptr);  // NOLINT
-  EXPECT_EQ(source.Bytes(), 0U);
+  EXPECT_EQ(moved_from.Data(), nullptr);
+  EXPECT_EQ(moved_from.Bytes(), 0U);
 }
 
 // operator= must guard against `this == &other`: without the check,

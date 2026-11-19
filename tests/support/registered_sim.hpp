@@ -80,7 +80,7 @@ inline std::string Dof0LimitFields(
 }
 
 // Unit mass with its center 0.5 along X, Izz about the joint 0.26 (see
-// algorithms_integrators.cpp's kPendulumInertia): under PendulumConfig's
+// algorithms_step_lists.cpp's kPendulumInertia): under PendulumConfig's
 // gravity, qdd = kPendulumK cos(theta) with no constraint.
 inline const char* const kPendulumInertia =
     "[1, 0.5,0,0, 0.01,0.26,0.26, 0,0,0]";

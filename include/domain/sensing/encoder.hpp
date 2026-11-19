@@ -92,7 +92,7 @@ class Encoder : public Sensor<
   }
 
   Encoder() = default;
-  // Throws std::invalid_argument for a zero axis.
+  // Requires: WhyInvalid(params) is empty.
   Encoder(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
     assert(!WhyInvalid(params_) && "Encoder: invalid params.");

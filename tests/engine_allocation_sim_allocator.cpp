@@ -84,7 +84,7 @@ struct SharedFieldTraits<SharedField::kOutput> {
   using Ordering = TopologicalOrdering;
   using Layout = PlanarLayout;
 };
-static_assert(achilles::engine::
+static_assert(achilles::engine::spec::
                   FieldTraitsLike<SharedField, SharedFieldTraits>);
 
 enum class SecondField : std::uint8_t { kSharedAgain, kCount };
@@ -99,7 +99,7 @@ struct SecondFieldTraits<SecondField::kSharedAgain> {
   using Ordering = TopologicalOrdering;
   using Layout = PlanarLayout;
 };
-static_assert(achilles::engine::
+static_assert(achilles::engine::spec::
                   FieldTraitsLike<SecondField, SecondFieldTraits>);
 
 // One root archetype, 2 instances, a 2-joint tree (joint 1 is the child of

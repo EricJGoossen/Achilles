@@ -37,8 +37,8 @@ namespace achilles::algorithms::joint_limit {
 // kLimitActive saying which rows are real.
 //
 // A joint's coordinate along DOF k is theta_k = s_k . Log(q) -- s_k being
-// S's column k and Log Transform::Exp's inverse, so for a joint PI only ever
-// moves along s_k (a hinge, a slide) it's exactly the angle or offset PI
+// S's column k and Log Transform::Exp's inverse, so for a joint Euler only ever
+// moves along s_k (a hinge, a slide) it's exactly the angle or offset Euler
 // accumulated. For a joint with several rotational DOFs (a ball, a free
 // joint) it's that DOF's component of the rotation vector, so the limits
 // are a box in rotation-vector space rather than MuJoCo's ball-joint cone.

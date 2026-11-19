@@ -115,7 +115,7 @@ struct ABAFieldTraits<ABAField::kRigidBodyInertia> {
 };
 template <>
 struct ABAFieldTraits<ABAField::kJointPosition> {
-  // SharedAs = JointPositionSlot so PI's own IntegratePositionOp is
+  // SharedAs = JointPositionSlot so Euler's IntegratePositionOp is
   // mutating this exact block, not a private, unconnected copy (see
   // shared_slots.hpp).
   using Assembler = TransformAssembler<ScalarOperationT>;
@@ -126,7 +126,7 @@ struct ABAFieldTraits<ABAField::kJointPosition> {
 };
 template <>
 struct ABAFieldTraits<ABAField::kJointVelocity> {
-  // SharedAs = JointVelocitySlot so VI's IntegrateVelocityOp and PI's
+  // SharedAs = JointVelocitySlot so Euler's IntegrateVelocityOp and
   // IntegratePositionOp both read/write this exact block.
   using Assembler = SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
@@ -228,7 +228,7 @@ struct ABAFieldTraits<ABAField::kJointBiasForce> {
 };
 template <>
 struct ABAFieldTraits<ABAField::kJointAcceleration> {
-  // SharedAs = JointAccelerationSlot so VI's own IntegrateVelocityOp reads
+  // SharedAs = JointAccelerationSlot so Euler's IntegrateVelocityOp reads
   // this exact block rather than a private, unconnected copy.
   using Assembler = SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;

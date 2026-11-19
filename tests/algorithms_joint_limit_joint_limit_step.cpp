@@ -26,9 +26,10 @@
 // whatever pose ABA's (shared) kJointPosition holds now. What's under test
 // here is that wiring -- every joint's rows written, at its own row, from
 // this tick's pose. That it runs as part of the collision pipeline is
-// algorithms_integrators.cpp's to check.
+// algorithms_step_lists.cpp's to check.
 
 using namespace achilles::algorithms;
+using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::Dof0LimitFields;
 using achilles::test_support::kPendulumInertia;

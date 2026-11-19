@@ -139,8 +139,7 @@ class Lidar
   }
 
   Lidar() = default;
-  // Throws std::invalid_argument for no beams, more than kLidarMaxBeams, or
-  // an empty range interval.
+  // Requires: WhyInvalid(params) is empty.
   Lidar(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
     assert(!WhyInvalid(params_) && "Lidar: invalid params.");

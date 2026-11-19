@@ -44,6 +44,7 @@ using namespace achilles::algorithms::aba;
 using achilles::domain::archetype::Archetype;
 using achilles::domain::layout::JointRef;
 using achilles::engine::allocation::SimAllocator;
+using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::AbaInertiaOutputs;
 using achilles::test_support::AbaVelocityOutputs;
@@ -110,7 +111,7 @@ void PopulateRevoluteZJoint(
   // kJointPosition holds the joint's own pose (x_joint), not raw
   // generalized coordinates -- lift q0 through the subspace into a real
   // twist and exponentiate it, the same way IntegratePositionOp
-  // (pi_ops.hpp) builds/maintains this field in a real simulation loop.
+  // (euler_ops.hpp) builds/maintains this field in a real simulation loop.
   Vector6 q_coords(q0, B(0.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F));
   Transform x_joint = Transform::Exp(Velocity(RevoluteZSubspace() * q_coords));
   view.Store<ABAField::kJointPosition, B>(group, x_joint);

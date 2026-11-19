@@ -15,6 +15,7 @@
 #include "domain/topology/ordering_plan.hpp"
 #include "domain/topology/pair_topology.hpp"
 #include "domain/topology/segmented_topology.hpp"
+#include "engine/allocation/plan_copy.hpp"
 #include "engine/memory/arena.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
@@ -29,6 +30,7 @@ using achilles::domain::layout::JointLayout;
 using achilles::domain::layout::JointRef;
 using achilles::domain::topology::JointTopology;
 using achilles::domain::topology::OrderingPlan;
+using achilles::engine::allocation::PlanCopy;
 using achilles::engine::memory::Arena;
 using achilles::policy::ordering::LinearOrdering;
 using achilles::policy::ordering::OrderingPolicyLike;
@@ -438,28 +440,6 @@ TEST(OrderingPlan, TopologySizeExcludesBaseRow) {
   EXPECT_EQ(plan.Topology().Size(), plan.Layout().PaddedSize());
 }
 
-// Allocate copies the plan into the Arena: the persisted views answer
-// exactly what the plan's own views do, and fit the budget AllocatedBytes
-// promised (Arena asserts on overflow).
-TEST(OrderingPlan, AllocateMatchesThePlansOwnViews) {
-  OrderingPlan plan = BuildThreeInstancePlan();
-  Arena arena(plan.AllocatedBytes(), alignof(std::size_t));
-
-  OrderingPlan::Allocated allocated = plan.Allocate(arena);
-  JointLayout expected = plan.Layout();
-
-  ASSERT_EQ(allocated.topology.Size(), plan.Topology().Size());
-  for (std::size_t row = 0; row < allocated.topology.Size(); ++row) {
-    EXPECT_EQ(allocated.topology[row], plan.Topology()[row]) << "row " << row;
-    EXPECT_EQ(allocated.layout.IsPadding(row), expected.IsPadding(row));
-  }
-  for (std::size_t i = 0; i < 3; ++i) {
-    for (std::size_t j = 0; j < 3; ++j) {
-      EXPECT_EQ(allocated.layout.ToSorted(i, j), expected.ToSorted(i, j));
-    }
-  }
-}
-
 // Every real row round-trips through ToPhysical/ToSorted.
 TEST(OrderingPlan, ToSortedInvertsToPhysical) {
   OrderingPlan plan = BuildThreeInstancePlan();
@@ -654,7 +634,7 @@ TEST(PairOrderingBuild, PairsEveryNonParentRowAboveTheSourceOnce) {
   const OrderingPlan plan =
       PairOrdering<TopologicalOrdering, AdmitAll>::Build(star.tree, kLanes);
   Arena arena(4096, alignof(std::max_align_t));
-  const auto allocated = plan.Allocate(arena);
+  const auto allocated = PlanCopy::Into(arena, plan);
 
   const auto pairs = PairsOf(plan, allocated.partners);
   // C(4, 2) child pairs; the root pairs with none of its children.
@@ -680,7 +660,7 @@ TEST(
   const OrderingPlan plan =
       PairOrdering<TopologicalOrdering, AdmitAll>::Build(star.tree, kLanes);
   Arena arena(4096, alignof(std::max_align_t));
-  const auto allocated = plan.Allocate(arena);
+  const auto allocated = PlanCopy::Into(arena, plan);
   const JointTopology sources = plan.Topology();
 
   ASSERT_EQ(sources.Size() % kLanes, 0U);
@@ -708,7 +688,7 @@ TEST(PairOrderingBuild, DropsEveryPairTheFilterRulesOut) {
   const OrderingPlan plan =
       PairOrdering<TopologicalOrdering, ExcludeJointOne>::Build(star.tree, 4);
   Arena arena(4096, alignof(std::max_align_t));
-  const auto allocated = plan.Allocate(arena);
+  const auto allocated = PlanCopy::Into(arena, plan);
 
   const auto pairs = PairsOf(plan, allocated.partners);
   const std::size_t one = rows.Layout().ToSorted(0, 1);

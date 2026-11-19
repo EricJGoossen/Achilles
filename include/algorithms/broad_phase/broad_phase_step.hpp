@@ -30,7 +30,7 @@ namespace achilles::algorithms::broad_phase {
 // Step like aba::ABAStep rather than an base::EveryRowStep, since its
 // pair pass is driven by the topology, not by view.Size().
 //
-// ComputeSweptBoxBoundsOp first: like VI/PI, it reads/writes each row
+// ComputeSweptBoxBoundsOp first: like Euler's steps, it reads/writes each row
 // independently -- a body's world bound depends only on its own already-
 // propagated kWorldTransform, never on its parent's -- so ForwardBatched is
 // a LinearTraversal rather than a TreeTraversal. Then TestBoundsOverlapOp,

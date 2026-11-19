@@ -36,4 +36,4 @@ parity per buffer group. Also runs step lists.
 ## When changing it
 
 - `sim_allocator.hpp`, which must build the tuples this file declares.
-- `tests/engine_pass_sim_context.cpp`.
+- `tests/engine_context_sim_context.cpp`.

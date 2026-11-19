@@ -85,7 +85,7 @@ struct AlgorithmOrderings<engine::Algorithm<EnumT, Traits>> {
 }  // namespace detail
 
 // Every distinct ordering policy named by any field of any of Algorithms...,
-// de-duplicated -- two algorithms sharing the same policy (e.g. ABA and VI
+// de-duplicated -- two algorithms sharing the same policy (e.g. ABA and Euler
 // both naming TopologicalOrdering, see algorithms/euler/euler_data.hpp)
 // collapse to one entry, since TopologyFor<Policy> only ever needs one
 // JointTopology per policy no matter how many fields share it. Public, not

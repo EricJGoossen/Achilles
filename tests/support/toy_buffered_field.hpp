@@ -48,7 +48,7 @@ template <>
 struct ToyBufferedFieldTraits<ToyBufferedField::kCommand> {
   using Assembler = algorithms::Vector3Assembler<float>;
   using SharedAs = ToyCommandSlot;
-  using Buffering = engine::memory::
+  using Buffering = policy::buffering::
       DoubleBuffering<ToyCommandSlot, policy::buffering::BufferSide::kRead>;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "command";
@@ -58,7 +58,7 @@ struct ToyBufferedFieldTraits<ToyBufferedField::kState> {
   using Assembler = algorithms::Vector3Assembler<float>;
   using Layout = policy::layout::PlanarLayout;
 };
-static_assert(engine::
+static_assert(engine::spec::
                   FieldTraitsLike<ToyBufferedField, ToyBufferedFieldTraits>);
 
 using ToyBufferedView =

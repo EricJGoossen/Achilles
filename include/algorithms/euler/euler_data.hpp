@@ -65,7 +65,7 @@ struct EulerFieldTraits<EulerField::kJointAcceleration> {
 template <>
 struct EulerFieldTraits<EulerField::kJointVelocity> {
   // SharedAs = JointVelocitySlot so this is the same block ABA reads as
-  // qd and PI both reads and integrates from.
+  // qd and the position update reads, after the kick integrates it.
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;

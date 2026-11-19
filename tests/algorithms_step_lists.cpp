@@ -466,11 +466,11 @@ static_assert(std::is_same_v<
                   TypeList<
                       ABAStep,
                       achilles::algorithms::contact_solver::InvWeightStep>,
-                  achilles::algorithms::attachment::AttachmentSetup>>);
+                  achilles::algorithms::AttachmentSetup>>);
 
 // A pendulum dropped from horizontal swings far past 0.5 rad free (see
 // IntegratorPendulum above); with an upper limit at 0.5 rad, semi-implicit
-// Euler's tick -- ABA, collision, the solve, then VI/PI integrating the
+// Euler's tick -- ABA, collision, the solve, then Euler integrating the
 // constrained qacc -- holds it there: it may sink into the soft limit
 // briefly on impact, but comes to rest at it.
 TEST(IntegratorJointLimit, SemiImplicitEulerHoldsAPendulumAtItsLimit) {

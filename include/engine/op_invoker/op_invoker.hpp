@@ -56,7 +56,7 @@ namespace achilles::engine::op_invoker {
 //
 // Op is borrowed, not copied: operator() is const, so the invoker never
 // needs its own copy to call through -- it just binds a reference to
-// whatever instance the caller (RunPass/RunSeed) already has, for however
+// whatever instance the caller (RunPass) already has, for however
 // large an Op's configured state grows.
 template <spec::OpLike Op, typename View>
   requires spec::ViewLike<View, typename Op::FieldEnum>

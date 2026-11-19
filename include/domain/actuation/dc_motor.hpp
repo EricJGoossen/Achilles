@@ -143,10 +143,7 @@ class DcMotor : public Actuator<
   }
 
   DcMotor() = default;
-  // Throws std::invalid_argument for a motor that can't turn or whose math has
-  // no answer: a torque constant, bus voltage, current limit, resistance, gear
-  // ratio or Coulomb smoothing that isn't positive, an efficiency outside
-  // (0, 1], or a negative back-EMF constant or friction.
+  // Requires: WhyInvalid(params) is empty.
   DcMotor(
       AttachmentOptions options,
       const domain::math::Vector3<float>& axis,

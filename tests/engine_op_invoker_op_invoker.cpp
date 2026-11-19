@@ -22,7 +22,6 @@ using achilles::domain::math::Scalar;
 using achilles::domain::math::Vector3;
 using achilles::engine::allocation::SimAllocator;
 using achilles::engine::op_invoker::OpInvoker;
-using achilles::engine::op_invoker::SingleOpInvoker;
 using achilles::engine::spec::ArgData;
 using achilles::engine::spec::ArgIndex;
 using achilles::engine::spec::OpFitsViewLike;
@@ -66,9 +65,8 @@ struct CombineOp {
 static_assert(OpLike<CombineOp>);
 static_assert(OpFitsViewLike<CombineOp, ToyView>);
 
-// Empty kInputs, one output -- the shape RunSeed/SingleOpInvoker exist
-// for (see algorithm_step.hpp: "a SeedBaseOp carrying real gravity/base-
-// velocity state").
+// Empty kInputs, one output -- a seed op's shape (aba_ops.hpp's SeedBaseOp,
+// carrying real gravity/base-velocity state).
 struct SeedPositionOp {
   using FieldEnum = ToyField;
 
@@ -110,10 +108,7 @@ static_assert(OpLike<AccumulateIntoParentOp>);
 static_assert(OpFitsViewLike<AccumulateIntoParentOp, ToyView>);
 
 // Same `+=`-onto-the-view shape as AccumulateIntoParentOp, but for
-// SingleOpInvoker's single-index operator() (ArgIndex::kTarget, the
-// target doubling as its own source) -- a separate entry point from
-// OpInvoker::operator(), so it needed the same
-// load-before-store fix and deserves its own regression test.
+// a call with the target doubling as its own source (ArgIndex::kTarget).
 struct AccumulateAtTargetOp {
   using FieldEnum = ToyField;
 
@@ -315,13 +310,13 @@ TEST(OpInvoker, AccumulatesWhenMultipleCallsTargetTheSameParent) {
   )));
 }
 
-TEST(SingleOpInvokerTest, WritesOnlyTheGivenTargetIndex) {
+TEST(OpInvoker, TargetAsItsOwnSourceWritesOnlyThatIndex) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
 
   SeedPositionOp op;
-  SingleOpInvoker<SeedPositionOp, ToyView> invoker(view, op);
-  invoker(2);
+  OpInvoker<SeedPositionOp, ToyView> invoker(view, op);
+  invoker(2, std::size_t{2});
 
   EXPECT_TRUE((view.Load<ToyField::kPosition, float>(2).IsApprox(
       Vector3<float>(9.0F, 9.0F, 9.0F)
@@ -333,10 +328,10 @@ TEST(SingleOpInvokerTest, WritesOnlyTheGivenTargetIndex) {
 
 // Regression test for the same zero-init bug as
 // OpInvoker.AccumulatesWhenMultipleCallsTargetTheSameParent, but through
-// SingleOpInvoker's single-index Invoke overload: two calls to the same
+// the target as its own source: two calls to the same
 // target index with a `+=` op must sum, not have the second call's fresh
 // zero clobber the first call's result.
-TEST(SingleOpInvokerTest, AccumulatesAcrossMultipleCallsToTheSameTarget) {
+TEST(OpInvoker, AccumulatesAcrossMultipleCallsToTheSameTarget) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
 
@@ -344,9 +339,9 @@ TEST(SingleOpInvokerTest, AccumulatesAcrossMultipleCallsToTheSameTarget) {
   view.Store<ToyField::kPosition, float>(2, Vector3<float>(1.0F, 0.0F, 0.0F));
 
   AccumulateAtTargetOp op;
-  SingleOpInvoker<AccumulateAtTargetOp, ToyView> invoker(view, op);
-  invoker(2);
-  invoker(2);
+  OpInvoker<AccumulateAtTargetOp, ToyView> invoker(view, op);
+  invoker(2, std::size_t{2});
+  invoker(2, std::size_t{2});
 
   EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(2).IsApprox(
       Vector3<float>(102.0F, 0.0F, 0.0F)
@@ -371,27 +366,6 @@ TEST(OpInvoker, InitializeAccumulatesOntoTheStoredValue) {
   EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(0).IsApprox(
       Vector3<float>(102.0F, 0.0F, 0.0F)
   )));
-}
-
-// Same as above through SingleOpInvoker::Initialize -- a separate class
-// from OpInvoker, so a separate shape per TESTING.md 9.2, even though both
-// reach the same OpInitInvoker underneath today.
-TEST(SingleOpInvokerTest, InitializeAccumulatesOntoTheStoredValue) {
-  SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
-  ToyView view = sim.ViewFor<ToyAlgorithm>();
-
-  view.Store<ToyField::kVelocity, float>(1, Vector3<float>(100.0F, 0.0F, 0.0F));
-
-  AccumulateOnInitializeOp op;
-  SingleOpInvoker<AccumulateOnInitializeOp, ToyView> invoker(view, op);
-  invoker.Initialize(1);
-  invoker.Initialize(1);
-
-  EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(1).IsApprox(
-      Vector3<float>(102.0F, 0.0F, 0.0F)
-  )));
-  // Initialize only touches the base index it was given.
-  EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(0).IsZero()));
 }
 
 // A batched output of a GlobalIndexing field is a reduction: each call
@@ -465,15 +439,15 @@ TEST(OpInvoker, BroadcastOutputStoresOnTopOfAnEarlierGroupOutput) {
 // A scalar output of a GlobalIndexing field is an ordinary read/write
 // output at index 0: it starts from the stored value, and is overwritten
 // with whatever the Op leaves there.
-TEST(SingleOpInvokerTest, ScalarGlobalOutputReadsAndWritesTheValuePlainly) {
+TEST(OpInvoker, ScalarGlobalOutputReadsAndWritesTheValuePlainly) {
   SimAllocator<ToyReduceAlgorithm> sim = MakeToyReduceSim(4);
   ToyReduceView view = sim.ViewFor<ToyReduceAlgorithm>();
   view.Store<ToyReduceField::kTotal, float>(0, Scalar<float>(3.0F));
 
   DoubleTotalOp op;
-  SingleOpInvoker<DoubleTotalOp, ToyReduceView> invoker(view, op);
-  invoker(0);
-  invoker(0);
+  OpInvoker<DoubleTotalOp, ToyReduceView> invoker(view, op);
+  invoker(0, std::size_t{0});
+  invoker(0, std::size_t{0});
 
   EXPECT_FLOAT_EQ((view.Load<ToyReduceField::kTotal, float>(0).Value()), 12.0F);
 }

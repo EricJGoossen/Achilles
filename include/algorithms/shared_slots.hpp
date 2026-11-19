@@ -12,12 +12,12 @@ namespace achilles::algorithms {
 // Naming the same tag as another field's own SharedAs is what makes
 // SimAllocator carve that field's block exactly once and hand every Algorithm
 // naming it the same underlying memory -- without it, e.g. ABA's own
-// kJointVelocity and VI's own kJointVelocity would each get their own private,
-// unconnected block, and VI's integrated result would never actually reach
-// ABA's next tick.
+// kJointVelocity and Euler's own kJointVelocity would each get their own
+// private, unconnected block, and Euler's integrated result would never
+// actually reach ABA's next tick.
 //
 // Declared here, in their own header, rather than inside any one
-// algorithm's own data header (aba_data.hpp/vi_data.hpp/pi_data.hpp) --
+// algorithm's own data header (aba_data.hpp, euler_data.hpp) --
 // every one of those needs to name the same type identity, and none of
 // them is a natural owner of a tag the others also depend on.
 //

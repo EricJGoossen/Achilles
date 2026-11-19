@@ -99,16 +99,6 @@ class AttachmentSettings {
     return {Scalar("period", 0.0F)};
   }
 
-  // Where a sensor sits on its body: its `mount`, a pose in the body's frame,
-  // identity when absent.
-
-  // One error model (error::ErrorModel), from the settings named
-  // `prefix` + scale_error, bias, bias_instability (the random walk's
-  // density), noise_density, noise_sigma, range, resolution and delay_samples
-  // -- each
-  // left off when absent. A three-axis model's scale_error and bias take
-  // three numbers.
-
   // Throws for any setting no read asked for.
   void Finish() const {
     for (std::size_t i = 0; i < entries_.size(); ++i) {

@@ -26,14 +26,14 @@
 
 // KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
 // into a real VerletView via a real SimAllocator, the same way
-// algorithms_vi_vi_step.cpp exercises VIStep. What's under test here is the
-// Step-level wiring -- which field each Step reads and writes, and which
-// dt it hands its Op (DtFraction * dt for a kick, the full dt for the
+// algorithms_euler_euler_step.cpp exercises VelocityStep. What's under test
+// here is the Step-level wiring -- which field each Step reads and writes, and
+// which dt it hands its Op (DtFraction * dt for a kick, the full dt for the
 // drift) -- not the per-row math, which algorithms_verlet_verlet_ops.cpp
 // covers. The full Verlet tick (these Steps interleaved with ABA) is
-// covered by algorithms_integrators.cpp.
+// covered by algorithms_step_lists.cpp.
 //
-// As in algorithms_vi_vi_step.cpp, every archetype is a flat set of
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
 // independent single-joint roots, and values are written one per lane
 // GROUP (a batched Store writes a whole group at once).
 
@@ -42,6 +42,7 @@ using namespace achilles::algorithms::verlet;
 using achilles::domain::archetype::Archetype;
 using achilles::domain::layout::JointRef;
 using achilles::engine::allocation::SimAllocator;
+using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
 
 namespace {
@@ -166,7 +167,7 @@ TEST(VerletDriftStep, DriftsPositionByTheFullDtAndLeavesVelocity) {
 
 // More than one lane group: proves the Step's traversal walks every group
 // view.Size() covers, not just group 0 (see the matching
-// VIStep.MultipleJointsAcrossLaneGroupsIntegrateIndependently).
+// EulerVelocityStep.MultipleJointsAcrossLaneGroupsIntegrateIndependently).
 TEST(VerletKickStep, KicksEveryLaneGroupIndependently) {
   std::size_t instance_count = Lane() * 2;
   SimAllocator<VerletAlgorithm> sim = MakeSim(instance_count);

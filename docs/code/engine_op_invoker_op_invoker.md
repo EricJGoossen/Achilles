@@ -37,5 +37,5 @@ rows, memory or traversals.
 
 - `engine/spec/op_contract.hpp` and [algorithms.md](../conventions/algorithms.md)
   if the argument order or contract changes.
-- `tests/engine_pass_op_invoker.cpp`; every overload and both output kinds
+- `tests/engine_op_invoker_op_invoker.cpp`; every overload and both output kinds
   need a test ([testing.md](../conventions/testing.md) §9.2).

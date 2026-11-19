@@ -405,14 +405,14 @@ using TwoSpaceView = achilles::engine::view::View<
         LinearOrdering>>;
 
 template <typename V>
-concept HasSize = requires(const V& view) { view.Size(); };
+concept ViewHasSize = requires(const V& view) { view.Size(); };
 
 }  // namespace
 
 static_assert(TwoSpaceView::kNumOrderings == 2);
-static_assert(!HasSize<TwoSpaceView>, "two row orders have no one Size()");
+static_assert(!ViewHasSize<TwoSpaceView>, "two row orders have no one Size()");
 static_assert(ToyView::kNumOrderings == 1);
-static_assert(HasSize<ToyView>);
+static_assert(ViewHasSize<ToyView>);
 
 TEST(ViewRowCounts, EachFieldIsSizedByItsOwnOrderingsCount) {
   std::array<float, 4> bodies{};

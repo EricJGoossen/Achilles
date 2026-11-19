@@ -32,4 +32,4 @@ and pair orderings.
 ## When changing it
 
 - `policy/traversal/` and `policy/ordering/`.
-- `tests/domain_joint_topology.cpp`.
+- `tests/domain_topology_joint_topology.cpp`.

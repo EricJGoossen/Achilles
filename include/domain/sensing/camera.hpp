@@ -181,8 +181,7 @@ class BasicCamera : public Sensor<
   }
 
   BasicCamera() = default;
-  // Throws std::invalid_argument for an image outside [1, MaxW] x
-  // [1, MaxH], a field of view outside (0, pi), or an empty depth range.
+  // Requires: WhyInvalid(params) is empty.
   BasicCamera(AttachmentOptions options, const Params& params)
       : Base(options), params_(params) {
     assert(!WhyInvalid(params_) && "Camera: invalid params.");

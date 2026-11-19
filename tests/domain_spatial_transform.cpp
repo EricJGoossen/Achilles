@@ -260,7 +260,7 @@ TEST(TransformLog, IsRotationLogThenTranslation) {
 
 // The defining round trips, both directions: Exp(Log(x)) == x, and
 // Log(Exp(v)) == v for a rotation inside half a turn -- what lets the
-// joint-limit detector read a joint's coordinate back out of the pose PI
+// joint-limit detector read a joint's coordinate back out of the pose Euler
 // integrated with Exp.
 TEST(TransformLog, RoundTripsWithExp) {
   Transform<float> x = ArbitraryTransform();
@@ -272,7 +272,6 @@ TEST(TransformLog, RoundTripsWithExp) {
   SpatialVelocity<float> v(
       Vector3<float>(0.2F, 0.1F, -0.4F), Vector3<float>(3.0F, -1.0F, 2.0F)
   );
-  EXPECT_TRUE(Transform<float>::Exp(v).Log().AsVector6().IsApprox(
-      v.AsVector6()
-  ));
+  EXPECT_TRUE(Transform<float>::Exp(v).Log().AsVector6().IsApprox(v.AsVector6())
+  );
 }

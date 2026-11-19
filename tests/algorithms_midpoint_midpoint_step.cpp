@@ -28,9 +28,9 @@
 // the Step-level wiring -- which fields each Step reads and writes, and the
 // dt it hands its Op -- not the per-row math
 // (algorithms_midpoint_midpoint_ops.cpp) or the full fixed-point tick with
-// ABA (algorithms_integrators.cpp).
+// ABA (algorithms_step_lists.cpp).
 //
-// As in algorithms_vi_vi_step.cpp, every archetype is a flat set of
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
 // independent single-joint roots, and values are written one per lane GROUP
 // (a batched Store writes a whole group at once). No archetype data is
 // loaded, so every pose a test depends on is stored explicitly rather than
@@ -41,6 +41,7 @@ using namespace achilles::algorithms::midpoint;
 using achilles::domain::archetype::Archetype;
 using achilles::domain::layout::JointRef;
 using achilles::engine::allocation::SimAllocator;
+using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
 
 namespace {

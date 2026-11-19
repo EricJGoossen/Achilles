@@ -42,6 +42,7 @@
 //     formulas below.
 
 using namespace achilles::algorithms;
+using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::Dof0LimitFields;
 using achilles::test_support::kPendulumInertia;
@@ -93,9 +94,9 @@ void RunSteps(const RegisteredSim& sim, const SimConfig& config, F dt = kDt) {
 }
 
 // mj_forward up to the constrained qacc: ABA, the collision pipeline, the
-// whole solve -- SemiImplicitEuler's list, without VI/PI's integration.
-using Forward = achilles::util::
-    ConcatT<TypeList<aba::ABAStep>, Collision, contact_solver::Solve>;
+// whole solve -- SemiImplicitEuler's list, without Euler's integration.
+using Forward =
+    achilles::util::ConcatT<TypeList<aba::ABAStep>, Collision, ContactSolve>;
 
 F Qdd(const RegisteredSim& sim, std::size_t joint) {
   return sim.ViewFor<aba::ABAAlgorithm>()

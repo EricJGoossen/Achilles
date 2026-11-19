@@ -38,4 +38,4 @@ solve), with their repeat counts.
 ## When changing it
 
 - `interface/integrator.hpp` when an integrator is added or removed.
-- `tests/algorithms_integrators.cpp`.
+- `tests/algorithms_step_lists.cpp`.

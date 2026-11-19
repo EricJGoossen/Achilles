@@ -5,7 +5,6 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <stdexcept>
 
 #include "domain/actuation/dc_motor.hpp"
 #include "domain/attachment/attachment.hpp"
@@ -21,6 +20,8 @@ using achilles::domain::actuation::DcMotorState;
 using achilles::domain::attachment::AttachmentOptions;
 using achilles::domain::attachment::AttachmentTick;
 using achilles::interface::Simulation;
+using achilles::test_support::kShaftMotor;
+using achilles::test_support::kShaftMotorOneAmpStall;
 using achilles::test_support::LoadShaft;
 using achilles::test_support::ShaftRate;
 using achilles::test_support::TempDir;
@@ -42,6 +43,14 @@ DcMotor::Params TestMotor() {
 }
 
 const achilles::domain::math::Vector3<float> kAxis(0.0F, 0.0F, 1.0F);
+
+constexpr float kDt = 0.002F;
+
+void Steps(Simulation& sim, int count) {
+  for (int i = 0; i < count; ++i) {
+    ASSERT_TRUE(sim.Step(kDt));
+  }
+}
 
 // One update of a motor on a joint that yaws, at joint speed `omega`.
 DcMotorOutput Spin(
@@ -147,14 +156,14 @@ TEST(Motor, ItsRangeLimitsTheJointTorque) {
   EXPECT_FLOAT_EQ(out.current, 10.0F);
 }
 
-// A motor that can't turn, or whose math has no answer, is rejected up front.
+// A motor that can't turn, or whose math has no answer, has a reason it's
+// invalid, which interface throws on before building one.
 TEST(Motor, RejectsParamsItCantRunOn) {
+  EXPECT_FALSE(DcMotor::WhyInvalid(TestMotor()).has_value());
   const auto rejected = [](void (*change)(DcMotor::Params&)) {
     DcMotor::Params params = TestMotor();
     change(params);
-    EXPECT_THROW(
-        DcMotor(AttachmentOptions{}, kAxis, params), std::invalid_argument
-    );
+    EXPECT_TRUE(DcMotor::WhyInvalid(params).has_value());
   };
   rejected([](DcMotor::Params& p) { p.torque_constant = 0.0F; });
   rejected([](DcMotor::Params& p) { p.bus_voltage = 0.0F; });
@@ -167,6 +176,13 @@ TEST(Motor, RejectsParamsItCantRunOn) {
   rejected([](DcMotor::Params& p) { p.back_emf_constant = -1.0F; });
   rejected([](DcMotor::Params& p) { p.losses.viscous.coefficient = -1.0F; });
   rejected([](DcMotor::Params& p) { p.losses.coulomb.level = -1.0F; });
+}
+
+// Building one from params WhyInvalid rejects is a developer bug.
+TEST(Motor, DiesOnInvalidParams) {
+  DcMotor::Params params = TestMotor();
+  params.torque_constant = 0.0F;
+  EXPECT_DEATH(DcMotor(AttachmentOptions{}, kAxis, params), "invalid params");
 }
 
 // No back-EMF constant means no free speed: the bus only limits the stall.
@@ -182,17 +198,39 @@ TEST(Motor, WithoutBackEmfThereIsNoFreeSpeed) {
 TEST(Motor, TheSimDrivesTheJoint) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(
-      dir,
-      sim,
-      "dc_motor",
-      "  torque_constant: 0.3\n  back_emf_constant: 0.3\n"
-      "  resistance: 0.2\n  bus_voltage: 24\n  max_current: 20\n"
-      "  gear_ratio: 0.1\n  gearbox_efficiency: 0.9\n"
-  ));
+  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
   sim.Actuator<DcMotor>("shaft_motor").Write(DcMotorCommand::Current(1.0F));
-  for (int i = 0; i < 10; ++i) {
-    ASSERT_TRUE(sim.Step(0.002F));
-  }
+  Steps(sim, 10);
   EXPECT_GT(ShaftRate(sim), 0.0F);
+}
+
+// Unlike a truth effort, a motor's command stands until the next one.
+TEST(Motor, HoldsItsLastCommand) {
+  TempDir dir;
+  Simulation sim;
+  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  const auto motor = sim.Actuator<DcMotor>("shaft_motor");
+  motor.Write(DcMotorCommand::Current(1.0F));
+  Steps(sim, 5);
+  EXPECT_EQ(motor.Read().sequence, 5U);
+  EXPECT_FLOAT_EQ(motor.Read().value.current, 1.0F);
+}
+
+// The motor's own error model reaches the effort the joint gets.
+TEST(Motor, ItsErrorReachesTheJoint) {
+  TempDir dir;
+  Simulation sim;
+  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  bias: 1\n"));
+  const auto motor = sim.Actuator<DcMotor>("shaft_motor");
+  motor.Write(DcMotorCommand::Current(1.0F));
+  Steps(sim, 1);
+  EXPECT_NEAR(motor.Read().value.effort, kShaftMotorOneAmpStall + 1.0F, 1e-4F);
+}
+
+// A motor's constants have no defaults that could run, so a file without
+// them fails Init.
+TEST(Motor, WithoutItsRequiredSettingsFailsInit) {
+  TempDir dir;
+  Simulation sim;
+  EXPECT_FALSE(LoadShaft(dir, sim, "dc_motor", ""));
 }

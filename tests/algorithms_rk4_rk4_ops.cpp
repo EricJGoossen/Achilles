@@ -13,7 +13,7 @@
 //                                -> next stage (q, qd)
 //   CommitOp          (S, q_n, qd_n, sums) -> committed (q, qd)
 // algorithms_rk4_rk4_step.cpp covers them through the real View/traversal;
-// algorithms_integrators.cpp covers the whole tick, including the 1/2/2/1
+// algorithms_step_lists.cpp covers the whole tick, including the 1/2/2/1
 // weighting's fourth-order convergence.
 //
 // The Ops use their outputs' incoming values differently -- accumulated

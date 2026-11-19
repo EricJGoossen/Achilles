@@ -40,7 +40,7 @@ using AttachmentSetup = util::TypeList<attachment::InitStep>;
 //     + sum over active rows of 1/2 D (J qacc - aref)^2,  J qacc - aref < 0,
 //
 // where qacc_smooth is ABA's own unconstrained qdd. Solved after the
-// collision pipeline and before VI, as in mj_step: VI then integrates the
+// collision pipeline and before Euler, as in mj_step: Euler then integrates the
 // constrained qacc exactly the way it integrates any other.
 //
 // Contacts are pyramidal, condim 3: each of a pair's kSweptBoxContactSlots
@@ -118,8 +118,9 @@ using Collision = util::TypeList<
 // mj_step's order: ABA solves for the unconstrained qdd at (q, qd), the
 // collision pipeline finds this pose's contacts, the contact solver
 // (algorithms/contact_solver) replaces qdd with the constrained qacc, the
-// sensors sample that solved state, VI integrates qacc into qd, and PI
-// integrates the updated qd into q for the next tick's ABA to read.
+// sensors sample that solved state, Euler's kick integrates qacc into qd, and
+// its position update integrates the updated qd into q for the next tick's ABA
+// to read.
 using SemiImplicitEuler = util::ConcatT<
     Effort,
     util::TypeList<aba::ABAStep>,

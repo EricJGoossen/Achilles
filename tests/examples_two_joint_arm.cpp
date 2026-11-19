@@ -208,7 +208,7 @@ JointRows FindJointRows(const JointTopology& topology) {
 // Extracts the signed rotation angle about X from a pure-X-axis rotation
 // quaternion (w = cos(theta/2), x = sin(theta/2), y = z = 0) -- exact, not
 // a small-angle approximation, and the inverse of exactly the composition
-// PI's own IntegratePositionOp performs (see pi_ops.cpp's own Exp-based
+// Euler's own IntegratePositionOp performs (see euler_ops.cpp's own Exp-based
 // position update): composing two pure-X rotations by quaternion
 // multiplication is exact angle addition, so reading the angle back this
 // way round-trips exactly too.
@@ -269,11 +269,11 @@ Accelerations ReferenceAngularAcceleration(
 }
 
 // One tick of the *exact* discrete update the real engine performs: ABA
-// solves qdd at the current (q, qd); VI integrates qd += qdd * dt exactly
-// (SpatialAcceleration::Integrate is a plain scalar multiply, see domain/
-// spatial/dual.hpp); PI then composes the position forward using the
-// *already-updated* qd (PI runs after VI in algorithms::RegisteredAlgorithms
-// -- see registry.hpp's own comment on why order matters) -- for a single
+// solves qdd at the current (q, qd); Euler's kick integrates qd += qdd * dt
+// exactly (SpatialAcceleration::Integrate is a plain scalar multiply, see
+// domain/ spatial/dual.hpp); its position update then composes the position
+// forward using the *already-updated* qd (PositionStep runs after VelocityStep
+// in algorithms::SemiImplicitEuler, see step_lists.hpp) -- for a single
 // rotation axis, that composition is exact angle addition too. So this
 // reference stepper isn't a different (if similar) integrator to compare
 // against the engine's chaos-sensitive trajectory -- it's a step-for-step
@@ -398,9 +398,9 @@ TEST(TwoJointArmReference, TrajectoryMatchesIndependentModelOverTwoSeconds) {
 // simulated seconds, then trends down and settles around -9.5 (close to
 // this system's minimum potential energy, both links hanging at rest) by
 // ~100s, and stays there. That's real numerical dissipation, not a bug in
-// this scene's own physics: VI/PI integrate generalized *velocity*
-// (qd += qdd*dt, then compose position from the new qd -- see vi_ops.cpp/
-// pi_ops.cpp), which is the "symplectic Euler" trick, but that scheme's
+// this scene's own physics: Euler integrates generalized *velocity*
+// (qd += qdd*dt, then compose position from the new qd -- see
+// euler_ops.cpp), which is the "symplectic Euler" trick, but that scheme's
 // usual energy-boundedness guarantee is proven for integrating true
 // *momentum* against a constant mass matrix. This system's own mass matrix
 // depends on the elbow's own angle psi (the R*cos(psi) coupling term in

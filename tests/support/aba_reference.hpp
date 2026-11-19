@@ -79,7 +79,7 @@ inline AbaVelocityOutputs ComputeAbaVelocity(
   AbaVelocityOutputs out;
   // kJointPosition is now the joint's own pose (x_joint), not raw
   // generalized coordinates -- build it here the same way
-  // IntegratePositionOp (pi_ops.hpp) does: lift the generalized coordinate
+  // IntegratePositionOp (euler_ops.hpp) does: lift the generalized coordinate
   // through the subspace into a real twist, then exponentiate it.
   algorithms::Vector6 q_coords(q0, B(0.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F));
   algorithms::Transform x_joint = algorithms::Transform::Exp(

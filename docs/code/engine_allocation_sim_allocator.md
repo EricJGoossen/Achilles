@@ -48,6 +48,6 @@ the archetypes, replicate into a second buffer half.
 ## When changing it
 
 - `engine/context/sim_context.hpp` if the topology or parity tuples change.
-- `tests/engine_memory_sim_allocator.cpp`.
+- `tests/engine_allocation_sim_allocator.cpp`.
 - [file-formats.md](../conventions/file-formats.md) if populating changes
   what `.arow` values mean.

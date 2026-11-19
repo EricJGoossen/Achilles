@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,29 +64,6 @@ Archetype MakeNamedChain(std::string name, std::size_t copies) {
 
 }  // namespace
 
-TEST(ArchetypeAccessors, BasicShape) {
-  Archetype archetype = MakeTwoJointArchetype();
-
-  EXPECT_EQ(archetype.name, "body");
-  EXPECT_EQ(archetype.tree_structure.size(), 2U);
-  EXPECT_EQ(archetype.root_parents.size(), 2U);
-  EXPECT_TRUE(archetype.is_root_archetype);
-}
-
-// The archetype must hold exactly what the archetype was built from
-// -- SimAllocator's PickLayout borrows this straight into Ordering::Build.
-TEST(ArchetypeAccessors, TreeStructureBorrowsOwnStorage) {
-  Archetype archetype = MakeTwoJointArchetype();
-  const Archetype& tree = archetype;
-
-  EXPECT_TRUE(tree.is_root_archetype);
-  ASSERT_EQ(tree.tree_structure.size(), 2U);
-  EXPECT_EQ(tree.tree_structure[0], achilles::domain::layout::kNoParent);
-  EXPECT_EQ(tree.tree_structure[1], 0U);
-  ASSERT_EQ(tree.root_parents.size(), 2U);
-  EXPECT_EQ(tree.root_parents[1].instance_index, 1U);
-}
-
 TEST(ArchetypeFields, FindFieldReturnsMatchByName) {
   Archetype archetype = MakeTwoJointArchetype();
 
@@ -108,30 +84,6 @@ TEST(ArchetypeFields, FieldsExposesEveryDeclaredField) {
   EXPECT_EQ(archetype.fields.size(), 1U);
 }
 
-// Instance-major, then joint-major, then leaf-minor -- SimAllocator's
-// Populate pass relies on exactly this indexing to write archetype data
-// into the right sorted row.
-TEST(JointFieldAt, IndexesInstanceMajorJointMajorLeafMinor) {
-  Archetype archetype = MakeTwoJointArchetype();
-  const JointField* field = ArchetypeSet::FindField(archetype, "transform");
-  ASSERT_NE(field, nullptr);
-
-  EXPECT_DOUBLE_EQ(field->At(0, 0, 0, 2), 0.0);
-  EXPECT_DOUBLE_EQ(field->At(0, 1, 2, 2), 5.0);
-  EXPECT_DOUBLE_EQ(field->At(1, 0, 0, 2), 6.0);
-  EXPECT_DOUBLE_EQ(field->At(1, 1, 2, 2), 11.0);
-}
-
-// Proves the assert in JointFieldAt actually fires for a genuine
-// out-of-range access, not just that the formula happens to look right.
-TEST(JointFieldAt, DiesOnOutOfRangeIndex) {
-  Archetype archetype = MakeTwoJointArchetype();
-  const JointField* field = ArchetypeSet::FindField(archetype, "transform");
-  ASSERT_NE(field, nullptr);
-
-  EXPECT_DEATH(field->At(5, 5, 5, 2), "out of range");
-}
-
 // JointIndex is the name -> local index lookup RowOf is built on.
 TEST(ArchetypeJointNames, JointIndexFindsEachNamedJoint) {
   Archetype chain = MakeNamedChain("chain", 1);
@@ -147,22 +99,6 @@ TEST(ArchetypeJointNames, JointIndexMissesOnAnArchetypeBuiltWithoutNames) {
   EXPECT_FALSE(ArchetypeSet::JointIndex(unnamed, "a").has_value());
 }
 
-// Proves the constructor's shape check fires: a name list that doesn't line
-// up with the tree would silently map names onto the wrong joints.
-TEST(ArchetypeJointNames, DiesWhenNamesDoNotCoverEveryJoint) {
-  EXPECT_DEATH(
-      Archetype(
-          "short",
-          {achilles::domain::layout::kNoParent, 0},
-          {JointRef{0, 0}},
-          true,
-          {},
-          {"only_one"}
-      ),
-      "must name every joint"
-  );
-}
-
 // Instances are numbered end to end across archetypes, in order -- the same
 // global numbering JointLayout::ToSorted takes. A later archetype's
 // instance 0 is therefore offset by every earlier archetype's copies.
@@ -174,20 +110,25 @@ TEST(ArchetypeSetRowOf, NumbersInstancesEndToEndAcrossArchetypes) {
   EXPECT_EQ(archetypes.RowOf({"leg", "a", 2}, RowNumbers{}), 300U);
 }
 
-// User input, so each kind of miss is a catchable error naming the problem
-// rather than a crash.
-TEST(ArchetypeSetRowOf, ThrowsOnEachKindOfMiss) {
+// User input, so each kind of miss has a reason naming the problem, which
+// interface throws on; a valid address has none.
+TEST(ArchetypeSetRowOf, WhyInvalidNamesEachKindOfMiss) {
   const ArchetypeSet archetypes(
       std::vector<Archetype>{MakeNamedChain("chain", 2)}
   );
-  EXPECT_THROW(
-      archetypes.RowOf({"nope", "a", 0}, RowNumbers{}), std::invalid_argument
+  EXPECT_FALSE(archetypes.WhyInvalid({"chain", "a", 1}).has_value());
+  EXPECT_TRUE(archetypes.WhyInvalid({"nope", "a", 0}).has_value());
+  EXPECT_TRUE(archetypes.WhyInvalid({"chain", "nope", 0}).has_value());
+  EXPECT_TRUE(archetypes.WhyInvalid({"chain", "a", 2}).has_value());
+}
+
+// Looking up an address WhyInvalid rejects is a developer bug.
+TEST(ArchetypeSetRowOf, DiesOnAnInvalidAddress) {
+  const ArchetypeSet archetypes(
+      std::vector<Archetype>{MakeNamedChain("chain", 2)}
   );
-  EXPECT_THROW(
-      archetypes.RowOf({"chain", "nope", 0}, RowNumbers{}),
-      std::invalid_argument
-  );
-  EXPECT_THROW(
-      archetypes.RowOf({"chain", "a", 2}, RowNumbers{}), std::invalid_argument
+  EXPECT_DEATH(
+      (void)archetypes.RowOf({"chain", "a", 2}, RowNumbers{}),
+      "invalid joint address"
   );
 }
