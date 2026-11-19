@@ -1,3 +1,5 @@
+// An instanced, lit triangle mesh on the GPU.
+
 #pragma once
 
 #include <cstddef>

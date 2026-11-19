@@ -1,3 +1,6 @@
+// The concrete types: scalar, batch, lane count, the domain types at those,
+// every domain type's assembler, and the shape constants.
+
 #pragma once
 
 #include <cstddef>

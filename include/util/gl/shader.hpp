@@ -1,3 +1,5 @@
+// A compiled and linked GL program.
+
 #pragma once
 
 #include <array>

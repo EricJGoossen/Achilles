@@ -1,3 +1,5 @@
+// Loads `.arow` files into archetypes.
+
 #pragma once
 
 #include <filesystem>

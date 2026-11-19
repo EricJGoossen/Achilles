@@ -1,3 +1,5 @@
+// A DC motor and its driver.
+
 #pragma once
 
 #include <algorithm>
@@ -53,13 +55,13 @@ struct DcMotorOutput {
 // times as fast and gets 1/gear_ratio times the torque.
 class DcMotor : public Actuator<
                     DcMotor,
-                    SimInputs<input::JointVelocity, input::JointSubspace>,
+                    SimInputs<quantity::JointVelocity, quantity::JointSubspace>,
                     DcMotorState,
                     DcMotorCommand,
                     DcMotorOutput> {
  public:
-  using Velocity = input::JointVelocity::Value;
-  using Subspace = input::JointSubspace::Value;
+  using Velocity = quantity::JointVelocity::Value;
+  using Subspace = quantity::JointSubspace::Value;
   using ErrorModel = domain::error::ErrorModel<float>;
 
   static constexpr EffortKind kEffort = EffortKind::kAngular;

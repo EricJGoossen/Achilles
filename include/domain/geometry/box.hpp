@@ -1,3 +1,5 @@
+// A box in some frame.
+
 #pragma once
 
 #include <cstddef>

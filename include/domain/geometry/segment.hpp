@@ -1,3 +1,5 @@
+// A line segment: the points start + t (end - start), t in [0, 1].
+
 #pragma once
 
 #include <ostream>

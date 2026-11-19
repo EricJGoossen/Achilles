@@ -32,7 +32,7 @@ static_assert(
     "IntegrateVelocityOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<IntegrateVelocityOp, EulerView>,
+    engine::spec::OpFitsViewLike<IntegrateVelocityOp, EulerView>,
     "IntegrateVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -73,7 +73,7 @@ static_assert(
     "IntegratePositionOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<IntegratePositionOp, EulerView>,
+    engine::spec::OpFitsViewLike<IntegratePositionOp, EulerView>,
     "IntegratePositionOp's operator() must line up with kInputs/kOutputs"
 );
 

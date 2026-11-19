@@ -1,3 +1,5 @@
+// Definitions for algorithms/broad_phase/broad_phase_ops.hpp.
+
 #include "algorithms/broad_phase/broad_phase_ops.hpp"
 
 #include <cmath>

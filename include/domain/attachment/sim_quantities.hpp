@@ -1,3 +1,5 @@
+// The sim quantities kinds and state handles can reach.
+
 #pragma once
 
 #include <string_view>
@@ -14,7 +16,7 @@
 // truth sensor attached under that name. Which field of the running sim holds
 // one is the engine side's business
 // (algorithms/attachment_kinds/attachment_bindings.hpp).
-namespace achilles::domain::attachment::input {
+namespace achilles::domain::attachment::quantity {
 
 // At the joint itself.
 struct JointPosition {
@@ -72,4 +74,4 @@ struct VisualShape {
   using Value = math::Scalar<float>;
 };
 
-}  // namespace achilles::domain::attachment::input
+}  // namespace achilles::domain::attachment::quantity

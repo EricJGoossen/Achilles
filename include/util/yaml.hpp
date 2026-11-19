@@ -1,3 +1,5 @@
+// YAML reading helpers.
+
 #pragma once
 
 #include <yaml-cpp/yaml.h>

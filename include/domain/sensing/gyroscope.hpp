@@ -1,3 +1,5 @@
+// A three-axis rate gyroscope.
+
 #pragma once
 
 #include <string_view>
@@ -18,12 +20,12 @@ namespace achilles::domain::sensing {
 // resolution.
 class Gyroscope : public Sensor<
                       Gyroscope,
-                      SimInputs<input::SpatialVelocity>,
+                      SimInputs<quantity::SpatialVelocity>,
                       domain::error::ErrorModel<domain::error::Vec3>::State,
                       domain::error::Vec3> {
  public:
   using ErrorModel = domain::error::ErrorModel<domain::error::Vec3>;
-  using Velocity = input::SpatialVelocity::Value;
+  using Velocity = quantity::SpatialVelocity::Value;
 
   static constexpr std::string_view kListName = "gyroscope";
 

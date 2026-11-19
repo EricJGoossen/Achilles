@@ -1,3 +1,5 @@
+// A three-axis accelerometer.
+
 #pragma once
 
 #include <string_view>
@@ -25,13 +27,13 @@ namespace achilles::domain::sensing {
 class Accelerometer
     : public Sensor<
           Accelerometer,
-          SimInputs<input::SpatialVelocity, input::SpatialAcceleration>,
+          SimInputs<quantity::SpatialVelocity, quantity::SpatialAcceleration>,
           domain::error::ErrorModel<domain::error::Vec3>::State,
           domain::error::Vec3> {
  public:
   using ErrorModel = domain::error::ErrorModel<domain::error::Vec3>;
-  using Velocity = input::SpatialVelocity::Value;
-  using Acceleration = input::SpatialAcceleration::Value;
+  using Velocity = quantity::SpatialVelocity::Value;
+  using Acceleration = quantity::SpatialAcceleration::Value;
 
   static constexpr std::string_view kListName = "accelerometer";
 

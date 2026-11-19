@@ -1,3 +1,5 @@
+// Definitions for algorithms/verlet/verlet_ops.hpp.
+
 #include "algorithms/verlet/verlet_ops.hpp"
 
 #include "algorithms/sim_types.hpp"

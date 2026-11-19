@@ -31,7 +31,7 @@ The math that operates on the data. Each algorithm has its own folder with
 - Seeding the base row uses the optional `kInitInputs`, `kInitOutputs` and
   `Initialize`.
 - Each op is followed by `static_assert`s for `OpLike` and
-  `OpArgsMatchView`, plus `OpHasInit` if it has `Initialize`.
+  `OpFitsViewLike`, plus `OpHasInit` if it has `Initialize`.
 - An op sees only its arguments. It has no traversal, no row indexing, no
   loops over rows, and no fields from another algorithm.
 - The only state is immutable parameters set in the constructor.
@@ -105,3 +105,27 @@ templated on these types.
 - Repeat counts, which say how many times a step list repeats a stage
   (solver iterations), go in the top-level step-list file, next to the list
   that repeats.
+
+## Keeping the folder tidy
+
+`algorithms/` holds two things: algorithms, and the composition that says
+how they fit together. Everything else belongs in another layer.
+
+- **An algorithm owns fields.** A folder with no fields of its own is not an
+  algorithm: it is composition (a top-level file), shared base classes
+  (`base/`), or glue (`attachment_kinds/`).
+- **One scheme, one folder.** Ops that only make sense together, like an
+  integrator's stages, share one algorithm. An algorithm with one op that
+  only one scheme uses merges into that scheme.
+- **Each file holds only its own kind of thing.** Ops never live in a step
+  file, steps never live in an ops file, and algorithm aliases, configs and
+  view aliases live only in data files.
+- **Anything two algorithms both need moves up.** A shape, constant, type
+  alias or assembler used by more than one algorithm goes in
+  `sim_types.hpp`; shared data goes through a slot in `shared_slots.hpp`. An
+  algorithm never includes another to borrow one.
+- **Nothing user-facing.** Strings from the user, the whole sim's config and
+  runtime choices like the integrator live in `interface/`.
+- **No new top-level files or folders** beyond `sim_types.hpp`,
+  `shared_slots.hpp`, `registry.hpp`, `step_lists.hpp`, `base/`, `row_sets/`
+  and `attachment_kinds/` without Eric's approval.

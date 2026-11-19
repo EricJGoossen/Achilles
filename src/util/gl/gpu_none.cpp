@@ -1,3 +1,5 @@
+// Defines util/gl/gpu.hpp for a build without a GPU (ACHILLES_WITH_GPU=OFF).
+
 #include <cstdint>
 #include <span>
 #include <stdexcept>

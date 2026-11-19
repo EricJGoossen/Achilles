@@ -1,3 +1,5 @@
+// One value per instance, as a field type.
+
 #pragma once
 
 #include <cstdint>

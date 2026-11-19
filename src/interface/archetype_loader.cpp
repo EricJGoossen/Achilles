@@ -1,3 +1,5 @@
+// Definitions for interface/archetype_loader.hpp.
+
 #include "interface/archetype_loader.hpp"
 
 #include <yaml-cpp/yaml.h>

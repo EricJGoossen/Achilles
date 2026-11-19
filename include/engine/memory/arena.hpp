@@ -1,3 +1,5 @@
+// The one fixed, bump-allocated block.
+
 #pragma once
 
 #include <cstddef>

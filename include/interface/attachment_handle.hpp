@@ -42,11 +42,11 @@ class AttachmentHandle {
   using View = algorithms::attachment::AttachmentView;
   using Field = algorithms::attachment::AttachmentField;
   template <typename Kind>
-  using KindState = algorithms::attachment::KindState<Kind>;
+  using KindState = algorithms::attachment_kinds::KindState<Kind>;
   template <typename Kind>
-  using KindCommand = algorithms::attachment::KindCommand<Kind>;
+  using KindCommand = algorithms::attachment_kinds::KindCommand<Kind>;
   template <typename Kind>
-  using KindOutput = algorithms::attachment::KindOutput<Kind>;
+  using KindOutput = algorithms::attachment_kinds::KindOutput<Kind>;
 
  public:
   // What it's a handle to.
@@ -80,7 +80,7 @@ class AttachmentHandle {
       const View view = sim_state.template ViewFor<View>();
       if constexpr (domain::attachment::ActuatorLike<K>) {
         using algorithms::attachment::kInputFieldOf;
-        using algorithms::attachment::SubspaceInput;
+        using algorithms::attachment_kinds::SubspaceInput;
         kind.CheckAxis(view.template Load<
                        kInputFieldOf<SubspaceInput>,
                        algorithms::ScalarOperationT>(
@@ -178,8 +178,8 @@ class AttachmentHandle {
 
   template <typename SimStateT>
   static std::size_t RowOf(const SimStateT& sim_state, std::size_t entry) {
-    using algorithms::attachment::AttachmentKinds;
-    using algorithms::attachment::AttachmentOrdering;
+    using algorithms::attachment_kinds::AttachmentKinds;
+    using algorithms::attachment_kinds::AttachmentOrdering;
     return sim_state.template LayoutFor<AttachmentOrdering>().ToSorted(
         util::kIndexOfV<K, AttachmentKinds>, entry
     );

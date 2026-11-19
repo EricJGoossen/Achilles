@@ -19,9 +19,8 @@
 
 namespace achilles::policy::layout {
 
-// The memory-style seam, and the single home for per-field SIMD sizing math
-// that used to be duplicated between View::FieldStrideBytes/FieldZero and
-// the test fixture that exercises it, where the two had to agree by hand.
+// The memory-style seam, and the one home for per-field SIMD sizing math, so
+// the View and anything else placing a field never compute it themselves.
 // A policy answers, for one Assembler and an instance count, everything the
 // allocator and the View need to place and address that field's block --
 // and, through its leaf access below, everything an Assembler needs to

@@ -12,9 +12,10 @@ or the engine.
 | Layer | Folders |
 |---|---|
 | 0 | `math`, `random`, `clock`, `layout` |
-| 1 | `topology`, `spatial`, `geometry`, `error`, `archetype` |
-| 2 | `attachment` |
-| 3 | `sensing`, `actuation` |
+| 1 | `topology`, `spatial`, `error`, `archetype` |
+| 2 | `geometry` |
+| 3 | `attachment` |
+| 4 | `sensing`, `actuation` |
 
 - A concept that applies to several objects gets its own
   `<topic>_contract.hpp`; one that applies to a single object lives in that

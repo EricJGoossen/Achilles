@@ -1,3 +1,5 @@
+// Definitions for util/buffer.hpp.
+
 #include "util/buffer.hpp"
 
 #include <bit>

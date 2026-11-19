@@ -1,3 +1,5 @@
+// Defines util/gl/gpu.hpp for a build with a GPU, through EGL.
+
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 

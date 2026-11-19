@@ -5,7 +5,7 @@
 
 namespace achilles::algorithms {
 
-// Cross-algorithm shared-slot tags (see engine::binding::FieldIsShared and
+// Cross-algorithm shared-slot tags (see engine::binding::FieldHasSlot and
 // SimAllocator::Carve, engine/binding.hpp,
 // engine/allocation/sim_allocator.hpp): one tag per physical per-joint quantity
 // that more than one hosted Algorithm's own Field enum names its own copy of.

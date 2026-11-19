@@ -28,7 +28,7 @@
 
 // The kinds the sim hosts, and how each is stored and bound to the sim: what
 // the attachment algorithm is built from.
-namespace achilles::algorithms::attachment {
+namespace achilles::algorithms::attachment_kinds {
 
 using domain::attachment::ActuatorLike;
 using domain::attachment::AttachmentLike;
@@ -193,4 +193,4 @@ using AttachmentStates = util::TransformT<KindState, AttachmentKinds>;
 using AttachmentCommands = util::TransformT<KindCommand, AttachmentKinds>;
 using AttachmentOutputs = util::TransformT<KindOutput, AttachmentKinds>;
 
-}  // namespace achilles::algorithms::attachment
+}  // namespace achilles::algorithms::attachment_kinds

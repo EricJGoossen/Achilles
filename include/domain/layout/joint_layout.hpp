@@ -1,3 +1,5 @@
+// Maps each joint to its sorted row and back.
+
 #pragma once
 
 #include <cassert>

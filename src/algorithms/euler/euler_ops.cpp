@@ -1,3 +1,5 @@
+// Definitions for algorithms/euler/euler_ops.hpp.
+
 #include "algorithms/euler/euler_ops.hpp"
 
 #include "algorithms/sim_types.hpp"

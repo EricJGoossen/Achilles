@@ -1,3 +1,5 @@
+// Builds a view type from an algorithm's traits.
+
 #pragma once
 
 #include <cstddef>

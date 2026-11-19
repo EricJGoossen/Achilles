@@ -1,3 +1,5 @@
+// The joint limit detector: its steps.
+
 #pragma once
 
 #include "algorithms/joint_limit/joint_limit_data.hpp"

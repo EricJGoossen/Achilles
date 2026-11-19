@@ -56,17 +56,17 @@ struct SceneSignatures<
 };
 
 template <typename T>
-concept Storable =
+concept StorableLike =
     std::is_trivially_copyable_v<T> && std::is_default_constructible_v<T>;
 
 // What every kind has: a name for its .arow list, records it can be stored as
 // (trivially copyable, default-constructible), and settings.
 template <typename S>
-concept KindBasics =
+concept KindLike =
     requires {
       { S::kListName } -> std::convertible_to<std::string_view>;
-    } && Storable<S> && Storable<typename S::State> &&
-    Storable<typename S::Command> && Storable<typename S::Output> &&
+    } && StorableLike<S> && StorableLike<typename S::State> &&
+    StorableLike<typename S::Command> && StorableLike<typename S::Output> &&
     requires(AttachmentConfig& config) {
       { S::FromConfig(config) } -> std::same_as<S>;
     };
@@ -83,7 +83,7 @@ concept SensorLike =
       typename S::SensorBase;
       typename S::DerivedType;
     } && std::same_as<typename S::DerivedType, S> &&
-    std::derived_from<S, typename S::SensorBase> && detail::KindBasics<S> &&
+    std::derived_from<S, typename S::SensorBase> && detail::KindLike<S> &&
     (S::kInputCount > 0) && requires {
       static_cast<typename detail::SignaturesOf<S>::ReadFn>(&S::Read);
     };
@@ -97,7 +97,7 @@ concept ActuatorLike =
       typename S::DerivedType;
       { S::kEffort } -> std::convertible_to<EffortKind>;
     } && std::same_as<typename S::DerivedType, S> &&
-    std::derived_from<S, typename S::ActuatorBase> && detail::KindBasics<S> &&
+    std::derived_from<S, typename S::ActuatorBase> && detail::KindLike<S> &&
     requires(typename S::Output& out) {
       { out.effort } -> std::convertible_to<float>;
     } && requires {

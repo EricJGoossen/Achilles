@@ -1,3 +1,5 @@
+// Implicit midpoint: its ops.
+
 #pragma once
 
 #include <array>
@@ -38,7 +40,7 @@ static_assert(
     engine::spec::OpLike<BeginStepOp>, "BeginStepOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<BeginStepOp, MidpointView>,
+    engine::spec::OpFitsViewLike<BeginStepOp, MidpointView>,
     "BeginStepOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -80,7 +82,7 @@ static_assert(
     "MidpointTrialOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<MidpointTrialOp, MidpointView>,
+    engine::spec::OpFitsViewLike<MidpointTrialOp, MidpointView>,
     "MidpointTrialOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -115,7 +117,7 @@ static_assert(
     "UpdateNextVelocityOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<UpdateNextVelocityOp, MidpointView>,
+    engine::spec::OpFitsViewLike<UpdateNextVelocityOp, MidpointView>,
     "UpdateNextVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -156,7 +158,7 @@ static_assert(
     engine::spec::OpLike<CommitOp>, "CommitOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<CommitOp, MidpointView>,
+    engine::spec::OpFitsViewLike<CommitOp, MidpointView>,
     "CommitOp's operator() must line up with kInputs/kOutputs"
 );
 

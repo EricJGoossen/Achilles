@@ -21,10 +21,10 @@ using attachment::AttachmentTick;
 using attachment::NoState;
 using attachment::SceneInputs;
 using attachment::SimInputs;
-namespace input = attachment::input;
+namespace quantity = attachment::quantity;
 
 // The base every sensor kind derives from, declaring what it needs:
-//   - Inputs: SimInputs<...> -- quantities of the sim (input::JointVelocity
+//   - Inputs: SimInputs<...> -- quantities of the sim (quantity::JointVelocity
 //     and so on), read in place at the mount joint;
 //   - StateT: persistent per-instance state (a delay line, a drifting bias,
 //     last tick's velocity, ...), trivially copyable; NoState if none;

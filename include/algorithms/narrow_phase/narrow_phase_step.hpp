@@ -1,3 +1,5 @@
+// The narrow phase: its steps.
+
 #pragma once
 
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"

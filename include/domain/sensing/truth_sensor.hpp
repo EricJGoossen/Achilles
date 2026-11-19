@@ -1,3 +1,5 @@
+// Exact sensors, one per sim quantity.
+
 #pragma once
 
 #include <string_view>
@@ -55,12 +57,12 @@ class TruthSensor : public Sensor<
 // The truth sensors, by what they read.
 namespace truth {
 
-using JointPosition = TruthSensor<input::JointPosition>;
-using JointVelocity = TruthSensor<input::JointVelocity>;
-using JointAcceleration = TruthSensor<input::JointAcceleration>;
-using WorldTransform = TruthSensor<input::WorldTransform>;
-using SpatialVelocity = TruthSensor<input::SpatialVelocity>;
-using SpatialAcceleration = TruthSensor<input::SpatialAcceleration>;
+using JointPosition = TruthSensor<quantity::JointPosition>;
+using JointVelocity = TruthSensor<quantity::JointVelocity>;
+using JointAcceleration = TruthSensor<quantity::JointAcceleration>;
+using WorldTransform = TruthSensor<quantity::WorldTransform>;
+using SpatialVelocity = TruthSensor<quantity::SpatialVelocity>;
+using SpatialAcceleration = TruthSensor<quantity::SpatialAcceleration>;
 
 }  // namespace truth
 

@@ -1,3 +1,5 @@
+// The sim's one clock: time reached and ticks taken.
+
 #pragma once
 
 #include <cstdint>

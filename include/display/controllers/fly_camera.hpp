@@ -41,12 +41,12 @@ namespace achilles::display {
 // (Simulation::Up()).
 class FlyCamera final
     : public Controller<
-          interface::StateHandle<domain::attachment::input::JointPosition>> {
+          interface::StateHandle<domain::attachment::quantity::JointPosition>> {
  public:
   using Joint =
-      interface::StateHandle<domain::attachment::input::JointPosition>;
-  using Placement =
-      interface::StateHandle<const domain::attachment::input::WorldTransform>;
+      interface::StateHandle<domain::attachment::quantity::JointPosition>;
+  using Placement = interface::StateHandle<
+      const domain::attachment::quantity::WorldTransform>;
   using Pose = domain::spatial::Transform<float>;
   using Vector3 = domain::math::Vector3<float>;
 

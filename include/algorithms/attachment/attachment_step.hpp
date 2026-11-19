@@ -39,11 +39,11 @@ struct DriveStep {
     engine::op_invoker::Step(
         engine::op_invoker::SegmentOps<
             DriveOp,
-            AttachmentKinds,
+            attachment_kinds::AttachmentKinds,
             policy::traversal::LinkedSegmentTraversal,
-            IsActuator>(dt),
+            attachment_kinds::IsActuator>(dt),
         sim_state.template ViewFor<AttachmentView>(),
-        sim_state.template TopologyFor<AttachmentOrdering>()
+        sim_state.template TopologyFor<attachment_kinds::AttachmentOrdering>()
     );
   }
 };
@@ -68,17 +68,17 @@ struct ReadStep {
         engine::op_invoker::JoinOps(
             engine::op_invoker::SegmentOps<
                 ObserveOp,
-                AttachmentKinds,
+                attachment_kinds::AttachmentKinds,
                 policy::traversal::LinkedSegmentScanTraversal,
-                ScansScene>(dt),
+                attachment_kinds::ScansScene>(dt),
             engine::op_invoker::SegmentOps<
                 ReadOp,
-                AttachmentKinds,
+                attachment_kinds::AttachmentKinds,
                 policy::traversal::LinkedSegmentTraversal,
-                IsSensor>(dt)
+                attachment_kinds::IsSensor>(dt)
         ),
         sim_state.template ViewFor<AttachmentView>(),
-        sim_state.template TopologyFor<AttachmentOrdering>(),
+        sim_state.template TopologyFor<attachment_kinds::AttachmentOrdering>(),
         sim_state.template LayoutFor<policy::ordering::TopologicalOrdering>()
     );
     sim_state.template FlipParity<AttachmentOutputSlot>();
@@ -100,10 +100,10 @@ struct InitStep {
     engine::op_invoker::Step(
         engine::op_invoker::SegmentOps<
             InitOp,
-            AttachmentKinds,
+            attachment_kinds::AttachmentKinds,
             policy::traversal::LinkedSegmentTraversal>(),
         sim_state.template ViewFor<AttachmentView>(),
-        sim_state.template TopologyFor<AttachmentOrdering>()
+        sim_state.template TopologyFor<attachment_kinds::AttachmentOrdering>()
     );
     sim_state.template FlipParity<AttachmentOutputSlot>();
   }

@@ -54,9 +54,9 @@ RULES = {
                           "top-level lists",
     "unique-names": "no two source files share a name, apart from a header "
                     "and its .cpp",
-    "namespace": "a file's namespace matches its folder, or folder + file "
-                 "name; detail allowed",
-    "concept-names": "concept names end in Like",
+    "namespace": "a file's namespace matches its folder, plus at most one "
+                 "namespace of its own; detail allowed",
+    "concept-names": "concept names end in Like, or are <Subject>Has<Piece>",
     "forbidden": "no NOLINT, virtual, override, std::function, std::variant "
                  "or std::any",
     "throw": "throw only in interface/",
@@ -258,7 +258,9 @@ def check_src_mirror(r, f):
     if r.parts[0] != "src" or r.suffix != ".cpp" or not is_code(r):
         return
     header = ROOT / "include" / Path(*r.parts[1:]).with_suffix(".hpp")
-    if not header.exists():
+    variants = [header.with_name(r.stem[: i] + ".hpp")
+                for i in range(len(r.stem)) if r.stem[i] == "_"]
+    if not header.exists() and not any(v.exists() for v in variants):
         f.add("src-mirror", r, 1, f"no header at {rel(header)}")
 
 
@@ -334,7 +336,8 @@ def check_namespaces(r, code, f):
         if "detail" in parts:
             parts = parts[: parts.index("detail")]
         return (parts == folder[: len(parts)] or parts == folder
-                or parts == folder + [stem])
+                or (len(parts) == len(folder) + 1
+                    and parts[: len(folder)] == folder))
 
     stack = []
     for m in re.finditer(r"\bnamespace\s+([\w:]*)\s*(=|\{)|[{}]", code):
@@ -361,7 +364,8 @@ def check_namespaces(r, code, f):
 def check_concepts(r, code, concepts, f):
     for m in re.finditer(r"\bconcept\s+(\w+)\s*=", code):
         name = m.group(1)
-        if not name.endswith("Like"):
+        if not name.endswith("Like") and not re.fullmatch(
+                r"[A-Z][A-Za-z0-9]*Has[A-Z][A-Za-z0-9]*", name):
             f.add("concept-names", r, line_of(code, m.start()),
                   f"concept {name} doesn't end in Like")
         if r.parts[0] == "include" and is_code(r):
@@ -433,7 +437,7 @@ def check_op_asserts(r, code, f):
 def check_policy_asserts(r, code, f):
     if r.parts[:2] != ("include", "policy") or len(r.parts) < 4:
         return
-    if r.stem == r.parts[2]:
+    if r.stem == r.parts[2] or r.stem.startswith("base_"):
         return
     if not re.search(r"static_assert\s*\(\s*[\w:]*Like\s*<", code):
         f.add("policy-asserts", r, 1, "no concept static_assert")

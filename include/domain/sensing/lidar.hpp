@@ -1,3 +1,5 @@
+// A scanning lidar.
+
 #pragma once
 
 #include <algorithm>
@@ -42,10 +44,10 @@ struct LidarReturns {
 
 // A body's world pose, its collision shape's pose within it, and the shape
 // itself: what a lidar reads at its own body and scans at every body.
-using LidarPose = input::WorldTransform;
-using LidarShapePose = input::CollisionPose;
-using LidarShapeExtents = input::CollisionExtents;
-using LidarShapeRadius = input::CollisionRadius;
+using LidarPose = quantity::WorldTransform;
+using LidarShapePose = quantity::CollisionPose;
+using LidarShapeExtents = quantity::CollisionExtents;
+using LidarShapeRadius = quantity::CollisionRadius;
 
 // A scanning lidar: casts a fan (or, with several channels, a stack of
 // fans) of beams from its mount against every body's collision shape, and

@@ -1,3 +1,5 @@
+// One archetype as read from the user.
+
 #pragma once
 
 #include <cassert>

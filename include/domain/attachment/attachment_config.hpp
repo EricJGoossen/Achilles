@@ -1,3 +1,5 @@
+// An attachment's `.arow` settings, read by name.
+
 #pragma once
 
 #include <cstddef>

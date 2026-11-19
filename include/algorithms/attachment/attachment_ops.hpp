@@ -1,3 +1,5 @@
+// The attachment algorithm: its ops.
+
 #pragma once
 
 #include <array>
@@ -20,16 +22,16 @@ namespace achilles::algorithms::attachment {
 template <typename Quantity>
 inline constexpr AttachmentField kOwnFieldOf = AttachmentField::kCount;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualPose> =
+inline constexpr AttachmentField kOwnFieldOf<quantity::VisualPose> =
     AttachmentField::kVisualPose;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualExtents> =
+inline constexpr AttachmentField kOwnFieldOf<quantity::VisualExtents> =
     AttachmentField::kVisualExtents;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualColor> =
+inline constexpr AttachmentField kOwnFieldOf<quantity::VisualColor> =
     AttachmentField::kVisualColor;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualShape> =
+inline constexpr AttachmentField kOwnFieldOf<quantity::VisualShape> =
     AttachmentField::kVisualShape;
 
 // Input's own field: AttachmentInputs' entries follow kFirstInput (scene inputs
@@ -37,10 +39,10 @@ inline constexpr AttachmentField kOwnFieldOf<input::VisualShape> =
 // input is the field kOwnFieldOf names.
 template <typename Input>
 inline constexpr AttachmentField kInputFieldOf = static_cast<
-    AttachmentField>(static_cast<std::size_t>(AttachmentField::kFirstInput) + util::kIndexOfV<Input, AttachmentInputs>);
+    AttachmentField>(static_cast<std::size_t>(AttachmentField::kFirstInput) + util::kIndexOfV<Input, attachment_kinds::AttachmentInputs>);
 template <typename Quantity>
-inline constexpr AttachmentField kInputFieldOf<OwnInput<Quantity>> =
-    kOwnFieldOf<Quantity>;
+inline constexpr AttachmentField
+    kInputFieldOf<attachment_kinds::OwnInput<Quantity>> = kOwnFieldOf<Quantity>;
 
 // An own input's field gives its quantity's Value.
 template <typename Quantity>
@@ -48,10 +50,10 @@ inline constexpr bool kOwnFieldGivesValue = std::is_same_v<
     typename Quantity::Value,
     engine::assembly::AssembledT<
         typename AttachmentFieldTraits<kOwnFieldOf<Quantity>>::Assembler>>;
-static_assert(kOwnFieldGivesValue<input::VisualPose>);
-static_assert(kOwnFieldGivesValue<input::VisualExtents>);
-static_assert(kOwnFieldGivesValue<input::VisualColor>);
-static_assert(kOwnFieldGivesValue<input::VisualShape>);
+static_assert(kOwnFieldGivesValue<quantity::VisualPose>);
+static_assert(kOwnFieldGivesValue<quantity::VisualExtents>);
+static_assert(kOwnFieldGivesValue<quantity::VisualColor>);
+static_assert(kOwnFieldGivesValue<quantity::VisualShape>);
 
 namespace detail {
 
@@ -68,7 +70,7 @@ struct ReadOpImpl<S, util::TypeList<Inputs...>> {
 
   static constexpr std::array<ArgData, sizeof...(Inputs) + 3> kInputs = {
       ArgData{AttachmentField::kConfig, ArgIndex::kTarget},
-      ArgData{kInputFieldOf<ClockInput>, ArgIndex::kLink},
+      ArgData{kInputFieldOf<attachment_kinds::ClockInput>, ArgIndex::kLink},
       ArgData{kInputFieldOf<Inputs>, ArgIndex::kLink}...,
       ArgData{AttachmentField::kPublished, ArgIndex::kTarget},
   };
@@ -80,10 +82,10 @@ struct ReadOpImpl<S, util::TypeList<Inputs...>> {
   void operator()(
       const S& sensor,
       const domain::clock::SimClock& clock,
-      const InputValueT<Inputs>&... inputs,
-      const KindOutput<S>& last,
-      KindState<S>* state,
-      KindOutput<S>* out
+      const attachment_kinds::InputValueT<Inputs>&... inputs,
+      const attachment_kinds::KindOutput<S>& last,
+      attachment_kinds::KindState<S>* state,
+      attachment_kinds::KindOutput<S>* out
   ) const {
     sensor.Update(
         clock, dt_, inputs..., last.value, &state->value, &out->value
@@ -108,15 +110,16 @@ struct ObserveOpImpl<
 
   explicit ObserveOpImpl(ScalarOperationT dt) : dt_(dt) {}
 
-  static constexpr std::
-      array<ArgData, sizeof...(Inputs) + sizeof...(SceneIns) + 3>
-          kInputs = {
-              ArgData{AttachmentField::kConfig, ArgIndex::kTarget},
-              ArgData{kInputFieldOf<ClockInput>, ArgIndex::kLink},
-              ArgData{kInputFieldOf<Inputs>, ArgIndex::kLink}...,
-              ArgData{kInputFieldOf<SceneIns>, ArgIndex::kScene}...,
-              ArgData{AttachmentField::kPublished, ArgIndex::kTarget},
-          };
+  static constexpr std::array<
+      ArgData,
+      sizeof...(Inputs) + sizeof...(SceneIns) + 3>
+      kInputs = {
+          ArgData{AttachmentField::kConfig, ArgIndex::kTarget},
+          ArgData{kInputFieldOf<attachment_kinds::ClockInput>, ArgIndex::kLink},
+          ArgData{kInputFieldOf<Inputs>, ArgIndex::kLink}...,
+          ArgData{kInputFieldOf<SceneIns>, ArgIndex::kScene}...,
+          ArgData{AttachmentField::kPublished, ArgIndex::kTarget},
+      };
   static constexpr std::array<ArgData, 1> kOutputs = {
       ArgData{AttachmentField::kState, ArgIndex::kTarget},
   };
@@ -124,10 +127,10 @@ struct ObserveOpImpl<
   void operator()(
       const S& sensor,
       const domain::clock::SimClock& clock,
-      const InputValueT<Inputs>&... inputs,
-      const InputValueT<SceneIns>&... scene,
-      const KindOutput<S>& last,
-      KindState<S>* state
+      const attachment_kinds::InputValueT<Inputs>&... inputs,
+      const attachment_kinds::InputValueT<SceneIns>&... scene,
+      const attachment_kinds::KindOutput<S>& last,
+      attachment_kinds::KindState<S>* state
   ) const {
     sensor.Scan(clock, dt_, last.value, &state->value, inputs..., scene...);
   }
@@ -144,15 +147,16 @@ struct DriveOpImpl<S, util::TypeList<Inputs...>> {
   using FieldEnum = AttachmentField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
-  using Subspace = InputValueT<SubspaceInput>;
-  using Torque = InputValueT<TorqueTarget>;
+  using Subspace =
+      attachment_kinds::InputValueT<attachment_kinds::SubspaceInput>;
+  using Torque = attachment_kinds::InputValueT<attachment_kinds::TorqueTarget>;
 
   explicit DriveOpImpl(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, sizeof...(Inputs) + 4> kInputs = {
       ArgData{AttachmentField::kConfig, ArgIndex::kTarget},
-      ArgData{kInputFieldOf<ClockInput>, ArgIndex::kLink},
-      ArgData{kInputFieldOf<SubspaceInput>, ArgIndex::kLink},
+      ArgData{kInputFieldOf<attachment_kinds::ClockInput>, ArgIndex::kLink},
+      ArgData{kInputFieldOf<attachment_kinds::SubspaceInput>, ArgIndex::kLink},
       ArgData{kInputFieldOf<Inputs>, ArgIndex::kLink}...,
       ArgData{AttachmentField::kPublished, ArgIndex::kTarget},
   };
@@ -160,18 +164,18 @@ struct DriveOpImpl<S, util::TypeList<Inputs...>> {
       ArgData{AttachmentField::kCommand, ArgIndex::kTarget},
       ArgData{AttachmentField::kState, ArgIndex::kTarget},
       ArgData{AttachmentField::kOutput, ArgIndex::kTarget},
-      ArgData{kInputFieldOf<TorqueTarget>, ArgIndex::kLink},
+      ArgData{kInputFieldOf<attachment_kinds::TorqueTarget>, ArgIndex::kLink},
   };
 
   void operator()(
       const S& actuator,
       const domain::clock::SimClock& clock,
       const Subspace& subspace,
-      const InputValueT<Inputs>&... inputs,
-      const KindOutput<S>& last,
-      KindCommand<S>* command,
-      KindState<S>* state,
-      KindOutput<S>* out,
+      const attachment_kinds::InputValueT<Inputs>&... inputs,
+      const attachment_kinds::KindOutput<S>& last,
+      attachment_kinds::KindCommand<S>* command,
+      attachment_kinds::KindState<S>* state,
+      attachment_kinds::KindOutput<S>* out,
       Torque* torque
   ) const {
     actuator.Update(
@@ -211,16 +215,16 @@ struct InitOpImpl<S, util::TypeList<Inputs...>> {
 
   void operator()(
       const S& attachment,
-      const InputValueT<Inputs>&... inputs,
-      KindCommand<S>* command,
-      KindState<S>* state,
-      KindOutput<S>* out
+      const attachment_kinds::InputValueT<Inputs>&... inputs,
+      attachment_kinds::KindCommand<S>* command,
+      attachment_kinds::KindState<S>* state,
+      attachment_kinds::KindOutput<S>* out
   ) const {
-    *command = KindCommand<S>{};
+    *command = attachment_kinds::KindCommand<S>{};
     // Value-initialized in place: a kind's state can be megabytes (a
     // camera's images), too big for the temporary an assignment makes.
     std::construct_at(state);
-    *out = KindOutput<S>{};
+    *out = attachment_kinds::KindOutput<S>{};
     domain::attachment::Attachment::InitializeState(attachment, &state->value);
     domain::attachment::Attachment::InitializeOutput(
         attachment, &out->value.value, inputs...
@@ -235,14 +239,17 @@ struct InitOpImpl<S, util::TypeList<Inputs...>> {
 // values to accumulate into its state. Run over the kind's segment against
 // every body (policy::traversal::LinkedSegmentScanTraversal).
 template <SensorHasScene S>
-using ObserveOp = detail::ObserveOpImpl<S, KindInputs<S>, KindScene<S>>;
+using ObserveOp = detail::ObserveOpImpl<
+    S,
+    attachment_kinds::KindInputs<S>,
+    attachment_kinds::KindScene<S>>;
 
 // Runs one kind's sensor on its inputs, read in place at its mount row,
 // when a sample is due, into kOutput -- or carries the last published
 // reading forward when it isn't.
 // Run over that kind's segment of the sensing rows only.
 template <SensorLike S>
-using ReadOp = detail::ReadOpImpl<S, KindInputs<S>>;
+using ReadOp = detail::ReadOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 // Runs one actuator kind's instances, the mirror of ReadOp: each works out its
 // effort from its command and its inputs, read in place at its joint, when an
@@ -250,13 +257,13 @@ using ReadOp = detail::ReadOpImpl<S, KindInputs<S>>;
 // to the torque the coming tick reads. Actuators on one joint add: a list's
 // rows run one at a time.
 template <ActuatorLike S>
-using DriveOp = detail::DriveOpImpl<S, KindInputs<S>>;
+using DriveOp = detail::DriveOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 // Starts one kind's instances, sensor or actuator: clears their commands, seeds
 // their state from their configuration, and fills their first output, if their
 // kind has one. An output's sequence stays 0, so the first tick updates. Reads
 // the kind's inputs at its mount row, like ReadOp.
 template <AttachmentLike S>
-using InitOp = detail::InitOpImpl<S, KindInputs<S>>;
+using InitOp = detail::InitOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 }  // namespace achilles::algorithms::attachment

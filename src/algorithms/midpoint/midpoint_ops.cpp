@@ -1,3 +1,5 @@
+// Definitions for algorithms/midpoint/midpoint_ops.hpp.
+
 #include "algorithms/midpoint/midpoint_ops.hpp"
 
 #include "algorithms/sim_types.hpp"

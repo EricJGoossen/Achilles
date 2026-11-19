@@ -1,3 +1,5 @@
+// What a well-formed field enum is.
+
 #pragma once
 
 #include <concepts>
@@ -27,13 +29,13 @@ concept FieldEnumLike = std::is_enum_v<EnumT> && requires {
 // whether it batches too (BatchAssemblerLike) is only checked where an Op
 // reads it batched.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
-concept HasFieldAssembler = requires {
+concept FieldHasAssembler = requires {
   typename Traits<F>::Assembler;
 } && assembly::AssemblerLike<typename Traits<F>::Assembler>;
 
 template <typename EnumT, template <EnumT> class Traits, size_t... Is>
 consteval bool AllFieldsHaveAssemblers(std::index_sequence<Is...>) {
-  return (HasFieldAssembler<EnumT, Traits, static_cast<EnumT>(Is)> && ...);
+  return (FieldHasAssembler<EnumT, Traits, static_cast<EnumT>(Is)> && ...);
 }
 
 // A well-formed field-traits template: EnumT is a well-formed field enum

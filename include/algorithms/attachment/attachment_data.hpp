@@ -1,3 +1,5 @@
+// The attachment algorithm: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstddef>
@@ -42,7 +44,7 @@ enum class AttachmentField : std::uint8_t {
   kOutput,     // what the Read and Drive passes write
   kPublished,  // the last complete output, what the user reads
   // How each body looks, from the .arow -- per joint, read by a camera at
-  // every body (input::Visual*, OwnInput):
+  // every body (quantity::Visual*, OwnInput):
   kVisualPose,     // the seen shape's frame, in the body's own
   kVisualExtents,  // its half-extents, or zero to be unseen
   kVisualColor,    // rgb in [0, 1]; zero lets the camera pick one
@@ -50,7 +52,7 @@ enum class AttachmentField : std::uint8_t {
   kFirstInput,  // then one per AttachmentInputs entry, read at the mount joint
                 // or, by a scanning kind, at every body
 
-  kCount = kFirstInput + util::kSizeV<AttachmentInputs>
+  kCount = kFirstInput + util::kSizeV<attachment_kinds::AttachmentInputs>
 };
 static_assert(engine::spec::FieldEnumLike<AttachmentField>);
 
@@ -62,23 +64,26 @@ struct AttachmentFieldTraits;
 // size.
 template <>
 struct AttachmentFieldTraits<AttachmentField::kConfig> {
-  using Assembler =
-      util::ApplyT<engine::assembly::LeafAssembler, AttachmentKinds>;
-  using Ordering = AttachmentOrdering;
+  using Assembler = util::ApplyT<
+      engine::assembly::LeafAssembler,
+      attachment_kinds::AttachmentKinds>;
+  using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
 template <>
 struct AttachmentFieldTraits<AttachmentField::kCommand> {
-  using Assembler =
-      util::ApplyT<engine::assembly::LeafAssembler, AttachmentCommands>;
-  using Ordering = AttachmentOrdering;
+  using Assembler = util::ApplyT<
+      engine::assembly::LeafAssembler,
+      attachment_kinds::AttachmentCommands>;
+  using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
 template <>
 struct AttachmentFieldTraits<AttachmentField::kState> {
-  using Assembler =
-      util::ApplyT<engine::assembly::LeafAssembler, AttachmentStates>;
-  using Ordering = AttachmentOrdering;
+  using Assembler = util::ApplyT<
+      engine::assembly::LeafAssembler,
+      attachment_kinds::AttachmentStates>;
+  using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
 // Only the output is double-buffered: it's the one thing handed to the
@@ -86,26 +91,28 @@ struct AttachmentFieldTraits<AttachmentField::kState> {
 // ReadStep flips the group once its passes are done, so it becomes kPublished.
 template <>
 struct AttachmentFieldTraits<AttachmentField::kOutput> {
-  using Assembler =
-      util::ApplyT<engine::assembly::LeafAssembler, AttachmentOutputs>;
+  using Assembler = util::ApplyT<
+      engine::assembly::LeafAssembler,
+      attachment_kinds::AttachmentOutputs>;
   using SharedAs = AttachmentOutputSlot;
   using Buffering = engine::memory::DoubleBuffering<
       AttachmentOutputSlot,
       policy::buffering::BufferSide::kWrite>;
-  using Ordering = AttachmentOrdering;
+  using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
 // The user's side: the last complete output, read between ticks, and by the
 // Read and Drive passes as the output to carry forward when none is due.
 template <>
 struct AttachmentFieldTraits<AttachmentField::kPublished> {
-  using Assembler =
-      util::ApplyT<engine::assembly::LeafAssembler, AttachmentOutputs>;
+  using Assembler = util::ApplyT<
+      engine::assembly::LeafAssembler,
+      attachment_kinds::AttachmentOutputs>;
   using SharedAs = AttachmentOutputSlot;
   using Buffering = engine::memory::DoubleBuffering<
       AttachmentOutputSlot,
       policy::buffering::BufferSide::kRead>;
-  using Ordering = AttachmentOrdering;
+  using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
 // The visual fields are one value per joint, loaded from the .arow under their
@@ -144,10 +151,10 @@ struct AttachmentFieldTraits<AttachmentField::kVisualShape> {
 template <AttachmentField F>
   requires(F >= AttachmentField::kFirstInput && F < AttachmentField::kCount)
 struct AttachmentFieldTraits<F> {
-  using Source = InputSource<std::tuple_element_t<
+  using Source = attachment_kinds::InputSource<std::tuple_element_t<
       static_cast<std::size_t>(F) -
           static_cast<std::size_t>(AttachmentField::kFirstInput),
-      util::ToTupleT<AttachmentInputs>>>;
+      util::ToTupleT<attachment_kinds::AttachmentInputs>>>;
   using Assembler = typename Source::Type::Assembler;
   using SharedAs = typename Source::Type::SharedAs;
   using Ordering = typename Source::Ordering;

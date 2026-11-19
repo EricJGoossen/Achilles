@@ -1,3 +1,5 @@
+// A three-axis magnetometer.
+
 #pragma once
 
 #include <string_view>
@@ -18,12 +20,12 @@ namespace achilles::domain::sensing {
 // soft-iron (axis-aligned), plus noise, range and resolution.
 class Magnetometer : public Sensor<
                          Magnetometer,
-                         SimInputs<input::WorldTransform>,
+                         SimInputs<quantity::WorldTransform>,
                          domain::error::ErrorModel<domain::error::Vec3>::State,
                          domain::error::Vec3> {
  public:
   using ErrorModel = domain::error::ErrorModel<domain::error::Vec3>;
-  using Pose = input::WorldTransform::Value;
+  using Pose = quantity::WorldTransform::Value;
 
   static constexpr std::string_view kListName = "magnetometer";
 

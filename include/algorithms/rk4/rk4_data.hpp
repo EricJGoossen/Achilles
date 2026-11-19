@@ -1,3 +1,5 @@
+// Runge-Kutta 4: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstdint>

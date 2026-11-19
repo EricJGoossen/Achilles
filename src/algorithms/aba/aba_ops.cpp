@@ -1,3 +1,5 @@
+// Definitions for algorithms/aba/aba_ops.hpp.
+
 #include "algorithms/aba/aba_ops.hpp"
 
 #include "algorithms/sim_types.hpp"

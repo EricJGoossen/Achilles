@@ -1,3 +1,5 @@
+// Definitions for util/gl/mesh.hpp.
+
 #include "util/gl/mesh.hpp"
 
 #include <bit>

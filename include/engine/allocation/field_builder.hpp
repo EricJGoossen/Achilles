@@ -183,7 +183,7 @@ struct FieldBuilder {
     const void* buffering_id =
         engine::SlotId<policy::buffering::BufferStorageT<FieldBuffering>>();
 
-    if constexpr (engine::FieldIsShared<EnumT, Traits, F>) {
+    if constexpr (engine::FieldHasSlot<EnumT, Traits, F>) {
       using Tag = typename FieldTraits::SharedAs;
       const void* id = engine::SlotId<Tag>();
       auto it = slots.find(id);

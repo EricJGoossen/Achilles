@@ -1,3 +1,5 @@
+// Configures every declared sensor and actuator at init.
+
 #pragma once
 
 #include <cstddef>
@@ -39,13 +41,14 @@ using NamedAttachments = std::vector<NamedAttachment<K>>;
 // archetype by archetype, instance by instance.
 using AttachmentLists = util::ApplyT<
     std::tuple,
-    util::
-        TransformT<NamedAttachments, algorithms::attachment::AttachmentKinds>>;
+    util::TransformT<
+        NamedAttachments,
+        algorithms::attachment_kinds::AttachmentKinds>>;
 
 namespace detail {
 
-using AttachmentHandles =
-    util::TransformT<AttachmentHandle, algorithms::attachment::AttachmentKinds>;
+using AttachmentHandles = util::
+    TransformT<AttachmentHandle, algorithms::attachment_kinds::AttachmentKinds>;
 
 // Calls fn.template operator()<H>() for the handle whose kind is named
 // `kind`; false if none is.

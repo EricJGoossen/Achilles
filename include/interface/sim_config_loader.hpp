@@ -1,3 +1,5 @@
+// Loads `sim_config.yaml`.
+
 #pragma once
 
 #include <filesystem>

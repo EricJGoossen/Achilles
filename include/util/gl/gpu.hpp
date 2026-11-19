@@ -1,3 +1,6 @@
+// The headless GPU context camera sensors render through; the `none` build
+// throws.
+
 #pragma once
 
 #include <array>

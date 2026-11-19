@@ -18,7 +18,7 @@ rows, memory or traversals.
 ## Invariants
 
 - Arguments are passed in this order: inputs by const reference, then any
-  traversal inputs, then outputs by pointer. `OpArgsMatchView` checks the op
+  traversal inputs, then outputs by pointer. `OpFitsViewLike` checks the op
   against this.
 - Outputs are read-modify-write: an output starts from what the field holds.
   An output resolved to a broadcast index starts from zero and accumulates.

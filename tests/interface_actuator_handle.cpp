@@ -56,14 +56,14 @@ using achilles::interface::AngularActuator;
 using achilles::interface::ConfigureAttachments;
 using achilles::interface::LinearActuator;
 using achilles::interface::SimConfig;
-using achilles::interface::WritableHandle;
+using achilles::interface::WritableHandleLike;
 using achilles::policy::ordering::TopologicalOrdering;
 
 // An actuator's handle is written with its command, as a writable state
 // handle is with its value; a sensor's has nothing to write.
-static_assert(WritableHandle<LinearActuator>);
-static_assert(WritableHandle<AngularActuator>);
-static_assert(!WritableHandle<achilles::interface::SensorHandle<
+static_assert(WritableHandleLike<LinearActuator>);
+static_assert(WritableHandleLike<AngularActuator>);
+static_assert(!WritableHandleLike<achilles::interface::SensorHandle<
                   achilles::domain::sensing::Encoder>>);
 
 namespace {

@@ -34,7 +34,7 @@ using achilles::engine::op_invoker::Ops;
 using achilles::engine::op_invoker::OpWalk;
 using achilles::engine::spec::ArgData;
 using achilles::engine::spec::ArgIndex;
-using achilles::engine::spec::OpArgsMatchView;
+using achilles::engine::spec::OpFitsViewLike;
 using achilles::engine::spec::OpLike;
 using achilles::engine::spec::StepLike;
 using achilles::policy::traversal::Direction;
@@ -74,7 +74,7 @@ struct ScaleOp {
   float scale_;
 };
 static_assert(OpLike<ScaleOp>);
-static_assert(OpArgsMatchView<ScaleOp, ToyView>);
+static_assert(OpFitsViewLike<ScaleOp, ToyView>);
 
 // kPosition = kVelocity -- reads what ScaleOp wrote, so running it after
 // ScaleOp vs. before it gives observably different results.
@@ -94,7 +94,7 @@ struct CopyVelocityToPositionOp {
   }
 };
 static_assert(OpLike<CopyVelocityToPositionOp>);
-static_assert(OpArgsMatchView<CopyVelocityToPositionOp, ToyView>);
+static_assert(OpFitsViewLike<CopyVelocityToPositionOp, ToyView>);
 
 // The one-Pass shape: scale by config.value * dt, so both arguments are
 // observable in the result.

@@ -1,3 +1,5 @@
+// The collision pair row set.
+
 #pragma once
 
 #include <string_view>

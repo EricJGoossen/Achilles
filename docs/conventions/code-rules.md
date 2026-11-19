@@ -6,7 +6,9 @@
   The one exception is dispatch resolved at init, like the integrator: it is
   chosen once and stays fixed until the next init.
 - Every template parameter that expects an interface has a concept.
-- Every concept name ends in `Like`.
+- Every concept name ends in `Like`, except a concept that only detects
+  whether a type has an optional piece, to switch behavior on it. That one is
+  named `<Subject>Has<Piece>` (`OpHasInit`).
 - Every concept has a concept archetype in its test file that minimally
   satisfies it, used at every point that takes the concept.
 
@@ -21,10 +23,13 @@
   objects gets its own place, preferably as a method on a type.
 - Each folder has its own namespace, and a file's namespace matches its
   folder.
-- A file may also have its own namespace, inside its folder's and named
-  after the file. This should be rare.
+- A file may also have its own namespace, inside its folder's, named for
+  what it holds. It needn't match the file's name (`truth` in
+  `truth_sensor.hpp`). This should be rare.
 - `detail` is exempt from both.
 - No two files share a name, even in different folders.
+- A header whose implementation is chosen at build time has one `.cpp` per
+  variant, named `<header>_<variant>.cpp` (`gpu_egl.cpp`, `gpu_none.cpp`).
 - A file gets a `.cpp` when it has more than 100 lines of non-trivial logic.
   Trivial logic is methods of 1-2 lines, getters, setters and methods that
   only forward.

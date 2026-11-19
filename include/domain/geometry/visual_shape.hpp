@@ -1,3 +1,5 @@
+// The shape a body is drawn as.
+
 #pragma once
 
 #include <cstdint>

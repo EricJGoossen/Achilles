@@ -22,7 +22,7 @@
 
 using achilles::interface::Simulation;
 using achilles::interface::StateHandle;
-namespace input = achilles::interface::input;
+namespace quantity = achilles::interface::quantity;
 
 namespace {
 
@@ -35,7 +35,7 @@ const std::filesystem::path kExampleDir =
 
 // How far a domino has tipped from upright, in degrees: the angle between
 // its own +y (up its height) and the world's.
-float Tilt(const StateHandle<const input::WorldTransform>& pose) {
+float Tilt(const StateHandle<const quantity::WorldTransform>& pose) {
   const auto up = pose.Read().Rotation().Rotate(
       achilles::domain::math::Vector3<float>(0.0F, 1.0F, 0.0F)
   );
@@ -57,14 +57,14 @@ class Dominoes : public ::testing::Test {
     // The integrator with collision, as achilles runs it by default.
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
     for (std::size_t i = 0; i < kDominoes; ++i) {
-      poses_.push_back(sim_.State<const input::WorldTransform>(
+      poses_.push_back(sim_.State<const quantity::WorldTransform>(
           {"scene", "domino_" + std::to_string(i + 1)}
       ));
     }
   }
 
   Simulation sim_;
-  std::vector<StateHandle<const input::WorldTransform>> poses_;
+  std::vector<StateHandle<const quantity::WorldTransform>> poses_;
 };
 
 }  // namespace

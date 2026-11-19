@@ -1,3 +1,5 @@
+// Unit quaternions, with `Exp` and `Log`.
+
 #pragma once
 
 #include <cmath>

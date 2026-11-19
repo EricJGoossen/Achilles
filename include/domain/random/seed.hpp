@@ -1,3 +1,5 @@
+// A seed from the system's random source.
+
 #pragma once
 
 #include <cstdint>

@@ -37,7 +37,7 @@ using achilles::interface::AngularActuator;
 using achilles::interface::Simulation;
 using achilles::interface::StateHandle;
 using Velocity = achilles::domain::spatial::SpatialVelocity<float>;
-namespace input = achilles::domain::attachment::input;
+namespace quantity = achilles::domain::attachment::quantity;
 
 namespace {
 
@@ -47,9 +47,9 @@ constexpr float kDt = 0.002F;
 // sets the wheel spinning at `spin` rad/s outright. Neither held, it writes
 // nothing.
 class Steer final
-    : public Controller<AngularActuator, StateHandle<input::JointVelocity>> {
+    : public Controller<AngularActuator, StateHandle<quantity::JointVelocity>> {
  public:
-  Steer(AngularActuator motor, StateHandle<input::JointVelocity> wheel)
+  Steer(AngularActuator motor, StateHandle<quantity::JointVelocity> wheel)
       : Controller(motor, wheel) {}
 
   float effort = 1.5F;
@@ -91,8 +91,8 @@ class Windows : public ::testing::Test {
   ReadingView<Gyroscope> Gyro() const {
     return ReadingView<Gyroscope>(sim_.Sensor<Gyroscope>("gyroscope"));
   }
-  StateHandle<input::JointVelocity> Wheel(const std::string& joint) const {
-    return sim_.State<input::JointVelocity>(
+  StateHandle<quantity::JointVelocity> Wheel(const std::string& joint) const {
+    return sim_.State<quantity::JointVelocity>(
         {.archetype = "wheeled_robot", .joint = joint}
     );
   }

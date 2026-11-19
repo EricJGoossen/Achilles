@@ -26,33 +26,33 @@ using achilles::domain::layout::JointAddress;
 using achilles::domain::math::Vector3;
 using achilles::interface::Simulation;
 using achilles::interface::StateHandle;
-using achilles::interface::WritableHandle;
+using achilles::interface::WritableHandleLike;
 using achilles::test_support::Archetype;
 using achilles::test_support::kZUpConfig;
 using achilles::test_support::SceneJoint;
 using achilles::test_support::TempDir;
-namespace input = achilles::interface::input;
+namespace quantity = achilles::interface::quantity;
 
 // What's meant to be written, and what only to be read.
-static_assert(achilles::interface::kWritableV<input::JointPosition>);
-static_assert(achilles::interface::kWritableV<input::JointVelocity>);
-static_assert(achilles::interface::kWritableV<input::VisualColor>);
-static_assert(achilles::interface::kReadableV<input::WorldTransform>);
-static_assert(!achilles::interface::kWritableV<input::WorldTransform>);
+static_assert(achilles::interface::kWritableV<quantity::JointPosition>);
+static_assert(achilles::interface::kWritableV<quantity::JointVelocity>);
+static_assert(achilles::interface::kWritableV<quantity::VisualColor>);
+static_assert(achilles::interface::kReadableV<quantity::WorldTransform>);
+static_assert(!achilles::interface::kWritableV<quantity::WorldTransform>);
 
 // A const handle only reads; a writable one makes one, explicitly, never
 // back.
-static_assert(WritableHandle<StateHandle<input::JointPosition>>);
-static_assert(!WritableHandle<StateHandle<const input::JointPosition>>);
+static_assert(WritableHandleLike<StateHandle<quantity::JointPosition>>);
+static_assert(!WritableHandleLike<StateHandle<const quantity::JointPosition>>);
 static_assert(std::is_constructible_v<
-              StateHandle<const input::JointPosition>,
-              StateHandle<input::JointPosition>>);
+              StateHandle<const quantity::JointPosition>,
+              StateHandle<quantity::JointPosition>>);
 static_assert(!std::is_convertible_v<
-              StateHandle<input::JointPosition>,
-              StateHandle<const input::JointPosition>>);
+              StateHandle<quantity::JointPosition>,
+              StateHandle<const quantity::JointPosition>>);
 static_assert(!std::is_constructible_v<
-              StateHandle<input::JointPosition>,
-              StateHandle<const input::JointPosition>>);
+              StateHandle<quantity::JointPosition>,
+              StateHandle<const quantity::JointPosition>>);
 
 namespace {
 
@@ -92,7 +92,7 @@ class Arms : public ::testing::Test {
 
   // How far copy `copy`'s link has rolled.
   float Roll(std::size_t copy) const {
-    return sim_.State<const input::JointPosition>(Link(copy))
+    return sim_.State<const quantity::JointPosition>(Link(copy))
         .Read()
         .Rotation()
         .AngleAbout(Vector3<float>::UnitX());
@@ -118,7 +118,7 @@ TEST_F(Arms, ReadsEachJointWhereTheSimHasMovedIt) {
 TEST_F(Arms, AWrittenVelocityStaysUntilTheSimMovesItOn) {
   Steps(5);
   // Stop copy 1; copy 0 keeps spinning.
-  sim_.State<input::JointVelocity>(Link(1)).Write({});
+  sim_.State<quantity::JointVelocity>(Link(1)).Write({});
   const float stopped_at = Roll(1);
   Steps(20);
   EXPECT_NEAR(Roll(1), stopped_at, 1e-6F);
@@ -126,7 +126,7 @@ TEST_F(Arms, AWrittenVelocityStaysUntilTheSimMovesItOn) {
 }
 
 TEST_F(Arms, AWrittenPositionIsWhereTheSimGoesOnFrom) {
-  const auto link = sim_.State<input::JointPosition>(Link(0));
+  const auto link = sim_.State<quantity::JointPosition>(Link(0));
   auto pose = link.Read();
   pose = achilles::domain::spatial::Transform<float>(
       0, 0, 0, std::cos(0.25F), std::sin(0.25F), 0, 0  // 0.5 rad about x
@@ -138,7 +138,7 @@ TEST_F(Arms, AWrittenPositionIsWhereTheSimGoesOnFrom) {
   EXPECT_NEAR(Roll(0), 0.5F + (10 * kDt), 1e-4F);
   // And the body's world pose, worked out from it, follows on the step --
   // from where the step began, so one tick behind the joint it moved on.
-  const float world_roll = sim_.State<const input::WorldTransform>(Link(0))
+  const float world_roll = sim_.State<const quantity::WorldTransform>(Link(0))
                                .Read()
                                .Rotation()
                                .AngleAbout(Vector3<float>::UnitX());
@@ -146,22 +146,22 @@ TEST_F(Arms, AWrittenPositionIsWhereTheSimGoesOnFrom) {
 }
 
 TEST_F(Arms, AReadOnlyHandleSeesWhatTheWritableOneWrites) {
-  const StateHandle<input::VisualColor> color =
-      sim_.State<input::VisualColor>(Link(1));
-  const StateHandle<const input::VisualColor> looking(color);
+  const StateHandle<quantity::VisualColor> color =
+      sim_.State<quantity::VisualColor>(Link(1));
+  const StateHandle<const quantity::VisualColor> looking(color);
   color.Write(Vector3<float>(0.25F, 0.5F, 0.75F));
   EXPECT_FLOAT_EQ(looking.Read().Y(), 0.5F);
 }
 
 TEST_F(Arms, SaysWhatWasWrong) {
   EXPECT_THROW(
-      (void)sim_.State<const input::JointPosition>(
+      (void)sim_.State<const quantity::JointPosition>(
           {.archetype = "arm", .joint = "nope"}
       ),
       std::invalid_argument
   );
   EXPECT_THROW(
-      (void)sim_.State<const input::JointPosition>(
+      (void)sim_.State<const quantity::JointPosition>(
           {.archetype = "arm", .joint = "link", .instance = 2}
       ),
       std::invalid_argument
@@ -185,7 +185,7 @@ TEST_F(Arms, JointsListsEveryJointsAddress) {
 TEST(StateHandleBeforeInit, Throws) {
   Simulation sim;
   EXPECT_THROW(
-      (void)sim.State<const input::JointPosition>(
+      (void)sim.State<const quantity::JointPosition>(
           {.archetype = "arm", .joint = "link"}
       ),
       std::runtime_error
@@ -194,23 +194,23 @@ TEST(StateHandleBeforeInit, Throws) {
 
 // Every quantity on the list is readable; exactly the ones the sim keeps
 // from tick to tick are writable.
-static_assert(achilles::interface::kReadableV<input::JointAcceleration>);
-static_assert(achilles::interface::kReadableV<input::JointSubspace>);
-static_assert(achilles::interface::kReadableV<input::SpatialVelocity>);
-static_assert(achilles::interface::kReadableV<input::SpatialAcceleration>);
-static_assert(achilles::interface::kReadableV<input::CollisionPose>);
-static_assert(achilles::interface::kReadableV<input::CollisionExtents>);
-static_assert(achilles::interface::kReadableV<input::CollisionRadius>);
-static_assert(achilles::interface::kWritableV<input::VisualPose>);
-static_assert(achilles::interface::kWritableV<input::VisualExtents>);
-static_assert(achilles::interface::kWritableV<input::VisualShape>);
-static_assert(!achilles::interface::kWritableV<input::JointAcceleration>);
-static_assert(!achilles::interface::kWritableV<input::JointSubspace>);
-static_assert(!achilles::interface::kWritableV<input::SpatialVelocity>);
-static_assert(!achilles::interface::kWritableV<input::SpatialAcceleration>);
-static_assert(!achilles::interface::kWritableV<input::CollisionPose>);
-static_assert(!achilles::interface::kWritableV<input::CollisionExtents>);
-static_assert(!achilles::interface::kWritableV<input::CollisionRadius>);
+static_assert(achilles::interface::kReadableV<quantity::JointAcceleration>);
+static_assert(achilles::interface::kReadableV<quantity::JointSubspace>);
+static_assert(achilles::interface::kReadableV<quantity::SpatialVelocity>);
+static_assert(achilles::interface::kReadableV<quantity::SpatialAcceleration>);
+static_assert(achilles::interface::kReadableV<quantity::CollisionPose>);
+static_assert(achilles::interface::kReadableV<quantity::CollisionExtents>);
+static_assert(achilles::interface::kReadableV<quantity::CollisionRadius>);
+static_assert(achilles::interface::kWritableV<quantity::VisualPose>);
+static_assert(achilles::interface::kWritableV<quantity::VisualExtents>);
+static_assert(achilles::interface::kWritableV<quantity::VisualShape>);
+static_assert(!achilles::interface::kWritableV<quantity::JointAcceleration>);
+static_assert(!achilles::interface::kWritableV<quantity::JointSubspace>);
+static_assert(!achilles::interface::kWritableV<quantity::SpatialVelocity>);
+static_assert(!achilles::interface::kWritableV<quantity::SpatialAcceleration>);
+static_assert(!achilles::interface::kWritableV<quantity::CollisionPose>);
+static_assert(!achilles::interface::kWritableV<quantity::CollisionExtents>);
+static_assert(!achilles::interface::kWritableV<quantity::CollisionRadius>);
 
 namespace {
 
@@ -257,16 +257,18 @@ class Shapes : public ::testing::Test {
 // worked out from that.
 TEST_F(Shapes, EveryListedQuantityReads) {
   ASSERT_TRUE(sim_.Step(kDt));
-  const auto extents = sim_.State<const input::CollisionExtents>(Body()).Read();
+  const auto extents =
+      sim_.State<const quantity::CollisionExtents>(Body()).Read();
   EXPECT_FLOAT_EQ(extents.X(), 0.1F);
   EXPECT_FLOAT_EQ(extents.Y(), 0.2F);
   EXPECT_FLOAT_EQ(extents.Z(), 0.3F);
   EXPECT_FLOAT_EQ(
-      sim_.State<const input::CollisionRadius>(Body()).Read().Value(), 0.05F
+      sim_.State<const quantity::CollisionRadius>(Body()).Read().Value(), 0.05F
   );
 
   // Its one freedom: one column of its subspace, with a single 1 in it.
-  const auto subspace = sim_.State<const input::JointSubspace>(Body()).Read();
+  const auto subspace =
+      sim_.State<const quantity::JointSubspace>(Body()).Read();
   int ones = 0;
   for (std::size_t row = 0; row < 6; ++row) {
     for (std::size_t col = 0; col < 6; ++col) {
@@ -277,29 +279,29 @@ TEST_F(Shapes, EveryListedQuantityReads) {
 
   // At rest at the origin, unturned: where it is, how it moves and how its
   // collision shape sits are all the identity, or nothing.
-  const auto world = sim_.State<const input::WorldTransform>(Body()).Read();
+  const auto world = sim_.State<const quantity::WorldTransform>(Body()).Read();
   EXPECT_NEAR(world.Translation().Norm(), 0.0F, 1e-6F);
   EXPECT_NEAR(world.Rotation().W(), 1.0F, 1e-6F);
-  const auto pose = sim_.State<const input::CollisionPose>(Body()).Read();
+  const auto pose = sim_.State<const quantity::CollisionPose>(Body()).Read();
   EXPECT_NEAR(pose.Rotation().W(), 1.0F, 1e-6F);
   // Readable whatever their values: the sim's own accelerations and
   // velocities.
-  (void)sim_.State<const input::JointAcceleration>(Body()).Read();
-  (void)sim_.State<const input::SpatialVelocity>(Body()).Read();
-  (void)sim_.State<const input::SpatialAcceleration>(Body()).Read();
+  (void)sim_.State<const quantity::JointAcceleration>(Body()).Read();
+  (void)sim_.State<const quantity::SpatialVelocity>(Body()).Read();
+  (void)sim_.State<const quantity::SpatialAcceleration>(Body()).Read();
 }
 
 // Each writable visual quantity reads back exactly what was written.
 TEST_F(Shapes, EachWritableVisualQuantityReadsBackWhatWasWritten) {
-  const auto extents = sim_.State<input::VisualExtents>(Body());
+  const auto extents = sim_.State<quantity::VisualExtents>(Body());
   extents.Write(Vector3<float>(0.4F, 0.5F, 0.6F));
   EXPECT_FLOAT_EQ(extents.Read().Y(), 0.5F);
 
-  const auto shape = sim_.State<input::VisualShape>(Body());
+  const auto shape = sim_.State<quantity::VisualShape>(Body());
   shape.Write(achilles::domain::math::Scalar<float>(2.0F));
   EXPECT_FLOAT_EQ(shape.Read().Value(), 2.0F);
 
-  const auto pose = sim_.State<input::VisualPose>(Body());
+  const auto pose = sim_.State<quantity::VisualPose>(Body());
   pose.Write(achilles::domain::spatial::Transform<float>(1, 2, 3, 1, 0, 0, 0));
   EXPECT_FLOAT_EQ(pose.Read().Translation().Z(), 3.0F);
 

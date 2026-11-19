@@ -27,7 +27,7 @@ using achilles::domain::sensing::Camera;
 using achilles::interface::Simulation;
 using Pose = achilles::domain::spatial::Transform<float>;
 using Vector3 = achilles::domain::math::Vector3<float>;
-namespace input = achilles::domain::attachment::input;
+namespace quantity = achilles::domain::attachment::quantity;
 
 namespace {
 
@@ -61,7 +61,7 @@ class Flying : public ::testing::Test {
   }
 
   FlyCamera::Joint Mount() const {
-    return sim_.State<input::JointPosition>(
+    return sim_.State<quantity::JointPosition>(
         {.archetype = "camera_rig", .joint = "mount"}
     );
   }
@@ -74,7 +74,7 @@ class Flying : public ::testing::Test {
   FlyCamera Flyer() const {
     return FlyCamera(
         Mount(),
-        sim_.State<const input::WorldTransform>(
+        sim_.State<const quantity::WorldTransform>(
             {.archetype = "camera_rig", .joint = "mount"}
         ),
         MountFromCamera(),

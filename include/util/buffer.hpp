@@ -1,3 +1,5 @@
+// An aligned, owning byte buffer.
+
 #pragma once
 
 #include <cstddef>

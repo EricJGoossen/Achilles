@@ -1,3 +1,5 @@
+// The broad phase: its ops.
+
 #pragma once
 
 #include <array>
@@ -68,7 +70,7 @@ static_assert(
     "ComputeSweptBoxBoundsOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<ComputeSweptBoxBoundsOp, BroadPhaseView>,
+    engine::spec::OpFitsViewLike<ComputeSweptBoxBoundsOp, BroadPhaseView>,
     "ComputeSweptBoxBoundsOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -122,7 +124,7 @@ static_assert(
     "TestBoundsOverlapOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<TestBoundsOverlapOp, BroadPhaseView>,
+    engine::spec::OpFitsViewLike<TestBoundsOverlapOp, BroadPhaseView>,
     "TestBoundsOverlapOp's operator() must line up with kInputs/kOutputs"
 );
 

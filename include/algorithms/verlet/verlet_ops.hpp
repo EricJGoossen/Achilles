@@ -1,3 +1,5 @@
+// Velocity Verlet: its ops.
+
 #pragma once
 
 #include <array>
@@ -37,7 +39,7 @@ static_assert(
     "KickVelocityOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<KickVelocityOp, VerletView>,
+    engine::spec::OpFitsViewLike<KickVelocityOp, VerletView>,
     "KickVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -71,7 +73,7 @@ static_assert(
     "DriftPositionOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<DriftPositionOp, VerletView>,
+    engine::spec::OpFitsViewLike<DriftPositionOp, VerletView>,
     "DriftPositionOp's operator() must line up with kInputs/kOutputs"
 );
 

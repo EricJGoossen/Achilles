@@ -1,3 +1,5 @@
+// A pinhole camera.
+
 #pragma once
 
 #include <array>
@@ -68,11 +70,11 @@ struct CameraFrame {
 
 // A body's world pose -- what a camera renders from, at its own body, and
 // places every body it sees at -- and how each body looks.
-using CameraPose = input::WorldTransform;
-using CameraVisualPose = input::VisualPose;
-using CameraVisualExtents = input::VisualExtents;
-using CameraVisualColor = input::VisualColor;
-using CameraVisualShape = input::VisualShape;
+using CameraPose = quantity::WorldTransform;
+using CameraVisualPose = quantity::VisualPose;
+using CameraVisualExtents = quantity::VisualExtents;
+using CameraVisualColor = quantity::VisualColor;
+using CameraVisualShape = quantity::VisualShape;
 
 // A pinhole camera: renders every body it can see (its visual shape) from
 // its mount, on the GPU (util/gl/gpu.hpp), into an RGB image and a depth

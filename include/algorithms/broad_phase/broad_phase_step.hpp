@@ -1,3 +1,5 @@
+// The broad phase: its steps.
+
 #pragma once
 
 #include "algorithms/broad_phase/broad_phase_data.hpp"

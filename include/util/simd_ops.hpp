@@ -1,3 +1,6 @@
+// Helpers that treat scalars and SIMD batches alike: masks, lane counts,
+// reductions.
+
 #pragma once
 
 #include <cassert>

@@ -1,3 +1,5 @@
+// What a view and its cursors must provide.
+
 #pragma once
 
 #include <concepts>
@@ -22,7 +24,7 @@ namespace achilles::engine::spec {
 // members -- a FieldCursor whose Load/Store aren't const-qualified would
 // compile here but fail inside the real OpInvoker.
 template <typename View, typename EnumT, EnumT F, typename T>
-concept ViewFieldLikeForT =
+concept ViewFieldForLike =
     requires(View& view, size_t i, typename View::template Value<F, T> v) {
       typename View::template Value<F, T>;
       typename View::template FieldCursor<F>;
@@ -47,10 +49,10 @@ concept ViewFieldLikeForT =
 template <typename View, typename EnumT, EnumT F>
 concept ViewFieldLike =
     requires { typename View::template Scalar<F>; } &&
-    ViewFieldLikeForT<View, EnumT, F, typename View::template Scalar<F>> &&
+    ViewFieldForLike<View, EnumT, F, typename View::template Scalar<F>> &&
     (!assembly::BatchAssemblerLike<
          typename View::template assembly::Assembler<F>> ||
-     ViewFieldLikeForT<
+     ViewFieldForLike<
          View,
          EnumT,
          F,

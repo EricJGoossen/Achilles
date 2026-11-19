@@ -1,3 +1,5 @@
+// A ray and its hit, for range sensors.
+
 #pragma once
 
 #include <concepts>

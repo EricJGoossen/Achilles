@@ -1,3 +1,5 @@
+// Definitions for util/gl/gl.hpp.
+
 #include "util/gl/gl.hpp"
 
 #include <EGL/egl.h>

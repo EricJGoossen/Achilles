@@ -9,8 +9,8 @@
 #include "support/toy_field.hpp"
 
 using achilles::engine::spec::FieldEnumLike;
+using achilles::engine::spec::FieldHasAssembler;
 using achilles::engine::spec::FieldTraitsLike;
-using achilles::engine::spec::HasFieldAssembler;
 using achilles::test_support::ToyField;
 using achilles::test_support::ToyFieldTraits;
 
@@ -40,7 +40,7 @@ TEST(FieldEnumLikeConcept, AcceptsAndRejects) { SUCCEED(); }
 namespace {
 
 // Traits missing an Assembler for one field (here, ToyField::kVelocity)
-// fails HasFieldAssembler for exactly that field -- and therefore fails
+// fails FieldHasAssembler for exactly that field -- and therefore fails
 // FieldTraitsLike overall, since AllFieldsHaveAssemblers requires every
 // field in [0, kCount) to have one.
 template <ToyField F>
@@ -51,16 +51,16 @@ struct IncompleteTraits<ToyField::kPosition> {
 };
 // No specialization for ToyField::kVelocity.
 
-static_assert(HasFieldAssembler<ToyField, ToyFieldTraits, ToyField::kPosition>);
-static_assert(HasFieldAssembler<ToyField, ToyFieldTraits, ToyField::kVelocity>);
-static_assert(HasFieldAssembler<
+static_assert(FieldHasAssembler<ToyField, ToyFieldTraits, ToyField::kPosition>);
+static_assert(FieldHasAssembler<ToyField, ToyFieldTraits, ToyField::kVelocity>);
+static_assert(FieldHasAssembler<
               ToyField,
               IncompleteTraits,
               ToyField::kPosition>);
 static_assert(
-    !HasFieldAssembler<ToyField, IncompleteTraits, ToyField::kVelocity>,
+    !FieldHasAssembler<ToyField, IncompleteTraits, ToyField::kVelocity>,
     "A field with no Traits<F> specialization at all must fail "
-    "HasFieldAssembler, not fail to compile."
+    "FieldHasAssembler, not fail to compile."
 );
 
 }  // namespace
@@ -71,7 +71,7 @@ namespace {
 
 // Traits where every field has *a* Traits<F>::Assembler member, but one
 // of them isn't itself AssemblerLike (it's missing ScalarType/kNumFields/
-// Read/Write entirely) -- HasFieldAssembler checks AssemblerLike<Assembler>
+// Read/Write entirely) -- FieldHasAssembler checks AssemblerLike<Assembler>
 // too, not just that the typedef exists.
 struct NotAnAssembler {};
 
@@ -86,7 +86,7 @@ struct WrongAssemblerTypeTraits<ToyField::kVelocity> {
   using Assembler = NotAnAssembler;
 };
 
-static_assert(!HasFieldAssembler<
+static_assert(!FieldHasAssembler<
               ToyField,
               WrongAssemblerTypeTraits,
               ToyField::kVelocity>);

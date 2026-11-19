@@ -1,3 +1,5 @@
+// A 6-vector: the storage under every spatial vector.
+
 #pragma once
 
 #include <algorithm>

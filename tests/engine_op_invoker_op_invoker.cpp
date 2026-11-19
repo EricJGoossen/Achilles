@@ -25,7 +25,7 @@ using achilles::engine::op_invoker::OpInvoker;
 using achilles::engine::op_invoker::SingleOpInvoker;
 using achilles::engine::spec::ArgData;
 using achilles::engine::spec::ArgIndex;
-using achilles::engine::spec::OpArgsMatchView;
+using achilles::engine::spec::OpFitsViewLike;
 using achilles::engine::spec::OpHasInit;
 using achilles::engine::spec::OpLike;
 using achilles::policy::indexing::BroadcastIndex;
@@ -64,7 +64,7 @@ struct CombineOp {
   }
 };
 static_assert(OpLike<CombineOp>);
-static_assert(OpArgsMatchView<CombineOp, ToyView>);
+static_assert(OpFitsViewLike<CombineOp, ToyView>);
 
 // Empty kInputs, one output -- the shape RunSeed/SingleOpInvoker exist
 // for (see algorithm_step.hpp: "a SeedBaseOp carrying real gravity/base-
@@ -82,7 +82,7 @@ struct SeedPositionOp {
   void operator()(Vector3<float>* position_out) const { *position_out = value; }
 };
 static_assert(OpLike<SeedPositionOp>);
-static_assert(OpArgsMatchView<SeedPositionOp, ToyView>);
+static_assert(OpFitsViewLike<SeedPositionOp, ToyView>);
 
 // Writes kVelocity at the parent index via `+=` -- the shape
 // PropagateInertiaOp (algorithms/aba/aba_ops.hpp) uses for real to fold
@@ -107,7 +107,7 @@ struct AccumulateIntoParentOp {
   }
 };
 static_assert(OpLike<AccumulateIntoParentOp>);
-static_assert(OpArgsMatchView<AccumulateIntoParentOp, ToyView>);
+static_assert(OpFitsViewLike<AccumulateIntoParentOp, ToyView>);
 
 // Same `+=`-onto-the-view shape as AccumulateIntoParentOp, but for
 // SingleOpInvoker's single-index operator() (ArgIndex::kTarget, the
@@ -131,7 +131,7 @@ struct AccumulateAtTargetOp {
   }
 };
 static_assert(OpLike<AccumulateAtTargetOp>);
-static_assert(OpArgsMatchView<AccumulateAtTargetOp, ToyView>);
+static_assert(OpFitsViewLike<AccumulateAtTargetOp, ToyView>);
 
 // The same `+=`-onto-the-view shape again, but through Initialize/
 // kInitOutputs -- OpInitInvoker builds its own output tuple, separate from
@@ -154,7 +154,7 @@ struct AccumulateOnInitializeOp {
 };
 static_assert(OpLike<AccumulateOnInitializeOp>);
 static_assert(OpHasInit<AccumulateOnInitializeOp>);
-static_assert(OpArgsMatchView<AccumulateOnInitializeOp, ToyView>);
+static_assert(OpFitsViewLike<AccumulateOnInitializeOp, ToyView>);
 
 using Batch = xsimd::batch<float>;
 
@@ -179,7 +179,7 @@ struct ReduceIntoTotalOp {
   }
 };
 static_assert(OpLike<ReduceIntoTotalOp>);
-static_assert(OpArgsMatchView<ReduceIntoTotalOp, ToyReduceView>);
+static_assert(OpFitsViewLike<ReduceIntoTotalOp, ToyReduceView>);
 
 // A pair pass's shape: kValue's target group read lane for lane, added into
 // the source row -- a row-indexed field resolved through the traversal's
@@ -200,7 +200,7 @@ struct ReduceIntoSourceOp {
   }
 };
 static_assert(OpLike<ReduceIntoSourceOp>);
-static_assert(OpArgsMatchView<ReduceIntoSourceOp, ToyReduceView>);
+static_assert(OpFitsViewLike<ReduceIntoSourceOp, ToyReduceView>);
 
 // Overwrites the whole target group with 100 and reduces 1 per lane into
 // the source row -- in that kOutputs order, the order the contact solver's
@@ -222,7 +222,7 @@ struct GroupThenSourceOp {
   }
 };
 static_assert(OpLike<GroupThenSourceOp>);
-static_assert(OpArgsMatchView<GroupThenSourceOp, ToyReduceView>);
+static_assert(OpFitsViewLike<GroupThenSourceOp, ToyReduceView>);
 
 // A scalar read and write of kTotal -- what a GlobalTraversal Op does: a
 // one-lane load resolves to plain index 0, so the output starts from the
@@ -240,7 +240,7 @@ struct DoubleTotalOp {
   }
 };
 static_assert(OpLike<DoubleTotalOp>);
-static_assert(OpArgsMatchView<DoubleTotalOp, ToyReduceView>);
+static_assert(OpFitsViewLike<DoubleTotalOp, ToyReduceView>);
 
 // Fills row r of kValue with r + 1, for the reductions below to sum.
 void FillAscending(const ToyReduceView& view, std::size_t rows) {

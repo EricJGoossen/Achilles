@@ -71,8 +71,8 @@ using AssembledT = typename A::template Value<typename A::ScalarType>;
 // one instance as, and the value a padding row holds. Enough for a field
 // that's one whole trivially-copyable record (LeafAssembler<R>), which has
 // no lanes to batch and no children to tuple up. Whether
-// it actually reads and writes through a given Layout is AssemblesThrough,
-// checked where a field pairs the two.
+// it actually reads and writes through a given Layout is
+// AssemblerFitsLayoutLike, checked where a field pairs the two.
 template <typename A>
 concept AssemblerLike = std::is_empty_v<A> && requires {
   typename A::ScalarType;
@@ -103,7 +103,7 @@ concept BatchAssemblerLike = AssemblerLike<A> && requires {
 // Value, and Write takes it. The pairing a field binding makes (see
 // view::FieldBinding), and so where it's checked.
 template <typename A, typename Layout>
-concept AssemblesThrough =
+concept AssemblerFitsLayoutLike =
     AssemblerLike<A> &&
     requires(const std::byte* read_ptr, std::byte* write_ptr, size_t stride) {
       {

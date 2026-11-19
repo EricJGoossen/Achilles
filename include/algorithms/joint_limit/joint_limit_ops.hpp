@@ -1,3 +1,5 @@
+// The joint limit detector: its ops.
+
 #pragma once
 
 #include <array>
@@ -49,7 +51,7 @@ static_assert(
     "DetectJointLimitOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<DetectJointLimitOp, JointLimitView>,
+    engine::spec::OpFitsViewLike<DetectJointLimitOp, JointLimitView>,
     "DetectJointLimitOp's operator() must line up with kInputs/kOutputs"
 );
 

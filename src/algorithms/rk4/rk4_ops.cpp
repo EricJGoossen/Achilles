@@ -1,3 +1,5 @@
+// Definitions for algorithms/rk4/rk4_ops.hpp.
+
 #include "algorithms/rk4/rk4_ops.hpp"
 
 #include "algorithms/sim_types.hpp"

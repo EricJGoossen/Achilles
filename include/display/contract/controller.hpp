@@ -43,7 +43,7 @@ class IController {
 // the frame, and a written joint stays put. A controller derives from it and
 // writes only Control(); its public members are its settings, changeable
 // between frames (WindowSet::FindController).
-template <interface::WritableHandle... H>
+template <interface::WritableHandleLike... H>
 class Controller : public IController {
  public:
   // What to write through each handle, in order: an empty one leaves its

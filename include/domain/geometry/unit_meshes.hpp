@@ -1,3 +1,5 @@
+// Unit shapes as triangles, for drawing.
+
 #pragma once
 
 #include <array>

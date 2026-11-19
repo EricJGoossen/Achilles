@@ -1,4 +1,4 @@
-// What an op must declare: OpLike, OpHasInit, OpArgsMatchView.
+// What an op must declare: OpLike, OpHasInit, OpFitsViewLike.
 
 #pragma once
 
@@ -118,7 +118,7 @@ using ParamScalarT = typename ParamScalar<P>::Type;
 // with `if constexpr` (rather than asserting directly) so a malformed
 // operator() -- wrong reference-ness, or a P its field doesn't read as --
 // makes this consteval function return false instead of hard-erroring,
-// keeping OpArgsMatchView usable as an ordinary bool.
+// keeping OpFitsViewLike usable as an ordinary bool.
 template <typename Op, typename View, size_t I>
 consteval bool InputArgMatchesView() {
   using Declared =
@@ -235,7 +235,7 @@ consteval bool InitArgsMatchViewIfPresent() {
 // unchanged whether an Op mixes scalar and batched fields or uses only one
 // -- there is no separate "batched" version of this check.
 template <typename Op, typename View>
-concept OpArgsMatchView =
+concept OpFitsViewLike =
     OpLike<Op> && spec::ViewLike<View, typename Op::FieldEnum> &&
     ArgTypesMatchViewImpl<Op, View>(
         std::make_index_sequence<Op::kInputs.size()>{},

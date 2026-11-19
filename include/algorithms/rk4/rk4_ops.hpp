@@ -1,3 +1,5 @@
+// Runge-Kutta 4: its ops.
+
 #pragma once
 
 #include <array>
@@ -40,7 +42,7 @@ static_assert(
     engine::spec::OpLike<BeginStepOp>, "BeginStepOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<BeginStepOp, RK4View>,
+    engine::spec::OpFitsViewLike<BeginStepOp, RK4View>,
     "BeginStepOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -79,7 +81,7 @@ static_assert(
     "AccumulateStageOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<AccumulateStageOp, RK4View>,
+    engine::spec::OpFitsViewLike<AccumulateStageOp, RK4View>,
     "AccumulateStageOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -128,7 +130,7 @@ static_assert(
     "AdvanceStageOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<AdvanceStageOp, RK4View>,
+    engine::spec::OpFitsViewLike<AdvanceStageOp, RK4View>,
     "AdvanceStageOp's operator() must line up with kInputs/kOutputs"
 );
 
@@ -172,7 +174,7 @@ static_assert(
     engine::spec::OpLike<CommitOp>, "CommitOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<CommitOp, RK4View>,
+    engine::spec::OpFitsViewLike<CommitOp, RK4View>,
     "CommitOp's operator() must line up with kInputs/kOutputs"
 );
 

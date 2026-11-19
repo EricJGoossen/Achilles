@@ -1,3 +1,5 @@
+// Definitions for algorithms/narrow_phase/narrow_phase_ops.hpp.
+
 #include "algorithms/narrow_phase/narrow_phase_ops.hpp"
 
 #include <array>

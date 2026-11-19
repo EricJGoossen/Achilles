@@ -33,18 +33,18 @@ struct FieldOfBound {
   static constexpr auto kField = Bound::kField;
 };
 template <typename Quantity>
-struct FieldOfBound<algorithms::attachment::OwnInput<Quantity>> {
+struct FieldOfBound<algorithms::attachment_kinds::OwnInput<Quantity>> {
   using Source = algorithms::attachment::AttachmentAlgorithm;
   static constexpr auto kField = algorithms::attachment::kOwnFieldOf<Quantity>;
 };
 template <typename Q>
-using FieldOfT = FieldOfBound<algorithms::attachment::BoundInputT<Q>>;
+using FieldOfT = FieldOfBound<algorithms::attachment_kinds::BoundInputT<Q>>;
 
 }  // namespace detail
 
 // One joint's value of one sim quantity, read and written in place from
 // outside the sim: S names the quantity (domain/attachment/sim_quantities.hpp
-// -- input::JointPosition), one of those a state handle reaches
+// -- quantity::JointPosition), one of those a state handle reaches
 // (interface/state_quantities.hpp). Found once (Simulation::State)
 // and kept: cheap to copy -- copies share the value -- and valid until the
 // Simulation that made it is destroyed or re-Init()ed.
@@ -78,7 +78,8 @@ class StateHandle {
   using Source = typename FieldT::Source;
   using View = typename Source::View;
   static constexpr auto kField = FieldT::kField;
-  using Traits = algorithms::attachment::detail::SourceTraitsOf<Source, kField>;
+  using Traits =
+      algorithms::attachment_kinds::detail::SourceTraitsOf<Source, kField>;
   // What a row of the field reads and writes as: the sim's scalar.
   using Shape = typename Traits::Type::Assembler::ScalarType;
 

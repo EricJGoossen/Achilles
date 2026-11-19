@@ -188,7 +188,7 @@ class Simulation {
   // State<const S> reads any quantity a state handle reaches
   // (interface/state_quantities.hpp); State<S> writes it too, for
   // one listed ReadWrite -- one listed ReadOnly doesn't compile writable.
-  // E.g. State<input::JointPosition>({"rig", "pan"}). Throws
+  // E.g. State<quantity::JointPosition>({"rig", "pan"}). Throws
   // std::runtime_error before Init(), std::invalid_argument for an unknown
   // archetype, joint or instance.
   template <typename S>

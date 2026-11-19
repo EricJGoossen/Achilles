@@ -1,3 +1,6 @@
+// Type-list metaprogramming: concat, repeat, unique, transform, apply,
+// index-of.
+
 #pragma once
 
 #include <cstddef>

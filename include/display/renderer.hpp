@@ -21,7 +21,7 @@ namespace achilles::display {
 //   const WindowId camera = renderer.Attach(
 //       CameraView(sim.Sensor<Camera>("overhead")), "Overhead");
 //   renderer.Control(camera, FlyCamera(
-//       sim.State<input::JointPosition>({"scene", "camera_mount"})));
+//       sim.State<quantity::JointPosition>({"scene", "camera_mount"})));
 //   while (running) {
 //     renderer.ApplyWrites();  // before every Step()
 //     sim.Step(dt);

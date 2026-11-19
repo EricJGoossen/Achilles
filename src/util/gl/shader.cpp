@@ -1,3 +1,5 @@
+// Definitions for util/gl/shader.hpp.
+
 #include "util/gl/shader.hpp"
 
 #include <array>

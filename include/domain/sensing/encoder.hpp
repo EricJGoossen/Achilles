@@ -1,3 +1,5 @@
+// A joint encoder.
+
 #pragma once
 
 #include <cstdint>
@@ -42,15 +44,15 @@ struct EncoderState {
 class Encoder : public Sensor<
                     Encoder,
                     SimInputs<
-                        input::JointPosition,
-                        input::JointVelocity,
-                        input::JointSubspace>,
+                        quantity::JointPosition,
+                        quantity::JointVelocity,
+                        quantity::JointSubspace>,
                     EncoderState,
                     EncoderReading> {
  public:
-  using Position = input::JointPosition::Value;
-  using Velocity = input::JointVelocity::Value;
-  using Subspace = input::JointSubspace::Value;
+  using Position = quantity::JointPosition::Value;
+  using Velocity = quantity::JointVelocity::Value;
+  using Subspace = quantity::JointSubspace::Value;
 
   static constexpr std::string_view kListName = "encoder";
 

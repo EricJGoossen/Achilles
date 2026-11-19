@@ -1,3 +1,5 @@
+// Fixed-size matrices and blocks.
+
 #pragma once
 
 #include <algorithm>

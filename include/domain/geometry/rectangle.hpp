@@ -1,3 +1,5 @@
+// A flat rectangle in space.
+
 #pragma once
 
 #include <array>

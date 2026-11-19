@@ -1,3 +1,5 @@
+// Definitions for engine/memory/arena.hpp.
+
 #include "engine/memory/arena.hpp"
 
 #include <cassert>

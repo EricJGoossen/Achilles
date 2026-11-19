@@ -35,12 +35,10 @@ namespace detail {
 // Collects FieldOrderingT<EnumT, Traits, F> for every field of one Algorithm
 // into a TypeList -- UsedOrderingsFor below concatenates and de-dups these
 // across a whole Algorithms... pack to find every distinct ordering policy
-// actually in play. Lives here, not engine::memory (where this computation
-// used to live, back when only SimAllocator needed it): SimContext now needs
-// the same result to size its own topology tuple below, and SimAllocator --
-// which already depends on this header -- reuses UsedOrderingsFor itself
-// rather than keeping a second copy that could silently drift out of sync
-// with it.
+// actually in play. Lives here because SimContext needs it to size its own
+// topology tuple below, and SimAllocator -- which already depends on this
+// header -- reuses UsedOrderingsFor rather than keeping a second copy that
+// could silently drift out of sync with it.
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 auto CollectFieldOrderings(std::index_sequence<Is...>)
     -> util::TypeList<

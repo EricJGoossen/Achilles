@@ -1,3 +1,5 @@
+// Console output helpers.
+
 #pragma once
 
 #include <iostream>

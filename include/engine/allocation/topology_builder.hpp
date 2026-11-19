@@ -72,7 +72,7 @@ std::size_t MeasureField(MeasureSlotSet& counted, const PlanMap& plans) {
       V::RegionBytes(V::RowCountFor(plans), V::SegmentsFor(plans));
   std::size_t alignment = V::Alignment();
 
-  if constexpr (engine::FieldIsShared<EnumT, Traits, F>) {
+  if constexpr (engine::FieldHasSlot<EnumT, Traits, F>) {
     using Tag = typename V::FieldTraits::SharedAs;
     if (!counted.insert(engine::SlotId<Tag>()).second) {
       return 0;

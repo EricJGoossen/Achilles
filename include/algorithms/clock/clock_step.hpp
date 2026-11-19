@@ -1,3 +1,5 @@
+// The sim clock: its steps.
+
 #pragma once
 
 #include <array>

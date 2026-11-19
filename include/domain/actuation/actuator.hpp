@@ -25,7 +25,7 @@ using attachment::AttachmentOptions;
 using attachment::AttachmentTick;
 using attachment::NoState;
 using attachment::SimInputs;
-namespace input = attachment::input;
+namespace quantity = attachment::quantity;
 
 using attachment::EffortKind;
 using attachment::FirstSpatialRow;
@@ -37,7 +37,7 @@ inline constexpr float kNegligibleWeight = 1e-6F;
 
 // The base every actuator kind derives from, the mirror of Sensor, declaring
 // what it needs:
-//   - Inputs: SimInputs<...> -- quantities of the sim (input::JointVelocity
+//   - Inputs: SimInputs<...> -- quantities of the sim (quantity::JointVelocity
 //     and so on), read in place at its joint;
 //   - StateT: persistent per-instance state, trivially copyable; NoState if
 //     none;

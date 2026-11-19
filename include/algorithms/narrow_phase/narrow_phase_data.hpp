@@ -1,3 +1,5 @@
+// The narrow phase: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstddef>

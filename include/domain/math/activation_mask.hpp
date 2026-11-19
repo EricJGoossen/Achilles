@@ -1,3 +1,5 @@
+// Per-lane bit masks.
+
 #pragma once
 
 #include <array>

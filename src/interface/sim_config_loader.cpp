@@ -1,3 +1,5 @@
+// Definitions for interface/sim_config_loader.hpp.
+
 #include "interface/sim_config_loader.hpp"
 
 #include <yaml-cpp/yaml.h>

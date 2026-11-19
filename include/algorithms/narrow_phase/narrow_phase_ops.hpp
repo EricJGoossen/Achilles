@@ -1,3 +1,5 @@
+// The narrow phase: its ops.
+
 #pragma once
 
 #include <array>
@@ -103,7 +105,7 @@ static_assert(
     "ComputeSweptBoxContactOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<ComputeSweptBoxContactOp, NarrowPhaseView>,
+    engine::spec::OpFitsViewLike<ComputeSweptBoxContactOp, NarrowPhaseView>,
     "ComputeSweptBoxContactOp's operator() must line up with kInputs/kOutputs"
 );
 

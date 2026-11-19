@@ -1,3 +1,5 @@
+// A 3-vector.
+
 #pragma once
 
 #include <algorithm>

@@ -1,3 +1,6 @@
+// Per-joint addressing and data as loaded: `JointAddress`, `JointRef`,
+// `JointField`, `JointAttachment`.
+
 #pragma once
 
 #include <cassert>

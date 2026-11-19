@@ -1,3 +1,5 @@
+// Exact force and torque actuators.
+
 #pragma once
 
 #include <string_view>

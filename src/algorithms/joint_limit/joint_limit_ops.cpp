@@ -1,3 +1,5 @@
+// Definitions for algorithms/joint_limit/joint_limit_ops.hpp.
+
 #include "algorithms/joint_limit/joint_limit_ops.hpp"
 
 #include <cstddef>

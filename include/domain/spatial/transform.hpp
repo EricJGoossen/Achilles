@@ -1,3 +1,5 @@
+// Rigid transforms, with `Exp` and `Log`.
+
 #pragma once
 
 #include "domain/math/quaternion.hpp"

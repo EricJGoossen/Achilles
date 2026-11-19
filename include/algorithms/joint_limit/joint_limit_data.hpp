@@ -1,3 +1,5 @@
+// The joint limit detector: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstdint>

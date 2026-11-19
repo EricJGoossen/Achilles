@@ -53,7 +53,7 @@ concept OpWalkLike =
 // called unconditionally -- an Op without Initialize simply skips straight to
 // Apply.
 template <OpWalkLike PassT, typename View, typename... Args>
-  requires spec::OpArgsMatchView<typename PassT::OpType, View>
+  requires spec::OpFitsViewLike<typename PassT::OpType, View>
 void RunPass(
     View& view, const typename PassT::OpType& op, const Args&... args
 ) {
@@ -85,7 +85,7 @@ struct Ops {
   std::tuple<typename Passes::OpType...> instances_;
 
   template <OpWalkLike... P, typename View, typename... Args>
-    requires(spec::OpArgsMatchView<typename P::OpType, View> && ...)
+    requires(spec::OpFitsViewLike<typename P::OpType, View> && ...)
   friend void Step(const Ops<P...>& ops, View view, const Args&... args);
 };
 
@@ -93,7 +93,7 @@ struct Ops {
 // is deduced from it, so a call site names no template arguments at all:
 // Step(Ops<...>{...}, view, args...).
 template <OpWalkLike... Passes, typename View, typename... Args>
-  requires(spec::OpArgsMatchView<typename Passes::OpType, View> && ...)
+  requires(spec::OpFitsViewLike<typename Passes::OpType, View> && ...)
 void Step(const Ops<Passes...>& ops, View view, const Args&... args) {
   std::apply(
       [&](const auto&... op_values) {

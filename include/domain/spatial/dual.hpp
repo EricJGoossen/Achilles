@@ -1,3 +1,5 @@
+// Spatial vectors: velocity, acceleration, momentum, force.
+
 #pragma once
 
 #include <array>

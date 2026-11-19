@@ -1,3 +1,5 @@
+// A minimal OpenGL 3.3 core function loader.
+
 #pragma once
 
 // Minimal, hand-rolled OpenGL 3.3 core loader -- exactly the subset of GL

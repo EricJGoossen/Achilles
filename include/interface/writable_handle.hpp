@@ -1,3 +1,6 @@
+// The one write interface shared by writable state handles and actuator
+// handles.
+
 #pragma once
 
 namespace achilles::interface {
@@ -9,7 +12,7 @@ namespace achilles::interface {
 // Step(). A read-only state handle and a sensor's handle aren't one: they
 // have no Write().
 template <typename H>
-concept WritableHandle = requires {
+concept WritableHandleLike = requires {
   typename H::Written;
 } && requires(const H& handle, const typename H::Written& value) {
   handle.Write(value);

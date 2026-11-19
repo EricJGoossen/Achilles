@@ -56,7 +56,7 @@ template <
     policy::buffering::BufferingPolicyLike BufferingT =
         policy::buffering::SingleBuffering,
     typename OrderingT = policy::ordering::LinearOrdering>
-  requires assembly::AssemblesThrough<AssemblerT, PolicyT>
+  requires assembly::AssemblerFitsLayoutLike<AssemblerT, PolicyT>
 struct FieldBinding {
   using Layout = PolicyT;
   using assembly::Assembler = AssemblerT;
@@ -74,7 +74,8 @@ concept FieldBindingLike =
       typename T::Buffering;
       typename T::Ordering;
     } && policy::layout::LayoutPolicyLike<typename T::Layout> &&
-    assembly::AssemblesThrough<typename T::Assembler, typename T::Layout> &&
+    assembly::
+        AssemblerFitsLayoutLike<typename T::Assembler, typename T::Layout> &&
     policy::indexing::IndexingPolicyLike<typename T::Indexing> &&
     policy::buffering::BufferingPolicyLike<typename T::Buffering>;
 

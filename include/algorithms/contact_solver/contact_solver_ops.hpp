@@ -1,3 +1,5 @@
+// The contact solver: its ops.
+
 #pragma once
 
 #include <array>

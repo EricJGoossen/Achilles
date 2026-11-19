@@ -1,3 +1,5 @@
+// ABA, articulated-body dynamics: its ops.
+
 #pragma once
 
 #include <array>
@@ -96,7 +98,7 @@ static_assert(
     "PropagateVelocityOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<PropagateVelocityOp, ABAView>,
+    engine::spec::OpFitsViewLike<PropagateVelocityOp, ABAView>,
     "PropagateVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 static_assert(
@@ -165,7 +167,7 @@ static_assert(
     "PropagateInertiaOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<PropagateInertiaOp, ABAView>,
+    engine::spec::OpFitsViewLike<PropagateInertiaOp, ABAView>,
     "PropagateInertiaOp's operator() must line up with kInputs/kOutputs"
 );
 static_assert(
@@ -225,7 +227,7 @@ static_assert(
     "PropagateAccelerationOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<PropagateAccelerationOp, ABAView>,
+    engine::spec::OpFitsViewLike<PropagateAccelerationOp, ABAView>,
     "PropagateAccelerationOp's operator() must line up with kInputs/kOutputs"
 );
 static_assert(
@@ -253,7 +255,7 @@ static_assert(
     "ZeroJointTorqueOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::spec::OpArgsMatchView<ZeroJointTorqueOp, ABAView>,
+    engine::spec::OpFitsViewLike<ZeroJointTorqueOp, ABAView>,
     "ZeroJointTorqueOp's operator() must line up with kInputs/kOutputs"
 );
 

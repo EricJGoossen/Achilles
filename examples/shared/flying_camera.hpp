@@ -24,10 +24,10 @@ inline display::FlyCamera FlyCameraFor(
     const interface::Simulation& sim,
     const interface::NamedAttachment<domain::sensing::Camera>& camera
 ) {
-  namespace input = domain::attachment::input;
+  namespace quantity = domain::attachment::quantity;
   return {
-      sim.State<input::JointPosition>(camera.joint),
-      sim.State<const input::WorldTransform>(camera.joint),
+      sim.State<quantity::JointPosition>(camera.joint),
+      sim.State<const quantity::WorldTransform>(camera.joint),
       camera.handle.Config().GetParams().body_from_sensor,
       {.up = sim.Up()}
   };

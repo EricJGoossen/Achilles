@@ -68,7 +68,7 @@ constexpr const void* SlotId() noexcept {
 }
 
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
-concept FieldIsShared = requires { typename Traits<F>::SharedAs; };
+concept FieldHasSlot = requires { typename Traits<F>::SharedAs; };
 
 namespace detail {
 

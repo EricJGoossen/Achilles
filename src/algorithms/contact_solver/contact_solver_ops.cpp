@@ -1,3 +1,5 @@
+// Definitions for algorithms/contact_solver/contact_solver_ops.hpp.
+
 #include "algorithms/contact_solver/contact_solver_ops.hpp"
 
 #include <array>

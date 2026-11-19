@@ -1,3 +1,6 @@
+// A counter-based generator; each draw depends only on stream, counter and
+// index.
+
 #pragma once
 
 #include <cmath>

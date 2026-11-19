@@ -1,3 +1,5 @@
+// The sphere-swept box every body collides as.
+
 #pragma once
 
 #include <algorithm>

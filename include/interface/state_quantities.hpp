@@ -1,3 +1,5 @@
+// Which quantities state handles reach, and which they can write.
+
 #pragma once
 
 #include <type_traits>
@@ -14,7 +16,7 @@
 // written. To reach another value, give it a quantity and list it here.
 namespace achilles::interface {
 
-namespace input = domain::attachment::input;
+namespace quantity = domain::attachment::quantity;
 
 // A quantity that can be read and written: state the sim keeps from tick to
 // tick, so a value written stays until the sim itself moves it on.
@@ -35,20 +37,20 @@ struct ReadOnly {
 
 // Every quantity a state handle reaches, and whether it writes it.
 using StateQuantities = util::TypeList<
-    ReadWrite<input::JointPosition>,
-    ReadWrite<input::JointVelocity>,
-    ReadOnly<input::JointAcceleration>,
-    ReadOnly<input::JointSubspace>,
-    ReadOnly<input::WorldTransform>,
-    ReadOnly<input::SpatialVelocity>,
-    ReadOnly<input::SpatialAcceleration>,
-    ReadOnly<input::CollisionPose>,
-    ReadOnly<input::CollisionExtents>,
-    ReadOnly<input::CollisionRadius>,
-    ReadWrite<input::VisualPose>,
-    ReadWrite<input::VisualExtents>,
-    ReadWrite<input::VisualColor>,
-    ReadWrite<input::VisualShape>>;
+    ReadWrite<quantity::JointPosition>,
+    ReadWrite<quantity::JointVelocity>,
+    ReadOnly<quantity::JointAcceleration>,
+    ReadOnly<quantity::JointSubspace>,
+    ReadOnly<quantity::WorldTransform>,
+    ReadOnly<quantity::SpatialVelocity>,
+    ReadOnly<quantity::SpatialAcceleration>,
+    ReadOnly<quantity::CollisionPose>,
+    ReadOnly<quantity::CollisionExtents>,
+    ReadOnly<quantity::CollisionRadius>,
+    ReadWrite<quantity::VisualPose>,
+    ReadWrite<quantity::VisualExtents>,
+    ReadWrite<quantity::VisualColor>,
+    ReadWrite<quantity::VisualShape>>;
 
 namespace detail {
 

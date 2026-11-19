@@ -1,3 +1,5 @@
+// Rigid-body and articulated inertia.
+
 #pragma once
 
 #include <array>

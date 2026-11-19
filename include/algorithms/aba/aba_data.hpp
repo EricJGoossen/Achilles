@@ -1,3 +1,5 @@
+// ABA, articulated-body dynamics: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstddef>

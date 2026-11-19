@@ -17,9 +17,9 @@
 // which field holds each quantity a kind can ask for
 // (domain/attachment/sim_quantities.hpp) -- the one place an attachment's data
 // meets the algorithm that computes it.
-namespace achilles::algorithms::attachment {
+namespace achilles::algorithms::attachment_kinds {
 
-namespace input = domain::attachment::input;
+namespace quantity = domain::attachment::quantity;
 
 // One piece of sim state an attachment reads: field F of the hosted Algorithm
 // AlgorithmT, at the joint it's mounted on. F must be shared
@@ -78,7 +78,7 @@ template <
     EnumT F>
 struct SourceTraitsOf<engine::Algorithm<EnumT, Traits>, F> {
   using Type = Traits<F>;
-  static constexpr bool kShared = engine::FieldIsShared<EnumT, Traits, F>;
+  static constexpr bool kShared = engine::FieldHasSlot<EnumT, Traits, F>;
   using Ordering = engine::FieldOrderingT<EnumT, Traits, F>;
   using Layout = engine::FieldLayoutT<EnumT, Traits, F>;
   using Indexing = engine::FieldIndexingT<EnumT, Traits, F>;
@@ -110,47 +110,47 @@ template <typename Input>
 using InputValueT = typename InputValueOf<Input>::Type;
 
 template <>
-struct InputBinding<input::JointPosition> {
+struct InputBinding<quantity::JointPosition> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointPosition>;
 };
 template <>
-struct InputBinding<input::JointVelocity> {
+struct InputBinding<quantity::JointVelocity> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointVelocity>;
 };
 template <>
-struct InputBinding<input::JointAcceleration> {
+struct InputBinding<quantity::JointAcceleration> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointAcceleration>;
 };
 template <>
-struct InputBinding<input::JointSubspace> {
+struct InputBinding<quantity::JointSubspace> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointSubspace>;
 };
 template <>
-struct InputBinding<input::WorldTransform> {
+struct InputBinding<quantity::WorldTransform> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kWorldTransform>;
 };
 template <>
-struct InputBinding<input::SpatialVelocity> {
+struct InputBinding<quantity::SpatialVelocity> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kSpatialVelocity>;
 };
 template <>
-struct InputBinding<input::SpatialAcceleration> {
+struct InputBinding<quantity::SpatialAcceleration> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kSpatialAcceleration>;
 };
 template <>
-struct InputBinding<input::CollisionPose> {
+struct InputBinding<quantity::CollisionPose> {
   using Type = SimInput<
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionPose>;
 };
 template <>
-struct InputBinding<input::CollisionExtents> {
+struct InputBinding<quantity::CollisionExtents> {
   using Type = SimInput<
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionExtents>;
 };
 template <>
-struct InputBinding<input::CollisionRadius> {
+struct InputBinding<quantity::CollisionRadius> {
   using Type = SimInput<
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionRadius>;
@@ -158,46 +158,46 @@ struct InputBinding<input::CollisionRadius> {
 
 // How a body looks: only cameras read it, so the attachment algorithm keeps it.
 template <>
-struct InputBinding<input::VisualPose> {
-  using Type = OwnInput<input::VisualPose>;
+struct InputBinding<quantity::VisualPose> {
+  using Type = OwnInput<quantity::VisualPose>;
 };
 template <>
-struct InputBinding<input::VisualExtents> {
-  using Type = OwnInput<input::VisualExtents>;
+struct InputBinding<quantity::VisualExtents> {
+  using Type = OwnInput<quantity::VisualExtents>;
 };
 template <>
-struct InputBinding<input::VisualColor> {
-  using Type = OwnInput<input::VisualColor>;
+struct InputBinding<quantity::VisualColor> {
+  using Type = OwnInput<quantity::VisualColor>;
 };
 template <>
-struct InputBinding<input::VisualShape> {
-  using Type = OwnInput<input::VisualShape>;
+struct InputBinding<quantity::VisualShape> {
+  using Type = OwnInput<quantity::VisualShape>;
 };
 
 // A quantity's Value is what reading its field gives.
 template <typename Quantity>
 inline constexpr bool kValueOfItsField =
     std::is_same_v<typename Quantity::Value, InputValueT<Quantity>>;
-static_assert(kValueOfItsField<input::JointPosition>);
-static_assert(kValueOfItsField<input::JointVelocity>);
-static_assert(kValueOfItsField<input::JointAcceleration>);
-static_assert(kValueOfItsField<input::JointSubspace>);
-static_assert(kValueOfItsField<input::WorldTransform>);
-static_assert(kValueOfItsField<input::SpatialVelocity>);
-static_assert(kValueOfItsField<input::SpatialAcceleration>);
-static_assert(kValueOfItsField<input::CollisionPose>);
-static_assert(kValueOfItsField<input::CollisionExtents>);
-static_assert(kValueOfItsField<input::CollisionRadius>);
+static_assert(kValueOfItsField<quantity::JointPosition>);
+static_assert(kValueOfItsField<quantity::JointVelocity>);
+static_assert(kValueOfItsField<quantity::JointAcceleration>);
+static_assert(kValueOfItsField<quantity::JointSubspace>);
+static_assert(kValueOfItsField<quantity::WorldTransform>);
+static_assert(kValueOfItsField<quantity::SpatialVelocity>);
+static_assert(kValueOfItsField<quantity::SpatialAcceleration>);
+static_assert(kValueOfItsField<quantity::CollisionPose>);
+static_assert(kValueOfItsField<quantity::CollisionExtents>);
+static_assert(kValueOfItsField<quantity::CollisionRadius>);
 
 // A quantity named for a truth sensor goes by its field's own name.
 template <typename Quantity>
 inline constexpr bool kNamedAsItsField =
     InputSource<Quantity>::Type::kName == Quantity::kName;
-static_assert(kNamedAsItsField<input::JointPosition>);
-static_assert(kNamedAsItsField<input::JointVelocity>);
-static_assert(kNamedAsItsField<input::JointAcceleration>);
-static_assert(kNamedAsItsField<input::WorldTransform>);
-static_assert(kNamedAsItsField<input::SpatialVelocity>);
-static_assert(kNamedAsItsField<input::SpatialAcceleration>);
+static_assert(kNamedAsItsField<quantity::JointPosition>);
+static_assert(kNamedAsItsField<quantity::JointVelocity>);
+static_assert(kNamedAsItsField<quantity::JointAcceleration>);
+static_assert(kNamedAsItsField<quantity::WorldTransform>);
+static_assert(kNamedAsItsField<quantity::SpatialVelocity>);
+static_assert(kNamedAsItsField<quantity::SpatialAcceleration>);
 
-}  // namespace achilles::algorithms::attachment
+}  // namespace achilles::algorithms::attachment_kinds
