@@ -3,7 +3,6 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -27,5 +26,7 @@ struct LinearOrdering : public BaseOrdering {
       std::span<const Archetype> tree, std::size_t lane_size
   );
 };
+
+static_assert(OrderingPolicyLike<LinearOrdering>);
 
 }  // namespace achilles::policy::ordering

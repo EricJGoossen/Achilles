@@ -31,8 +31,10 @@ Checklists for common changes. Each step follows the doc it links.
 3. If it reads a sim value that doesn't exist yet, expose it first (see
    below).
 4. Register it in `SensorKinds` or `ActuatorKinds`.
-5. Read and validate its settings in `interface`, throwing on bad input
-   ([errors.md](errors.md)).
+5. Give it a `Params`, list each setting in `kSettings`
+   (`domain/setting/setting.hpp`), and check them in a static
+   `WhyInvalid(params)` that its constructor asserts. `interface` reads and
+   checks them ([errors.md](errors.md)).
 6. Update [file-formats.md](file-formats.md) with its `kind` name and
    settings.
 7. Write tests for the kind, and an `EXPECT_THROW` test for each setting

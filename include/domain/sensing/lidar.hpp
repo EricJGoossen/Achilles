@@ -4,13 +4,17 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/error/error_model.hpp"
 #include "domain/error/loss_model.hpp"
@@ -20,6 +24,7 @@
 #include "domain/math/vector3.hpp"
 #include "domain/random/counter_rng.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 #include "domain/spatial/transform.hpp"
 
 namespace achilles::domain::sensing {
@@ -92,44 +97,54 @@ class Lidar
     domain::error::Quantize<float>::Params resolution;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::MountSetting{&Params::body_from_sensor, false},
+      setting::Setting{"horizontal_samples", &Params::horizontal_samples},
+      setting::Setting{"channels", &Params::channels},
+      setting::Setting{"horizontal_fov", &Params::horizontal_fov},
+      setting::Setting{"vertical_fov", &Params::vertical_fov},
+      setting::Setting{"min_range", &Params::min_range},
+      setting::Setting{"max_range", &Params::max_range},
+      setting::Setting{
+          "range_bias",
+          &Params::range_bias,
+          &domain::error::ConstantBias<float>::Params::bias
+      },
+      setting::Setting{
+          "range_noise",
+          &Params::range_noise,
+          &domain::error::SampleNoise<float>::Params::sigma
+      },
+      setting::Setting{
+          "resolution",
+          &Params::resolution,
+          &domain::error::Quantize<float>::Params::resolution
+      },
+  };
+
+  // What's wrong with `params` -- no beams or more than the lidar holds, or
+  // ranges out of order -- or nothing.
+  static std::optional<std::string> WhyInvalid(const Params& params) {
+    const std::uint64_t beams =
+        std::uint64_t{params.horizontal_samples} * params.channels;
+    if (beams == 0 || beams > kLidarMaxBeams) {
+      return "Lidar: horizontal_samples * channels must be in [1, "
+             "kLidarMaxBeams].";
+    }
+    if (params.min_range < 0.0F || params.max_range <= params.min_range) {
+      return "Lidar: needs 0 <= min_range < max_range.";
+    }
+    return std::nullopt;
+  }
+
   Lidar() = default;
   // Throws std::invalid_argument for no beams, more than kLidarMaxBeams, or
   // an empty range interval.
   Lidar(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
-    const std::uint64_t beams =
-        std::uint64_t{params_.horizontal_samples} * params_.channels;
-    if (beams == 0 || beams > kLidarMaxBeams) {
-      throw std::invalid_argument(
-          "Lidar: horizontal_samples * channels must be in [1, "
-          "kLidarMaxBeams]."
-      );
-    }
-    if (params_.min_range < 0.0F || params_.max_range <= params_.min_range) {
-      throw std::invalid_argument("Lidar: needs 0 <= min_range < max_range.");
-    }
+    assert(!WhyInvalid(params_) && "Lidar: invalid params.");
     AimBeams();
-  }
-
-  // Settings: period, mount (a pose in the body's frame, identity when
-  // absent), horizontal_samples, channels, horizontal_fov, vertical_fov,
-  // min_range, max_range, range_bias, range_noise, resolution.
-  static Lidar FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    Params params;
-    params.body_from_sensor = config.BodyFromSensor();
-    params.horizontal_samples =
-        config.Count("horizontal_samples", params.horizontal_samples);
-    params.channels = config.Count("channels", params.channels);
-    params.horizontal_fov =
-        config.Scalar("horizontal_fov", params.horizontal_fov);
-    params.vertical_fov = config.Scalar("vertical_fov", params.vertical_fov);
-    params.min_range = config.Scalar("min_range", params.min_range);
-    params.max_range = config.Scalar("max_range", params.max_range);
-    params.range_bias.bias = config.Scalar("range_bias", 0.0F);
-    params.range_noise.sigma = config.Scalar("range_noise", 0.0F);
-    params.resolution.resolution = config.Scalar("resolution", 0.0F);
-    return {options, params};
   }
 
   std::uint32_t BeamCount() const {

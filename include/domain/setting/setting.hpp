@@ -1,0 +1,54 @@
+// How a type lists its .arow settings: what each one is called and which
+// member of its Params it fills. interface::AttachmentSettings reads them.
+
+#pragma once
+
+#include <string_view>
+#include <tuple>
+
+namespace achilles::domain::setting {
+
+// One setting: its name and the member it fills -- a chain of member
+// pointers for a member nested in another, read as the member's own type.
+// Example: Setting{"gearbox_efficiency", &Params::losses,
+//                  &LossModel::Params::transmission,
+//                  &TransmissionLoss::Params::efficiency}
+template <typename... Members>
+struct Setting {
+  constexpr Setting(std::string_view setting_name, Members... members)
+      : name(setting_name), path(members...) {}
+
+  std::string_view name;        // the key in the .arow's `config:`
+  std::tuple<Members...> path;  // member pointers, outermost first
+};
+
+// A flag that picks one of two values for a member, such as an enum.
+// Example: FlagChoice{"linear", &Params::motion, Motion::kLinear,
+//                     Motion::kRotary}
+template <typename Member, typename Value>
+struct FlagChoice {
+  std::string_view name;  // the flag's key
+  Member member;          // the member it sets
+  Value if_set;           // its value when the flag is nonzero
+  Value if_unset;         // its value otherwise
+};
+
+// The pose an attachment is mounted at on its joint, from "mount" -- or its
+// inverse, for a kind that keeps the joint's frame in its own.
+// Example: MountSetting{&Params::sensor_from_body, true}
+template <typename Member>
+struct MountSetting {
+  Member member;  // the pose it fills
+  bool inverted;  // whether it keeps the mount's inverse
+};
+
+// A member that lists settings of its own, read under `prefix`: its type
+// declares kSettings, and may declare WhyInvalid().
+// Example: SettingGroup{"position_", &Params::position_error}
+template <typename Member>
+struct SettingGroup {
+  std::string_view prefix;  // put before each of its settings' names
+  Member member;            // the member its settings fill
+};
+
+}  // namespace achilles::domain::setting

@@ -39,6 +39,7 @@
 #include "policy/ordering/list_ordering.hpp"
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
+#include "util/gl/gpu.hpp"
 #include "util/io.hpp"
 
 namespace achilles::interface {
@@ -107,6 +108,10 @@ class Simulation {
     try {
       state_ = Allocator::Build(archetypes_);
       ConfigureAttachments(state_->context, archetypes_, seed_);
+      if (HasCamera()) {
+        ThrowIfInvalid(util::gl::WhyUnavailable());
+        ThrowIfInvalid(WhyTooManyMeshes());
+      }
     } catch (const std::exception& e) {
       state_.reset();
       return util::Warning("Simulation allocation failed", e.what());
@@ -164,6 +169,7 @@ class Simulation {
   SensorHandle<K> Sensor(std::string_view name, std::size_t instance = 0)
       const {
     const auto& context = Context("Sensor");
+    ThrowIfInvalid(archetypes_.WhyInvalid(name, instance, K::kListName));
     return SensorHandle<K>::Find(
         context, archetypes_.AttachmentEntry(name, instance, K::kListName)
     );
@@ -178,6 +184,7 @@ class Simulation {
   ActuatorHandle<K> Actuator(std::string_view name, std::size_t instance = 0)
       const {
     const auto& context = Context("Actuator");
+    ThrowIfInvalid(archetypes_.WhyInvalid(name, instance, K::kListName));
     return ActuatorHandle<K>::Find(
         context, archetypes_.AttachmentEntry(name, instance, K::kListName)
     );
@@ -277,14 +284,79 @@ class Simulation {
         .template Load<ClockField::kClock, domain::clock::SimClock>(0);
   }
 
+  // Whether any attachment in the scene is a camera.
+  bool HasCamera() const {
+    for (const auto& archetype : archetypes_.All()) {
+      for (const auto& attachment : archetype.attachments) {
+        if (attachment.list == domain::sensing::Camera::kListName) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // What's wrong when the scene has more visible meshes than one camera can
+  // hold, or nothing: every body with visual extents is
+  // Camera::MeshesFor(its shape) of them.
+  std::optional<std::string> WhyTooManyMeshes() const {
+    using algorithms::attachment::AttachmentField;
+    using algorithms::attachment::AttachmentFieldTraits;
+    using domain::sensing::Camera;
+    std::size_t meshes = 0;
+    for (const auto& archetype : archetypes_.All()) {
+      const auto* extents = domain::archetype::ArchetypeSet::FindField(
+          archetype,
+          AttachmentFieldTraits<AttachmentField::kVisualExtents>::kName
+      );
+      const auto* shape = domain::archetype::ArchetypeSet::FindField(
+          archetype, AttachmentFieldTraits<AttachmentField::kVisualShape>::kName
+      );
+      if (extents == nullptr) {
+        continue;
+      }
+      const std::size_t joints = archetype.tree_structure.size();
+      for (std::size_t i = 0; i < archetype.root_parents.size(); ++i) {
+        for (std::size_t j = 0; j < joints; ++j) {
+          bool visible = false;
+          for (std::size_t leaf = 0; leaf < 3; ++leaf) {
+            visible = visible || extents->At(i, j, leaf, joints) != 0.0;
+          }
+          if (!visible) {
+            continue;
+          }
+          const double code =
+              shape == nullptr ? 0.0 : shape->At(i, j, 0, joints);
+          meshes += Camera::MeshesFor(
+              domain::geometry::ShapeOf(static_cast<float>(code))
+          );
+        }
+      }
+    }
+    if (meshes > domain::sensing::kCameraMaxInstances) {
+      return "the scene has " + std::to_string(meshes) +
+             " visible meshes; a camera can see at most " +
+             std::to_string(domain::sensing::kCameraMaxInstances) + ".";
+    }
+    return std::nullopt;
+  }
+
+  // Throws std::invalid_argument with `why`, if there is one: a lookup the
+  // user named wrong.
+  static void ThrowIfInvalid(const std::optional<std::string>& why) {
+    if (why.has_value()) {
+      throw std::invalid_argument(*why);
+    }
+  }
+
   // The row of joint `joint` in every field kept per joint. Throws as
   // Context(caller) does, and std::invalid_argument for an unknown joint.
   std::size_t JointRow(const JointAddress& joint, const char* caller) const {
-    return archetypes_.RowOf(
-        joint,
+    const auto& layout =
         Context(caller)
-            .template LayoutFor<policy::ordering::TopologicalOrdering>()
-    );
+            .template LayoutFor<policy::ordering::TopologicalOrdering>();
+    ThrowIfInvalid(archetypes_.WhyInvalid(joint));
+    return archetypes_.RowOf(joint, layout);
   }
 
   // The built sim's context, for a call that needs one; throws before

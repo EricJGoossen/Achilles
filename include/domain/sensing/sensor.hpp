@@ -7,7 +7,6 @@
 #include <string_view>
 
 #include "domain/attachment/attachment.hpp"
-#include "domain/attachment/attachment_config.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "domain/clock/sim_clock.hpp"
 #include "util/tmp.hpp"
@@ -15,7 +14,6 @@
 namespace achilles::domain::sensing {
 
 // What a kind is written in.
-using attachment::AttachmentConfig;
 using attachment::AttachmentOptions;
 using attachment::AttachmentTick;
 using attachment::NoState;
@@ -34,7 +32,9 @@ namespace quantity = attachment::quantity;
 // default-constructible. It provides
 //
 //   static constexpr std::string_view kListName = "...";  // its .arow name
-//   static Self FromConfig(AttachmentConfig& config);     // its settings
+//   struct Params { ... };                                // its settings
+//   static constexpr auto kSettings = std::tuple{...};    // their names
+//   static std::optional<std::string> WhyInvalid(const Params&);  // optional
 //   void Read(const AttachmentTick&, const Input&..., StateT*, OutputT*) const;
 //   void Initialize(const AttachmentTick&, StateT*) const;  // optional
 //   void InitializeOutput(const AttachmentTick&, const Input&...,

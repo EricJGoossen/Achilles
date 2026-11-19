@@ -8,6 +8,9 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <tuple>
 #include <type_traits>
 
 #include "domain/error/constant_bias.hpp"
@@ -21,6 +24,7 @@
 #include "domain/error/scale_error.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/random/counter_rng.hpp"
+#include "domain/setting/setting.hpp"
 
 namespace achilles::domain::error {
 
@@ -49,6 +53,38 @@ struct ErrorModel {
     typename Range::Params range{};
     typename Resolution::Params resolution{};
     typename Latency::Params latency{};
+
+    // Each stage's .arow setting, read by interface::AttachmentSettings.
+    static constexpr auto kSettings = std::tuple{
+        setting::Setting{"scale_error", &Params::scale, &Scale::Params::error},
+        setting::Setting{"bias", &Params::bias, &Bias::Params::bias},
+        setting::Setting{
+            "bias_instability", &Params::walk, &Walk::Params::density
+        },
+        setting::Setting{
+            "noise_density", &Params::noise, &Noise::Params::density
+        },
+        setting::Setting{
+            "noise_sigma", &Params::sample_noise, &PerSampleNoise::Params::sigma
+        },
+        setting::Setting{"range", &Params::range, &Range::Params::limit},
+        setting::Setting{
+            "resolution", &Params::resolution, &Resolution::Params::resolution
+        },
+        setting::Setting{
+            "delay_samples", &Params::latency, &Latency::Params::samples
+        },
+    };
+
+    // What's wrong with these params -- a delay the ring can't hold -- or
+    // nothing.
+    std::optional<std::string> WhyInvalid() const {
+      if (latency.samples >= MaxDelaySamples) {
+        return "delay_samples must be below " +
+               std::to_string(MaxDelaySamples) + ".";
+      }
+      return std::nullopt;
+    }
   };
 
   struct State {

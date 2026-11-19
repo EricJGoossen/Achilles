@@ -80,6 +80,9 @@ struct ComputeInverseInertiaOp : SolverOp {
       JointCoordinates* dof_invweight_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ComputeInverseInertiaOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ComputeInverseInertiaOp, ContactSolverView>);
 
 // ---------------------------------------------------------------------------
 // Mass-matrix operators (zero velocity, no gravity: the base doesn't move)
@@ -124,6 +127,11 @@ struct ApplyInertiaForwardOp : SolverOp {
     *f_out = I.AsArticulated().Apply(a);
   }
 };
+static_assert(engine::spec::OpLike<
+              ApplyInertiaForwardOp<ContactSolverField::kSearch>>);
+static_assert(engine::spec::OpFitsViewLike<
+              ApplyInertiaForwardOp<ContactSolverField::kSearch>,
+              ContactSolverView>);
 
 // M x, backward half: (M x)_i = S^T f_i, f_i being body i's own I a plus
 // everything its children passed up, which it passes on to its parent in
@@ -157,6 +165,9 @@ struct ApplyInertiaBackwardOp : SolverOp {
     *f_parent_out += x_up.Apply(f);
   }
 };
+static_assert(engine::spec::OpLike<ApplyInertiaBackwardOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ApplyInertiaBackwardOp, ContactSolverView>);
 
 // M^-1 grad, backward half (ABA's PropagateInertiaOp at zero velocity):
 // u = grad - S^T p, and the parent's bias p += x_up (p + U D^-1 u), p
@@ -197,6 +208,9 @@ struct InverseInertiaBackwardOp : SolverOp {
     *p_parent_out += x_up.Apply(p + (U.AsMatrix() * D_inv.AsMatrix()) * u);
   }
 };
+static_assert(engine::spec::OpLike<InverseInertiaBackwardOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<InverseInertiaBackwardOp, ContactSolverView>);
 
 // M^-1 grad, forward half (ABA's PropagateAccelerationOp at zero
 // velocity): Mgrad = D^-1 (u - U^T a_pre), a = a_pre + S Mgrad.
@@ -237,6 +251,9 @@ struct InverseInertiaForwardOp : SolverOp {
     *a_out = a_pre + S * m_grad;
   }
 };
+static_assert(engine::spec::OpLike<InverseInertiaForwardOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<InverseInertiaForwardOp, ContactSolverView>);
 
 // J^T f, backward: each body's own contact wrench (both sides of every
 // pair it's in, summed in world by ContactForceOp) moved into its own
@@ -279,6 +296,9 @@ struct ConstraintForceOp : SolverOp {
     *f_parent_out += x_up.Apply(f);
   }
 };
+static_assert(engine::spec::OpLike<ConstraintForceOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ConstraintForceOp, ContactSolverView>);
 
 // ---------------------------------------------------------------------------
 // Contact rows
@@ -368,6 +388,8 @@ struct SetupRowsOp : SolverOp {
  private:
   ScalarOperationT dt_;
 };
+static_assert(engine::spec::OpLike<SetupRowsOp>);
+static_assert(engine::spec::OpFitsViewLike<SetupRowsOp, ContactSolverView>);
 
 // J search per row: the relative acceleration of the two bodies' points at
 // each slot, along each edge, read off the body accelerations
@@ -394,6 +416,8 @@ struct ProjectSearchOp : SolverOp {
       ContactRows* search_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ProjectSearchOp>);
+static_assert(engine::spec::OpFitsViewLike<ProjectSearchOp, ContactSolverView>);
 
 // Steps the residual to this iteration's alpha (J qacc - aref, after
 // StepJointOp's qacc += alpha search), then each row's force
@@ -425,6 +449,8 @@ struct ContactForceOp : SolverOp {
       Force* wrench_source_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ContactForceOp>);
+static_assert(engine::spec::OpFitsViewLike<ContactForceOp, ContactSolverView>);
 
 // The rows' cost at qacc_smooth (the residual as set up) and at the
 // warmstart (the residual plus J (qacc_warm - qacc_smooth)), summed into
@@ -457,6 +483,8 @@ struct WarmstartCostOp : SolverOp {
       Scalar* warm_out
   ) const;
 };
+static_assert(engine::spec::OpLike<WarmstartCostOp>);
+static_assert(engine::spec::OpFitsViewLike<WarmstartCostOp, ContactSolverView>);
 
 // The rows' slope and curvature of the cost along the search direction at
 // the current alpha, PrimalEval's: sum over rows with
@@ -492,6 +520,9 @@ struct LineSearchRowsOp : SolverOp {
       Scalar* curvature_out
   ) const;
 };
+static_assert(engine::spec::OpLike<LineSearchRowsOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<LineSearchRowsOp, ContactSolverView>);
 
 // ---------------------------------------------------------------------------
 // Joint-limit rows
@@ -543,6 +574,9 @@ struct SetupLimitRowsOp : SolverOp {
  private:
   ScalarOperationT dt_;
 };
+static_assert(engine::spec::OpLike<SetupLimitRowsOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<SetupLimitRowsOp, ContactSolverView>);
 
 // J search per limit row: side search_k.
 struct ProjectLimitSearchOp : SolverOp {
@@ -563,6 +597,9 @@ struct ProjectLimitSearchOp : SolverOp {
     }
   }
 };
+static_assert(engine::spec::OpLike<ProjectLimitSearchOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ProjectLimitSearchOp, ContactSolverView>);
 
 // ContactForceOp's limit half: steps each row's residual to alpha, its
 // force f = -D (J qacc - aref) while that's negative, and J^T f = side f
@@ -588,6 +625,8 @@ struct LimitForceOp : SolverOp {
       Force* constraint_force_out
   ) const;
 };
+static_assert(engine::spec::OpLike<LimitForceOp>);
+static_assert(engine::spec::OpFitsViewLike<LimitForceOp, ContactSolverView>);
 
 // WarmstartCostOp's limit half, added into the same two sums.
 struct WarmstartLimitCostOp : SolverOp {
@@ -608,6 +647,9 @@ struct WarmstartLimitCostOp : SolverOp {
       Scalar* warm_out
   ) const;
 };
+static_assert(engine::spec::OpLike<WarmstartLimitCostOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<WarmstartLimitCostOp, ContactSolverView>);
 
 // LineSearchRowsOp's limit half, added into the same two sums.
 struct LineSearchLimitsOp : SolverOp {
@@ -630,6 +672,9 @@ struct LineSearchLimitsOp : SolverOp {
       Scalar* curvature_out
   ) const;
 };
+static_assert(engine::spec::OpLike<LineSearchLimitsOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<LineSearchLimitsOp, ContactSolverView>);
 
 // ---------------------------------------------------------------------------
 // Joint-space vector updates
@@ -661,6 +706,8 @@ struct BeginSolveOp : SolverOp {
     *ma_out = Force::Zero();
   }
 };
+static_assert(engine::spec::OpLike<BeginSolveOp>);
+static_assert(engine::spec::OpFitsViewLike<BeginSolveOp, ContactSolverView>);
 
 // qacc += alpha search, M (qacc - qacc_smooth) += alpha M search -- and
 // clears the body accumulators the rest of the iteration adds into.
@@ -697,6 +744,8 @@ struct StepJointOp : SolverOp {
     *p_out = Force::Zero();
   }
 };
+static_assert(engine::spec::OpLike<StepJointOp>);
+static_assert(engine::spec::OpFitsViewLike<StepJointOp, ContactSolverView>);
 
 // a += alpha (body motion of search): keeps every body's acceleration in
 // step with qacc. Body acceleration is linear in qdd -- a_i = X_up a_parent
@@ -723,6 +772,9 @@ struct StepBodyAccelerationOp : SolverOp {
     *a_out = *a_out + (search_motion * alpha.Value());
   }
 };
+static_assert(engine::spec::OpLike<StepBodyAccelerationOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<StepBodyAccelerationOp, ContactSolverView>);
 
 // grad = M (qacc - qacc_smooth) - J^T f (mj_solPrimal's grad, Ma -
 // qfrc_smooth - qfrc_constraint), keeping the previous grad and Mgrad for
@@ -751,6 +803,8 @@ struct GradientOp : SolverOp {
     *m_grad_prev_out = m_grad;
   }
 };
+static_assert(engine::spec::OpLike<GradientOp>);
+static_assert(engine::spec::OpFitsViewLike<GradientOp, ContactSolverView>);
 
 // search . M search and search . Ma, the Gauss part of the line search's
 // quadratic (PrimalSearch's quadGauss).
@@ -785,6 +839,8 @@ struct GaussTermsOp : SolverOp {
     *s_ma_out += Scalar(search.AsVector6().Dot(ma.AsVector6()));
   }
 };
+static_assert(engine::spec::OpLike<GaussTermsOp>);
+static_assert(engine::spec::OpFitsViewLike<GaussTermsOp, ContactSolverView>);
 
 // The dot products Hager-Zhang's beta is built from (mj_solPrimal's CG
 // update), d being the search direction about to be replaced.
@@ -843,6 +899,9 @@ struct ConjugacyTermsOp : SolverOp {
       Scalar* grad_grad_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ConjugacyTermsOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ConjugacyTermsOp, ContactSolverView>);
 
 // search = -Mgrad + beta search.
 struct UpdateSearchOp : SolverOp {
@@ -859,6 +918,8 @@ struct UpdateSearchOp : SolverOp {
     *search_out = *search_out * beta.Value() - m_grad;
   }
 };
+static_assert(engine::spec::OpLike<UpdateSearchOp>);
+static_assert(engine::spec::OpFitsViewLike<UpdateSearchOp, ContactSolverView>);
 
 // The constrained qacc, handed back to ABA's qdd for VI to integrate.
 struct FinishSolveOp : SolverOp {
@@ -872,6 +933,8 @@ struct FinishSolveOp : SolverOp {
     *qdd_out = qacc;
   }
 };
+static_assert(engine::spec::OpLike<FinishSolveOp>);
+static_assert(engine::spec::OpFitsViewLike<FinishSolveOp, ContactSolverView>);
 
 // ---------------------------------------------------------------------------
 // Whole-sim scalar updates (GlobalTraversal)
@@ -901,6 +964,9 @@ struct ChooseWarmstartOp : SolverOp {
       GlobalScalar* restart_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ChooseWarmstartOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ChooseWarmstartOp, ContactSolverView>);
 
 // Hager-Zhang's beta, exactly as mj_solPrimal's CG update computes it
 // (MuJoCo's default; PRP only under mjCG_PRP), or 0 on a restart.
@@ -928,6 +994,8 @@ struct ConjugateOp : SolverOp {
       GlobalScalar* restart_out
   ) const;
 };
+static_assert(engine::spec::OpLike<ConjugateOp>);
+static_assert(engine::spec::OpFitsViewLike<ConjugateOp, ContactSolverView>);
 
 // alpha = 0 with an unbounded bracket, before the line search's Newton
 // steps.
@@ -942,6 +1010,9 @@ struct BeginLineSearchOp : SolverOp {
       GlobalScalar* alpha_out, GlobalScalar* low_out, GlobalScalar* high_out
   ) const;
 };
+static_assert(engine::spec::OpLike<BeginLineSearchOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<BeginLineSearchOp, ContactSolverView>);
 
 // One safeguarded 1-D Newton step on the cost along the search direction:
 // slope = rows' + alpha sMs + sMa, curvature = rows' + sMs. Alpha moves to
@@ -970,5 +1041,7 @@ struct NewtonStepOp : SolverOp {
       GlobalScalar* high_out
   ) const;
 };
+static_assert(engine::spec::OpLike<NewtonStepOp>);
+static_assert(engine::spec::OpFitsViewLike<NewtonStepOp, ContactSolverView>);
 
 }  // namespace achilles::algorithms::contact_solver

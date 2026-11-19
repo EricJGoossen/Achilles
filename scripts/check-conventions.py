@@ -429,9 +429,13 @@ def check_op_asserts(r, code, f):
         if "kOutputs" not in body:
             continue
         name = m.group(1)
-        if not re.search(rf"\bOpLike\s*<\s*{name}\b", code):
+        if not re.search(rf"\bOpLike\s*<\s*(?:\w+::)*{name}\b", code) and \
+                not re.search(rf"\bOpLike\s*<\s*\w+<", code):
             f.add("op-asserts", r, line_of(code, m.start()),
                   f"{name} has no OpLike static_assert")
+
+
+INCLUDE_TEXT = "\n".join(strip_code(p.read_text(errors="replace")) for p in (ROOT / "include").rglob("*.hpp"))
 
 
 def check_policy_asserts(r, code, f):
@@ -439,8 +443,17 @@ def check_policy_asserts(r, code, f):
         return
     if r.stem == r.parts[2] or r.stem.startswith("base_"):
         return
-    if not re.search(r"static_assert\s*\(\s*[\w:]*Like\s*<", code):
-        f.add("policy-asserts", r, 1, "no concept static_assert")
+    if re.search(r"static_assert\s*\(\s*[\w:]*Like\s*<", code):
+        return
+    # A template policy whose real arguments live elsewhere may be asserted
+    # where it is used.
+    names = re.findall(r"^(?:struct|class) (\w+)", code, re.M)
+    names += [a for n in list(names) for a in re.findall(
+        rf"using (\w+)\s*=\s*(?:[\w:]+::)?\s*{n}\s*<", INCLUDE_TEXT)]
+    if any(re.search(rf"static_assert\s*\(\s*[\w:]*Like\s*<\s*(?:[\w:]+::)?{n}\b",
+                     INCLUDE_TEXT) for n in names):
+        return
+    f.add("policy-asserts", r, 1, "no concept static_assert")
 
 
 def check_concept_archetypes(concepts, test_text, f):

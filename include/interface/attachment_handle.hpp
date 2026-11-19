@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@
 #include "algorithms/sim_types.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "engine/context/sim_context.hpp"
+#include "interface/attachment_settings.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
 #include "policy/ordering/list_ordering.hpp"
@@ -59,11 +61,12 @@ class AttachmentHandle {
   static constexpr std::string_view kListName = K::kListName;
 
   // Checks `attachment` is a well-formed K -- declared under K's key, with
-  // settings K's FromConfig accepts, a setting it doesn't read rejected so a
-  // typo doesn't silently do nothing, and for an actuator an axis its joint can
-  // move along -- and writes it into its row: `entry` of K's list, on instance
-  // `instance` of its archetype, with `stream` as its random stream. Throws
-  // std::invalid_argument naming the attachment, whatever was wrong with it.
+  // settings K's kSettings read and its WhyInvalid accepts, a setting it
+  // doesn't read rejected so a typo doesn't silently do nothing, and for an
+  // actuator an axis its joint can move along -- and writes it into its row:
+  // `entry` of K's list, on instance `instance` of its archetype, with `stream`
+  // as its random stream. Throws std::invalid_argument naming the attachment,
+  // whatever was wrong with it.
   template <engine::context::SimContextLike SimStateT>
   static void Configure(
       const SimStateT& sim_state,
@@ -72,22 +75,45 @@ class AttachmentHandle {
       std::size_t entry,
       std::uint64_t stream
   ) {
-    attachment.RequireKey(K::kKey);
+    if (!attachment.DeclaredAs(K::kKey)) {
+      throw std::invalid_argument(
+          attachment.key + " '" + attachment.name + "': kind '" +
+          attachment.list + "' needs a file declaring '" +
+          std::string(K::kKey) + ":'."
+      );
+    }
     try {
-      domain::attachment::AttachmentConfig config(attachment.config);
-      K kind = K::FromConfig(config);
-      config.Finish();
+      AttachmentSettings settings(attachment.config);
+      const domain::attachment::AttachmentOptions options = settings.Options();
+      const typename K::Params params = settings.template Read<K>();
+      if constexpr (requires { K::WhyInvalid(params); }) {
+        if (const std::optional<std::string> why = K::WhyInvalid(params)) {
+          throw std::invalid_argument(*why);
+        }
+      }
+      K kind = [&] {
+        if constexpr (domain::attachment::ActuatorLike<K>) {
+          return K(options, settings.RequiredVector("axis"), params);
+        } else {
+          return K(options, params);
+        }
+      }();
+      settings.Finish();
       const View view = sim_state.template ViewFor<View>();
       if constexpr (domain::attachment::ActuatorLike<K>) {
         using algorithms::attachment::kInputFieldOf;
         using algorithms::attachment_kinds::SubspaceInput;
-        kind.CheckAxis(view.template Load<
-                       kInputFieldOf<SubspaceInput>,
-                       algorithms::ScalarOperationT>(
-            sim_state
-                .template LayoutFor<policy::ordering::TopologicalOrdering>()
-                .ToSorted(instance, attachment.joint)
-        ));
+        const std::optional<std::string> why =
+            kind.WhyInvalidAxis(view.template Load<
+                                kInputFieldOf<SubspaceInput>,
+                                algorithms::ScalarOperationT>(
+                sim_state
+                    .template LayoutFor<policy::ordering::TopologicalOrdering>()
+                    .ToSorted(instance, attachment.joint)
+            ));
+        if (why.has_value()) {
+          throw std::invalid_argument(*why);
+        }
         kind.NormalizeAxis();
       }
       kind.SetStream(stream);

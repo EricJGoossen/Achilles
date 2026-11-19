@@ -11,7 +11,7 @@ or the engine.
 
 | Layer | Folders |
 |---|---|
-| 0 | `math`, `random`, `clock`, `layout` |
+| 0 | `math`, `random`, `clock`, `layout`, `setting` |
 | 1 | `topology`, `spatial`, `error`, `archetype` |
 | 2 | `geometry` |
 | 3 | `attachment` |
@@ -27,7 +27,8 @@ or the engine.
 - Objects own only their own members. They hold no pointers into sim memory
   and never read the clock or sim state themselves: time and inputs are
   passed in.
-- Validity methods are named `IsValid()`.
+- Validity methods are `WhyInvalid(...)`, returning what's wrong or nothing
+  (see [errors.md](errors.md)).
 
 ## Math types
 
@@ -41,8 +42,9 @@ or the engine.
 
 - Each kind derives from its mirrored base and declares `kListName`,
   `Params`, `State`, and a `Command` or `Reading` type.
-- Kinds take their settings as a `Params` struct. Reading settings from user
-  config happens in `interface`.
+- Kinds take their settings as a `Params` struct and list them in
+  `kSettings` (`domain/setting/`). `interface` reads them, checks them with
+  the kind's `WhyInvalid(params)`, and only then builds the kind.
 - Error effects are stateless structs with `Params`, `State` and a static
   `Apply`, checked with `EffectLike`.
 - See [sim-model.md](sim-model.md) for what kinds may model.

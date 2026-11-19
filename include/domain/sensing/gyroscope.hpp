@@ -2,12 +2,17 @@
 
 #pragma once
 
+#include <cassert>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/error/error_model.hpp"
 #include "domain/error/loss_model.hpp"
 #include "domain/random/counter_rng.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 #include "domain/spatial/transform.hpp"
 
 namespace achilles::domain::sensing {
@@ -36,22 +41,15 @@ class Gyroscope : public Sensor<
     ErrorModel::Params error;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::MountSetting{&Params::sensor_from_body, true},
+      setting::SettingGroup{"", &Params::error},
+  };
+
   Gyroscope() = default;
   Gyroscope(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {}
-
-  // Settings: period, mount (a pose in the body's frame, identity when
-  // absent), and the error model's (see AttachmentConfig::ErrorModel).
-  static Gyroscope FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    return Gyroscope(
-        options,
-        Params{
-            config.BodyFromSensor().Inverse(),
-            config.ErrorModel<domain::error::Vec3>()
-        }
-    );
-  }
 
   void Read(
       const AttachmentTick& tick,

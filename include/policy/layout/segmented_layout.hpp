@@ -160,4 +160,7 @@ struct SegmentedLayout : PlanarLayout {
   }
 };
 
+static_assert(LayoutPolicyLike<SegmentedLayout>);
+static_assert(SegmentedLayoutLike<SegmentedLayout>);
+
 }  // namespace achilles::policy::layout

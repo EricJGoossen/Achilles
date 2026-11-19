@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string_view>
+#include <tuple>
 
 #include "domain/actuation/actuator.hpp"
 
@@ -42,16 +43,20 @@ class TruthActuator : public Actuator<
       E == EffortKind::kAngular ? "angular" : "linear";
 
   TruthActuator() = default;
+  // Nothing to set beyond what every actuator has: period, and axis.
+  struct Params {};
+  static constexpr std::tuple<> kSettings{};
+
   TruthActuator(
       AttachmentOptions options, const domain::math::Vector3<float>& axis
   )
       : Base(options, axis) {}
-
-  // Takes only what every actuator has: period, and axis, which is required.
-  static TruthActuator FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    return {options, config.RequiredVector("axis")};
-  }
+  TruthActuator(
+      AttachmentOptions options,
+      const domain::math::Vector3<float>& axis,
+      const Params& /*params*/
+  )
+      : Base(options, axis) {}
 
   void Drive(
       const AttachmentTick& /*tick*/,

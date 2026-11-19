@@ -3,13 +3,17 @@
 #pragma once
 
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/geometry/unit_meshes.hpp"
 #include "domain/geometry/visual_shape.hpp"
@@ -18,6 +22,7 @@
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 #include "domain/spatial/transform.hpp"
 #include "util/gl/gpu.hpp"
 
@@ -119,6 +124,12 @@ class BasicCamera : public Sensor<
   using State = CameraState<MaxW, MaxH>;
 
   static constexpr std::string_view kListName = "camera";
+
+  // How many meshes one body drawn as `shape` takes: a cylinder two, with its
+  // stripe; anything else one.
+  static constexpr std::size_t MeshesFor(geometry::VisualShape shape) {
+    return shape == geometry::VisualShape::kCylinder ? 2 : 1;
+  }
   static constexpr std::uint32_t kMaxWidth = MaxW;
   static constexpr std::uint32_t kMaxHeight = MaxH;
 
@@ -139,43 +150,42 @@ class BasicCamera : public Sensor<
     bool pipelined = true;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::MountSetting{&Params::body_from_sensor, false},
+      setting::Setting{"width", &Params::width},
+      setting::Setting{"height", &Params::height},
+      setting::Setting{"horizontal_fov", &Params::horizontal_fov},
+      setting::Setting{"near", &Params::near},
+      setting::Setting{"far", &Params::far},
+      setting::Setting{"background", &Params::background},
+      setting::Setting{"pipelined", &Params::pipelined},
+  };
+
+  // What's wrong with `params` -- a size past the camera's capacity, a field
+  // of view outside (0, pi), or clip planes out of order -- or nothing.
+  static std::optional<std::string> WhyInvalid(const Params& params) {
+    if (params.width == 0 || params.width > MaxW || params.height == 0 ||
+        params.height > MaxH) {
+      return "Camera: width and height must be in [1, kMaxWidth] x "
+             "[1, kMaxHeight].";
+    }
+    if (!(params.horizontal_fov > 0.0F &&
+          params.horizontal_fov < std::numbers::pi_v<float>)) {
+      return "Camera: horizontal_fov must be in (0, pi).";
+    }
+    if (params.near <= 0.0F || params.far <= params.near) {
+      return "Camera: needs 0 < near < far.";
+    }
+    return std::nullopt;
+  }
+
   BasicCamera() = default;
   // Throws std::invalid_argument for an image outside [1, MaxW] x
   // [1, MaxH], a field of view outside (0, pi), or an empty depth range.
   BasicCamera(AttachmentOptions options, const Params& params)
       : Base(options), params_(params) {
-    if (params_.width == 0 || params_.width > MaxW || params_.height == 0 ||
-        params_.height > MaxH) {
-      throw std::invalid_argument(
-          "Camera: width and height must be in [1, kMaxWidth] x "
-          "[1, kMaxHeight]."
-      );
-    }
-    if (!(params_.horizontal_fov > 0.0F &&
-          params_.horizontal_fov < std::numbers::pi_v<float>)) {
-      throw std::invalid_argument("Camera: horizontal_fov must be in (0, pi).");
-    }
-    if (params_.near <= 0.0F || params_.far <= params_.near) {
-      throw std::invalid_argument("Camera: needs 0 < near < far.");
-    }
-  }
-
-  // Settings: period, mount (a pose in the body's frame, identity when
-  // absent), width, height, horizontal_fov, near, far, background,
-  // pipelined.
-  static BasicCamera FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    Params params;
-    params.body_from_sensor = config.BodyFromSensor();
-    params.width = config.Count("width", params.width);
-    params.height = config.Count("height", params.height);
-    params.horizontal_fov =
-        config.Scalar("horizontal_fov", params.horizontal_fov);
-    params.near = config.Scalar("near", params.near);
-    params.far = config.Scalar("far", params.far);
-    params.background = config.Vector("background", params.background);
-    params.pipelined = config.Flag("pipelined", params.pipelined);
-    return {options, params};
+    assert(!WhyInvalid(params_) && "Camera: invalid params.");
   }
 
   const Params& GetParams() const { return params_; }
@@ -196,7 +206,7 @@ class BasicCamera : public Sensor<
   // its own half-height (shapes are drawn from the joint outward, the way a
   // limb hangs off its joint), colored by its color or, when that's zero, a
   // fallback of its own -- to what this sample sees; a cylinder adds its
-  // stripe too. Throws std::length_error past kCameraMaxInstances.
+  // stripe too: MeshesFor(shape) of them.
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& /*pose*/,
@@ -304,11 +314,11 @@ class BasicCamera : public Sensor<
       std::uint32_t mesh,
       State* state
   ) {
-    if (state->seen_count == kCameraMaxInstances) {
-      throw std::length_error(
-          "Camera: sees more than kCameraMaxInstances meshes."
-      );
-    }
+    assert(
+        state->seen_count < kCameraMaxInstances &&
+        "Camera: sees more than kCameraMaxInstances meshes; Simulation::Init "
+        "checks the scene has no more."
+    );
     util::gl::Instance& instance = state->seen[state->seen_count++];
     const math::Matrix<float, 3, 3> rotation =
         world_from_shape.Rotation().ToRotationMatrix();

@@ -149,4 +149,6 @@ struct PlanarLayout : BaseLayout {
   }
 };
 
+static_assert(LayoutPolicyLike<PlanarLayout>);
+
 }  // namespace achilles::policy::layout

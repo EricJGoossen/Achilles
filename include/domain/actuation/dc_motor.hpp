@@ -3,15 +3,20 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/actuation/actuator.hpp"
 #include "domain/error/error_model.hpp"
 #include "domain/error/loss_model.hpp"
 #include "domain/random/counter_rng.hpp"
+#include "domain/setting/setting.hpp"
 
 namespace achilles::domain::actuation {
 
@@ -78,6 +83,65 @@ class DcMotor : public Actuator<
     ErrorModel::Params error;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::Setting{"torque_constant", &Params::torque_constant},
+      setting::Setting{"back_emf_constant", &Params::back_emf_constant},
+      setting::Setting{"resistance", &Params::resistance},
+      setting::Setting{"bus_voltage", &Params::bus_voltage},
+      setting::Setting{"max_current", &Params::max_current},
+      setting::Setting{"gear_ratio", &Params::gear_ratio},
+      setting::Setting{
+          "gearbox_efficiency",
+          &Params::losses,
+          &domain::error::LossModel::Params::transmission,
+          &domain::error::TransmissionLoss::Params::efficiency
+      },
+      setting::Setting{
+          "viscous_friction",
+          &Params::losses,
+          &domain::error::LossModel::Params::viscous,
+          &domain::error::ViscousFriction::Params::coefficient
+      },
+      setting::Setting{
+          "coulomb_friction",
+          &Params::losses,
+          &domain::error::LossModel::Params::coulomb,
+          &domain::error::CoulombFriction::Params::level
+      },
+      setting::Setting{
+          "coulomb_smoothing",
+          &Params::losses,
+          &domain::error::LossModel::Params::coulomb,
+          &domain::error::CoulombFriction::Params::smoothing
+      },
+      setting::SettingGroup{"", &Params::error},
+  };
+
+  // What's wrong with `params` -- a motor constant that must be positive and
+  // isn't, a gearbox efficiency outside (0, 1], or a negative loss -- or
+  // nothing.
+  static std::optional<std::string> WhyInvalid(const Params& params) {
+    const auto& losses = params.losses;
+    if (params.torque_constant <= 0.0F || params.bus_voltage <= 0.0F ||
+        params.max_current <= 0.0F || params.resistance <= 0.0F ||
+        params.gear_ratio <= 0.0F || losses.coulomb.smoothing <= 0.0F) {
+      return "DcMotor: torque_constant, bus_voltage, max_current, resistance, "
+             "gear_ratio and coulomb_smoothing must be positive.";
+    }
+    if (losses.transmission.efficiency <= 0.0F ||
+        losses.transmission.efficiency > 1.0F) {
+      return "DcMotor: gearbox_efficiency must be in (0, 1].";
+    }
+    if (params.back_emf_constant < 0.0F || losses.viscous.coefficient < 0.0F ||
+        losses.coulomb.level < 0.0F) {
+      return "DcMotor: back_emf_constant, viscous_friction and "
+             "coulomb_friction "
+             "must not be negative.";
+    }
+    return std::nullopt;
+  }
+
   DcMotor() = default;
   // Throws std::invalid_argument for a motor that can't turn or whose math has
   // no answer: a torque constant, bus voltage, current limit, resistance, gear
@@ -89,63 +153,13 @@ class DcMotor : public Actuator<
       const Params& params
   )
       : Actuator(options, axis), params_(params) {
-    const auto& losses = params_.losses;
-    if (params_.torque_constant <= 0.0F || params_.bus_voltage <= 0.0F ||
-        params_.max_current <= 0.0F || params_.resistance <= 0.0F ||
-        params_.gear_ratio <= 0.0F || losses.coulomb.smoothing <= 0.0F) {
-      throw std::invalid_argument(
-          "DcMotor: torque_constant, bus_voltage, max_current, resistance, "
-          "gear_ratio and coulomb_smoothing must be positive."
-      );
-    }
-    if (losses.transmission.efficiency <= 0.0F ||
-        losses.transmission.efficiency > 1.0F) {
-      throw std::invalid_argument(
-          "DcMotor: gearbox_efficiency must be in (0, 1]."
-      );
-    }
-    if (params_.back_emf_constant < 0.0F || losses.viscous.coefficient < 0.0F ||
-        losses.coulomb.level < 0.0F) {
-      throw std::invalid_argument(
-          "DcMotor: back_emf_constant, viscous_friction and coulomb_friction "
-          "must not be negative."
-      );
-    }
+    assert(!WhyInvalid(params_) && "DcMotor: invalid params.");
     speed_curve_.stall = params_.bus_voltage / params_.resistance;
     speed_curve_.free_rate =
         params_.back_emf_constant > 0.0F
             ? params_.bus_voltage / params_.back_emf_constant
             : std::numeric_limits<float>::infinity();
     current_limit_.limit = params_.max_current;
-  }
-
-  // Settings: period, axis (required), torque_constant, back_emf_constant,
-  // resistance, bus_voltage, max_current, gear_ratio, gearbox_efficiency,
-  // viscous_friction, coulomb_friction, coulomb_smoothing, and the error
-  // model's on the joint's torque (see AttachmentConfig::ErrorModel).
-  static DcMotor FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    const domain::math::Vector3<float> axis = config.RequiredVector("axis");
-    Params params;
-    params.torque_constant =
-        config.Scalar("torque_constant", params.torque_constant);
-    params.back_emf_constant =
-        config.Scalar("back_emf_constant", params.back_emf_constant);
-    params.resistance = config.Scalar("resistance", params.resistance);
-    params.bus_voltage = config.Scalar("bus_voltage", params.bus_voltage);
-    params.max_current = config.Scalar("max_current", params.max_current);
-    params.gear_ratio = config.Scalar("gear_ratio", params.gear_ratio);
-    auto& losses = params.losses;
-    losses.transmission.efficiency =
-        config.Scalar("gearbox_efficiency", losses.transmission.efficiency);
-    losses.viscous.coefficient =
-        config.Scalar("viscous_friction", losses.viscous.coefficient);
-    losses.coulomb.level =
-        config.Scalar("coulomb_friction", losses.coulomb.level);
-    losses.coulomb.smoothing =
-        config.Scalar("coulomb_smoothing", losses.coulomb.smoothing);
-    params.error = config.ErrorModel<float>();
-    return {options, axis, params};
   }
 
   void Drive(

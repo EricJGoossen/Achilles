@@ -193,4 +193,6 @@ using AttachmentStates = util::TransformT<KindState, AttachmentKinds>;
 using AttachmentCommands = util::TransformT<KindCommand, AttachmentKinds>;
 using AttachmentOutputs = util::TransformT<KindOutput, AttachmentKinds>;
 
+static_assert(policy::ordering::OrderingPolicyLike<AttachmentOrdering>);
+
 }  // namespace achilles::algorithms::attachment_kinds

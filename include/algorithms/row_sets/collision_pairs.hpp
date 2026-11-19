@@ -31,4 +31,8 @@ using CollisionPairs = policy::ordering::PairOrdering<
     policy::ordering::TopologicalOrdering,
     policy::filter::GroupMaskFilter<CollisionMaskFields>>;
 
+static_assert(policy::filter::PairFilterLike<
+              policy::filter::GroupMaskFilter<CollisionMaskFields>>);
+static_assert(policy::ordering::OrderingPolicyLike<CollisionPairs>);
+
 }  // namespace achilles::algorithms::row_sets

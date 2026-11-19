@@ -5,14 +5,15 @@
 
 #include <array>
 #include <bit>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -73,9 +74,11 @@ void main() {
 }
 )";
 
-[[noreturn]] void Fail(const std::string& what) {
-  throw std::runtime_error("achilles camera GPU: " + what);
-}
+// An EGL display and the OpenGL 3.3 core context made on it.
+struct Opened {
+  EGLDisplay display = EGL_NO_DISPLAY;
+  EGLContext context = EGL_NO_CONTEXT;
+};
 
 template <typename Fn>
 Fn LoadEgl(const char* name) {
@@ -113,11 +116,12 @@ EGLContext CreateContext(EGLDisplay display) {
 
 // The headless context: the first device that makes one, else Mesa's
 // surfaceless platform.
-std::pair<EGLDisplay, EGLContext> OpenHeadless() {
+// Opens a headless context into `out`, or says why none could be made.
+std::optional<std::string> OpenHeadless(Opened* out) {
   auto get_platform_display =
       LoadEgl<PFNEGLGETPLATFORMDISPLAYEXTPROC>("eglGetPlatformDisplayEXT");
   if (get_platform_display == nullptr) {
-    Fail("EGL has no eglGetPlatformDisplayEXT.");
+    return "EGL has no eglGetPlatformDisplayEXT.";
   }
   auto query_devices = LoadEgl<PFNEGLQUERYDEVICESEXTPROC>("eglQueryDevicesEXT");
   if (query_devices != nullptr) {
@@ -137,7 +141,8 @@ std::pair<EGLDisplay, EGLContext> OpenHeadless() {
         }
         EGLContext context = CreateContext(display);
         if (context != EGL_NO_CONTEXT) {
-          return {display, context};
+          *out = {display, context};
+          return std::nullopt;
         }
       }
     }
@@ -148,23 +153,21 @@ std::pair<EGLDisplay, EGLContext> OpenHeadless() {
   if (display != EGL_NO_DISPLAY) {
     EGLContext context = CreateContext(display);
     if (context != EGL_NO_CONTEXT) {
-      return {display, context};
+      *out = {display, context};
+      return std::nullopt;
     }
   }
-  Fail(
-      "no EGL device or surfaceless platform could make an OpenGL 3.3 core "
-      "context."
-  );
+  return "no EGL device or surfaceless platform could make an OpenGL 3.3 core "
+         "context.";
 }
 
 // Owns the EGL display and context, and makes the context current --
 // constructed before, and so destroyed after, every GL object of Gpu's.
 class HeadlessContext {
  public:
-  HeadlessContext() {
-    std::tie(display_, context_) = OpenHeadless();
+  explicit HeadlessContext(const Opened& opened)
+      : display_(opened.display), context_(opened.context) {
     MakeCurrent();
-    gl::LoadGLFunctions();
   }
 
   // Never destroyed: it lives with Gpu, for the process (see Gpu::Get).
@@ -181,7 +184,7 @@ class HeadlessContext {
     }
     if (eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_) ==
         EGL_FALSE) {
-      Fail("eglMakeCurrent failed.");
+      assert(false && "achilles camera GPU: eglMakeCurrent failed.");
     }
   }
 
@@ -220,11 +223,21 @@ class Gpu {
   // tearing GL down during static destruction -- after whatever else has
   // already gone -- is a crash waiting to happen for nothing gained.
   // Use Get(): public only for it to make the one Gpu with.
-  Gpu() : shader_(kVertexSource, kFragmentSource) {}
+  explicit Gpu(const Opened& opened)
+      : context_(opened), shader_(kVertexSource, kFragmentSource) {}
 
+  // The one Gpu, once Start() has made it; never destroyed (see above).
+  static Gpu*& Instance() {
+    static Gpu* gpu = nullptr;
+    return gpu;
+  }
+
+  // Requires: WhyUnavailable() is empty, which Simulation::Init checks for
+  // any scene with a camera. The first call starts the GPU if nothing has.
   static Gpu& Get() {
-    static Gpu* const kGpu = std::make_unique<Gpu>().release();
-    return *kGpu;
+    [[maybe_unused]] const std::optional<std::string> why = WhyUnavailable();
+    assert(!why.has_value() && "achilles camera GPU: used while unavailable.");
+    return *Instance();
   }
 
   void Render(
@@ -404,10 +417,7 @@ class Gpu {
 
     if (gl::g_functions.check_framebuffer_status(gl::kFramebuffer) !=
         gl::kFramebufferComplete) {
-      Fail(
-          "a " + std::to_string(width) + "x" + std::to_string(height) +
-          " render target is incomplete."
-      );
+      assert(false && "achilles camera GPU: a render target is incomplete.");
     }
     gl::g_functions.bind_framebuffer(gl::kFramebuffer, 0);
     return target;
@@ -467,7 +477,7 @@ class Gpu {
     );
     if (mapped == nullptr) {
       gl::g_functions.bind_buffer(gl::kPixelPackBuffer, 0);
-      Fail("mapping a camera's pixels failed.");
+      assert(false && "achilles camera GPU: mapping a camera's pixels failed.");
     }
     const auto* source = static_cast<const std::byte*>(mapped);
     const std::size_t row_bytes = row_values * sizeof(T);
@@ -492,7 +502,31 @@ class Gpu {
   std::uint64_t renders_ = 0;
 };
 
+// Opens the context, makes it current and loads OpenGL, then makes the Gpu;
+// says why, at the first step that fails.
+std::optional<std::string> Start() {
+  Opened opened;
+  if (std::optional<std::string> why = OpenHeadless(&opened)) {
+    return "achilles camera GPU: " + *why;
+  }
+  if (eglMakeCurrent(
+          opened.display, EGL_NO_SURFACE, EGL_NO_SURFACE, opened.context
+      ) == EGL_FALSE) {
+    return "achilles camera GPU: eglMakeCurrent failed.";
+  }
+  if (std::optional<std::string> why = gl::LoadGLFunctions()) {
+    return "achilles camera GPU: " + *why;
+  }
+  Gpu::Instance() = std::make_unique<Gpu>(opened).release();
+  return std::nullopt;
+}
+
 }  // namespace
+
+std::optional<std::string> WhyUnavailable() {
+  static const std::optional<std::string> kWhy = Start();
+  return kWhy;
+}
 
 void Render(
     std::uint64_t key,

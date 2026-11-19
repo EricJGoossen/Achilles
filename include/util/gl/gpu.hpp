@@ -5,7 +5,9 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
 
 namespace achilles::util::gl {
 
@@ -18,8 +20,14 @@ namespace achilles::util::gl {
 // pooled by size, each camera's readback buffers -- is a cache.
 //
 // GL-free on purpose: this header declares, src/util/gl/gpu_egl.cpp defines
-// (ACHILLES_WITH_GPU), and gpu_none.cpp stands in without a GPU -- every
-// entry point there throws, which only a scene with a camera ever reaches.
+// (ACHILLES_WITH_GPU), and gpu_none.cpp stands in without a GPU, where
+// WhyUnavailable() says so.
+
+// Starts the GPU on the calling thread -- the one that steps the sim -- the
+// first time, and says why it can't: no usable device or driver, or a build
+// without one. Nothing else here may be called unless this is empty;
+// Simulation::Init checks it for any scene with a camera.
+std::optional<std::string> WhyUnavailable();
 
 // One mesh to draw: vertices (interleaved position(3)/normal(3)) and
 // indices (3 per triangle). Uploaded on first use and cached by its vertex

@@ -2,16 +2,21 @@
 
 #pragma once
 
+#include <cassert>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/error/error_model.hpp"
 #include "domain/error/loss_model.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/random/counter_rng.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 
 namespace achilles::domain::sensing {
 
@@ -67,29 +72,31 @@ class Encoder : public Sensor<
     domain::error::ErrorModel<float>::Params velocity_error;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::Setting{"axis", &Params::axis},
+      setting::FlagChoice{
+          "linear", &Params::motion, Motion::kLinear, Motion::kRotary
+      },
+      setting::Setting{"multi_turn", &Params::multi_turn},
+      setting::SettingGroup{"position_", &Params::position_error},
+      setting::SettingGroup{"velocity_", &Params::velocity_error},
+  };
+
+  // What's wrong with `params` -- a zero axis -- or nothing.
+  static std::optional<std::string> WhyInvalid(const Params& params) {
+    if (params.axis.Norm() <= 0.0F) {
+      return "Encoder: the axis must be nonzero.";
+    }
+    return std::nullopt;
+  }
+
   Encoder() = default;
   // Throws std::invalid_argument for a zero axis.
   Encoder(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
-    if (params_.axis.Norm() <= 0.0F) {
-      throw std::invalid_argument("Encoder: the axis must be nonzero.");
-    }
+    assert(!WhyInvalid(params_) && "Encoder: invalid params.");
     params_.axis = params_.axis.Normalize();
-  }
-
-  // Settings: period, axis, linear (false: rotary), multi_turn, and two
-  // error models, prefixed position_ and velocity_ (see
-  // AttachmentConfig::ErrorModel).
-  static Encoder FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    Params params;
-    params.axis = config.Vector("axis", params.axis);
-    params.motion =
-        config.Flag("linear", false) ? Motion::kLinear : Motion::kRotary;
-    params.multi_turn = config.Flag("multi_turn", params.multi_turn);
-    params.position_error = config.ErrorModel<float>("position_");
-    params.velocity_error = config.ErrorModel<float>("velocity_");
-    return {options, params};
   }
 
   void Read(

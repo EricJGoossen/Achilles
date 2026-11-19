@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string_view>
+#include <tuple>
 
 #include "domain/sensing/sensor.hpp"
 
@@ -30,12 +31,13 @@ class TruthSensor : public Sensor<
   static constexpr std::string_view kListName = Quantity::kName;
 
   TruthSensor() = default;
-  explicit TruthSensor(AttachmentOptions options) : Base(options) {}
+  // Nothing to set beyond what every attachment has.
+  struct Params {};
+  static constexpr std::tuple<> kSettings{};
 
-  // Takes only the options every sensor has.
-  static TruthSensor FromConfig(AttachmentConfig& config) {
-    return TruthSensor(config.Options());
-  }
+  explicit TruthSensor(AttachmentOptions options) : Base(options) {}
+  TruthSensor(AttachmentOptions options, const Params& /*params*/)
+      : Base(options) {}
 
   void Read(
       const AttachmentTick& /*tick*/,

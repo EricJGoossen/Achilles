@@ -4,7 +4,6 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -59,5 +58,7 @@ struct TopologicalOrdering : public BaseOrdering {
       std::span<const Archetype> tree
   );
 };
+
+static_assert(OrderingPolicyLike<TopologicalOrdering>);
 
 }  // namespace achilles::policy::ordering

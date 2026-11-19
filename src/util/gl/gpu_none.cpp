@@ -1,25 +1,27 @@
 // Defines util/gl/gpu.hpp for a build without a GPU (ACHILLES_WITH_GPU=OFF).
 
+#include <cassert>
 #include <cstdint>
+#include <optional>
 #include <span>
-#include <stdexcept>
+#include <string>
 
 #include "util/gl/gpu.hpp"
 
 // The camera sensors' GPU in a build without one (ACHILLES_WITH_GPU=OFF):
-// every entry point throws, so a scene with a camera fails its first
-// sample -- Simulation::Step() warns and returns false -- and a scene
-// without one never gets here.
+// WhyUnavailable() says so, and Simulation::Init refuses a scene with a
+// camera, so nothing else here is ever reached.
 namespace achilles::util::gl {
+
+std::optional<std::string> WhyUnavailable() {
+  return "a camera sensor needs the GPU, and this build has none "
+         "(ACHILLES_WITH_GPU=OFF).";
+}
 
 namespace {
 
-[[noreturn]] void NoGpu() {
-  throw std::runtime_error(
-      "a camera sensor needs the GPU, and this build has none "
-      "(ACHILLES_WITH_GPU=OFF)."
-  );
-}
+// Never reached: Simulation::Init refuses a scene with a camera first.
+void NoGpu() { assert(false && "camera GPU used in a build without one."); }
 
 }  // namespace
 
@@ -39,6 +41,7 @@ bool Readback(
     std::span<float> /*depth*/
 ) {
   NoGpu();
+  return false;
 }
 
 }  // namespace achilles::util::gl

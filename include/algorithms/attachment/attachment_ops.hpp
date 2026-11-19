@@ -266,4 +266,10 @@ using DriveOp = detail::DriveOpImpl<S, attachment_kinds::KindInputs<S>>;
 template <AttachmentLike S>
 using InitOp = detail::InitOpImpl<S, attachment_kinds::KindInputs<S>>;
 
+// Each op template checked against one real kind of its shape.
+static_assert(engine::spec::OpLike<ReadOp<domain::sensing::Encoder>>);
+static_assert(engine::spec::OpLike<ObserveOp<domain::sensing::Lidar>>);
+static_assert(engine::spec::OpLike<DriveOp<domain::actuation::DcMotor>>);
+static_assert(engine::spec::OpLike<InitOp<domain::sensing::Encoder>>);
+
 }  // namespace achilles::algorithms::attachment

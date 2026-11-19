@@ -44,6 +44,10 @@ adding, moving or deleting a file updates this tree in the same commit.
 
 - `sim_clock.hpp`: the sim's one clock: time reached and ticks taken.
 
+### `setting/`
+
+- `setting.hpp`: how a type lists its `.arow` settings for the reader.
+
 ### `layout/`
 
 - `joint_records.hpp`: per-joint addressing and data as loaded:
@@ -95,7 +99,6 @@ adding, moving or deleting a file updates this tree in the same commit.
 - `attachment.hpp`: what sensors and actuators share: options, readings,
   ticks, `EffortKind`, and the `Attachment` base with its state and output
   initialization.
-- `attachment_config.hpp`: an attachment's `.arow` settings, read by name.
 - `attachment_contract.hpp`: what a sensor or actuator kind must declare.
 - `sim_quantities.hpp`: the sim quantities kinds and state handles can
   reach.
@@ -274,6 +277,8 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 - `sim_config_loader.hpp` `(.cpp)`: loads `sim_config.yaml`.
 - `attachments.hpp`: configures every declared sensor and actuator at init.
 - `attachment_handle.hpp`: the handle for one sensor or actuator.
+- `attachment_settings.hpp`: reads an attachment's `.arow` settings into its
+  kind's `Params`.
 - `state_handle.hpp`: an unsynchronized handle to one sim quantity at one
   joint, for debugging and logging.
 - `state_quantities.hpp`: which quantities state handles reach, and which

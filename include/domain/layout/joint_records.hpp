@@ -6,7 +6,6 @@
 #include <cassert>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,19 +94,12 @@ struct JointAttachment {
   std::string name;
   std::vector<std::pair<std::string, std::vector<double>>> config;
   // What its file declared it as, the key naming it: "sensor" or "actuator".
-  // Its kind has to agree (RequireKey).
+  // Its kind has to agree (DeclaredAs).
   std::string key;
 
-  // Throws std::invalid_argument unless it was declared as `expected` -- so a
-  // `sensor:` file can't name an actuator's kind, or the reverse.
-  void RequireKey(std::string_view expected) const {
-    if (key != expected) {
-      throw std::invalid_argument(
-          key + " '" + name + "': kind '" + list +
-          "' needs a file declaring '" + std::string(expected) + ":'."
-      );
-    }
-  }
+  // Whether its file declared it as `expected` ("sensor" or "actuator") -- a
+  // `sensor:` file naming an actuator's kind, or the reverse, isn't.
+  bool DeclaredAs(std::string_view expected) const { return key == expected; }
 };
 
 }  // namespace achilles::domain::layout

@@ -13,10 +13,10 @@
 // What a sensor or actuator kind must declare to be one.
 namespace achilles::domain::attachment {
 
-// Declared in attachment.hpp and attachment_config.hpp, which include this
-// file; the concepts below only name them.
+// Declared in attachment.hpp, which includes this file; the concepts below
+// only name them.
 struct AttachmentTick;
-class AttachmentConfig;
+struct AttachmentOptions;
 enum class EffortKind : std::uint8_t;
 
 namespace detail {
@@ -60,15 +60,17 @@ concept StorableLike =
     std::is_trivially_copyable_v<T> && std::is_default_constructible_v<T>;
 
 // What every kind has: a name for its .arow list, records it can be stored as
-// (trivially copyable, default-constructible), and settings.
+// (trivially copyable, default-constructible), and its settings: a Params and
+// the kSettings that fill it (domain/setting/setting.hpp).
 template <typename S>
 concept KindLike =
     requires {
       { S::kListName } -> std::convertible_to<std::string_view>;
     } && StorableLike<S> && StorableLike<typename S::State> &&
     StorableLike<typename S::Command> && StorableLike<typename S::Output> &&
-    requires(AttachmentConfig& config) {
-      { S::FromConfig(config) } -> std::same_as<S>;
+    requires {
+      typename S::Params;
+      S::kSettings;
     };
 
 }  // namespace detail

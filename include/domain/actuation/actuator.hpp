@@ -6,11 +6,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 #include "domain/attachment/attachment.hpp"
-#include "domain/attachment/attachment_config.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "domain/clock/sim_clock.hpp"
 #include "domain/math/vector3.hpp"
@@ -20,7 +21,6 @@
 namespace achilles::domain::actuation {
 
 // What a kind is written in.
-using attachment::AttachmentConfig;
 using attachment::AttachmentOptions;
 using attachment::AttachmentTick;
 using attachment::NoState;
@@ -50,7 +50,9 @@ inline constexpr float kNegligibleWeight = 1e-6F;
 //
 //   static constexpr std::string_view kListName = "...";  // its .arow name
 //   static constexpr EffortKind kEffort = ...;            // what it pushes
-//   static Self FromConfig(AttachmentConfig& config);     // its settings
+//   struct Params { ... };                                // its settings
+//   static constexpr auto kSettings = std::tuple{...};    // their names
+//   static std::optional<std::string> WhyInvalid(const Params&);  // optional
 //   void Drive(const AttachmentTick&, const Input&..., CommandT*, StateT*,
 //              OutputT*) const;
 //   void Initialize(const AttachmentTick&, StateT*) const;  // optional
@@ -103,27 +105,26 @@ class Actuator<
   const math::Vector3<float>& Axis() const { return axis_; }
   void NormalizeAxis() { axis_ = axis_.Normalize(); }
 
-  // Throws std::invalid_argument for a zero axis, or one a joint with motion
-  // subspace `subspace` has no freedom along: an actuator that would silently
-  // do nothing. An axis only partly within the joint's free directions is
-  // allowed: like any force on a constrained body, only its component along
-  // them does work.
+  // What's wrong with its axis for a joint with motion subspace `subspace`
+  // -- zero, or along no direction the joint can move: an actuator that would
+  // silently do nothing -- or nothing. An axis only partly within the joint's
+  // free directions is fine: like any force on a constrained body, only its
+  // component along them does work. It comes from the .arow, so interface
+  // throws on it.
   template <typename Subspace>
-  void CheckAxis(const Subspace& subspace) const {
+  std::optional<std::string> WhyInvalidAxis(const Subspace& subspace) const {
     if (axis_.Norm() <= kNegligibleWeight) {
-      throw std::invalid_argument("the axis must be nonzero.");
+      return "the axis must be nonzero.";
     }
     const auto weights = spatial::AxisWeights(
         subspace, axis_.Normalize(), FirstSpatialRow(Derived::kEffort)
     );
     for (const float weight : weights) {
       if (std::abs(weight) > kNegligibleWeight) {
-        return;
+        return std::nullopt;
       }
     }
-    throw std::invalid_argument(
-        "the joint has no degree of freedom along the requested axis."
-    );
+    return "the joint has no degree of freedom along the requested axis.";
   }
 
   // One tick: drives when an update is due, else carries `last` forward.

@@ -27,4 +27,6 @@ struct SingleBuffering {
   static void Replicate(std::byte* /*region*/, std::size_t /*block_bytes*/) {}
 };
 
+static_assert(BufferingPolicyLike<SingleBuffering>);
+
 }  // namespace achilles::policy::buffering

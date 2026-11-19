@@ -4,11 +4,11 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -60,11 +60,51 @@ class ArchetypeSet {
     return std::nullopt;
   }
 
+  // What's wrong with `address` -- an unknown archetype or joint, or an
+  // instance out of range -- or nothing. It names user input, so interface
+  // throws on it; the lookups below assert it.
+  std::optional<std::string> WhyInvalid(const layout::JointAddress& address
+  ) const {
+    const std::optional<Located> found = Find([&](const Archetype& archetype) {
+      return archetype.name == address.archetype;
+    });
+    if (!found.has_value()) {
+      return "no archetype named '" + address.archetype + "'.";
+    }
+    const Archetype& archetype = archetypes_[found->index];
+    if (!JointIndex(archetype, address.joint).has_value()) {
+      return "archetype '" + address.archetype + "' has no joint named '" +
+             address.joint + "'.";
+    }
+    return WhyInvalidInstance(
+        archetype, address.instance, "archetype '" + address.archetype + "'"
+    );
+  }
+
+  // What's wrong with instance `instance` of the attachment named `name` in
+  // `list` -- an unknown name, another list's attachment, or an instance out
+  // of range -- or nothing.
+  std::optional<std::string> WhyInvalid(
+      std::string_view name, std::size_t instance, std::string_view list
+  ) const {
+    const std::optional<Located> found = FindAttachment(name);
+    if (!found.has_value()) {
+      return "nothing is attached under the name '" + std::string(name) + "'.";
+    }
+    const Archetype& archetype = archetypes_[found->index];
+    const layout::JointAttachment& attachment = Named(archetype, name);
+    if (attachment.list != list) {
+      return "'" + std::string(name) + "' is a '" + attachment.list +
+             "', not a '" + std::string(list) + "'.";
+    }
+    return WhyInvalidInstance(
+        archetype, instance, "'" + std::string(name) + "'"
+    );
+  }
+
   // The row `address` lives at in `layout` -- anything with
-  // ToSorted(instance, joint), like a JointLayout. Throws
-  // std::invalid_argument for an unknown archetype or joint, or an
-  // out-of-range instance: this resolves user input, so a miss is an expected
-  // error, not a bug.
+  // ToSorted(instance, joint), like a JointLayout.
+  // Requires: WhyInvalid(address) is empty.
   template <typename Layout>
   std::size_t RowOf(const layout::JointAddress& address, const Layout& layout)
       const {
@@ -75,19 +115,20 @@ class ArchetypeSet {
   // Where instance `instance` of the attachment named `name` sits in `list`:
   // a list numbers its entries archetype by archetype, instance by instance,
   // in each archetype's own declaration order (the order
-  // policy::ordering::CollectAttachments gives them rows in). Throws
-  // std::invalid_argument for an unknown name, an out-of-range instance, or
-  // an attachment of another list: this resolves user input, so a miss is an
-  // expected error, not a bug.
+  // policy::ordering::CollectAttachments gives them rows in).
+  // Requires: WhyInvalid(name, instance, list) is empty.
   std::size_t AttachmentEntry(
       std::string_view name, std::size_t instance, std::string_view list
   ) const {
+    assert(
+        !WhyInvalid(name, instance, list) &&
+        "ArchetypeSet: an invalid attachment lookup."
+    );
     const Located found = LocateAttachment(name);
     const Archetype& archetype = archetypes_[found.index];
-    CheckInstance(archetype, instance, "'" + std::string(name) + "'");
 
     const std::span<const layout::JointAttachment> own = archetype.attachments;
-    const layout::JointAttachment* target = &Named(archetype, name, list);
+    const layout::JointAttachment* target = &Named(archetype, name);
     const auto in_list = [&](const layout::JointAttachment& a) {
       return a.list == list;
     };
@@ -107,17 +148,21 @@ class ArchetypeSet {
     return entry;
   }
 
-  // The attachment named `name`, checked to be of `list`. Throws
-  // std::invalid_argument as AttachmentEntry does.
+  // The attachment named `name`, of `list`.
+  // Requires: WhyInvalid(name, 0, list) is empty.
   const layout::JointAttachment& Attachment(
       std::string_view name, std::string_view list
   ) const {
-    return Named(archetypes_[LocateAttachment(name).index], name, list);
+    assert(
+        !WhyInvalid(name, 0, list) &&
+        "ArchetypeSet: an invalid attachment lookup."
+    );
+    return Named(archetypes_[LocateAttachment(name).index], name);
   }
 
   // The row in `layout` of the joint instance `instance` of the attachment
-  // named `name` is on: instance i is on instance i of its archetype. Throws
-  // std::invalid_argument as AttachmentEntry does.
+  // named `name` is on: instance i is on instance i of its archetype.
+  // Requires: WhyInvalid(name, instance, list) is empty.
   template <typename Layout>
   std::size_t AttachmentRow(
       std::string_view name,
@@ -125,11 +170,14 @@ class ArchetypeSet {
       std::string_view list,
       const Layout& layout
   ) const {
+    assert(
+        !WhyInvalid(name, instance, list) &&
+        "ArchetypeSet: an invalid attachment lookup."
+    );
     const Located found = LocateAttachment(name);
     const Archetype& archetype = archetypes_[found.index];
-    CheckInstance(archetype, instance, "'" + std::string(name) + "'");
     return layout.ToSorted(
-        found.first_instance + instance, Named(archetype, name, list).joint
+        found.first_instance + instance, Named(archetype, name).joint
     );
   }
 
@@ -200,23 +248,10 @@ class ArchetypeSet {
     const std::optional<Located> found = Find([&](const Archetype& archetype) {
       return archetype.name == address.archetype;
     });
-    if (!found.has_value()) {
-      throw std::invalid_argument(
-          "no archetype named '" + address.archetype + "'."
-      );
-    }
+    assert(!WhyInvalid(address) && "ArchetypeSet: an invalid joint address.");
     const Archetype& archetype = archetypes_[found->index];
     const std::optional<std::size_t> joint =
         JointIndex(archetype, address.joint);
-    if (!joint.has_value()) {
-      throw std::invalid_argument(
-          "archetype '" + address.archetype + "' has no joint named '" +
-          address.joint + "'."
-      );
-    }
-    CheckInstance(
-        archetype, address.instance, "archetype '" + address.archetype + "'"
-    );
     return {found->first_instance + address.instance, *joint};
   }
 
@@ -254,53 +289,44 @@ class ArchetypeSet {
     return found;
   }
 
-  // The archetype carrying the attachment named `name`; throws
-  // std::invalid_argument if none does.
-  Located LocateAttachment(std::string_view name) const {
-    const std::optional<Located> found = Find([&](const Archetype& archetype) {
+  // The archetype carrying the attachment named `name`, or nullopt.
+  std::optional<Located> FindAttachment(std::string_view name) const {
+    return Find([&](const Archetype& archetype) {
       return std::ranges::any_of(
           archetype.attachments,
           [&](const layout::JointAttachment& a) { return a.name == name; }
       );
     });
-    if (!found.has_value()) {
-      throw std::invalid_argument(
-          "nothing is attached under the name '" + std::string(name) + "'."
-      );
-    }
+  }
+
+  // The archetype carrying the attachment named `name`, which one must.
+  Located LocateAttachment(std::string_view name) const {
+    const std::optional<Located> found = FindAttachment(name);
+    assert(found.has_value() && "ArchetypeSet: no such attachment.");
     return *found;
   }
 
-  // `archetype`'s attachment named `name`, which it must carry; throws
-  // std::invalid_argument if it isn't of `list`.
+  // `archetype`'s attachment named `name`, which it must carry.
   static const layout::JointAttachment& Named(
-      const Archetype& archetype, std::string_view name, std::string_view list
+      const Archetype& archetype, std::string_view name
   ) {
-    const layout::JointAttachment& attachment = *std::ranges::find_if(
+    return *std::ranges::find_if(
         archetype.attachments,
         [&](const layout::JointAttachment& a) { return a.name == name; }
     );
-    if (attachment.list != list) {
-      throw std::invalid_argument(
-          "'" + std::string(name) + "' is a '" + attachment.list +
-          "', not a '" + std::string(list) + "'."
-      );
-    }
-    return attachment;
   }
 
-  // Throws std::invalid_argument unless `instance` is one of `archetype`'s
-  // copies -- `what` names the thing looked up, for the message.
-  static void CheckInstance(
+  // What's wrong when `instance` isn't one of `archetype`'s copies -- `what`
+  // names the thing looked up -- or nothing.
+  static std::optional<std::string> WhyInvalidInstance(
       const Archetype& archetype, std::size_t instance, const std::string& what
   ) {
     if (instance >= archetype.root_parents.size()) {
-      throw std::invalid_argument(
-          what + " has " + std::to_string(archetype.root_parents.size()) +
-          " instance(s); instance " + std::to_string(instance) +
-          " is out of range."
-      );
+      return what + " has " + std::to_string(archetype.root_parents.size()) +
+             " instance(s); instance " + std::to_string(instance) +
+             " is out of range.";
     }
+    return std::nullopt;
   }
 
   std::vector<Archetype> archetypes_;

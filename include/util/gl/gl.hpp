@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <optional>
+#include <string>
 // Minimal, hand-rolled OpenGL 3.3 core loader -- exactly the subset of GL
 // Achilles calls, loaded through EGL's eglGetProcAddress once a context
 // exists (see LoadGLFunctions, defined in gl.cpp). The one context
@@ -171,11 +173,12 @@ struct FunctionTable {
 
 inline FunctionTable g_functions;
 
-// Resolves every pointer in g_functions via eglGetProcAddress. Must be
+// Resolves every pointer in g_functions via eglGetProcAddress. Must be Returns
+// which one the driver lacks, or nothing.
 // called after a current GL context exists; a second call is a no-op.
 // Throws std::runtime_error naming the first entry point that failed to
 // resolve, rather than leaving a null function pointer for some later draw
 // call to crash on.
-void LoadGLFunctions();
+std::optional<std::string> LoadGLFunctions();
 
 }  // namespace achilles::util::gl

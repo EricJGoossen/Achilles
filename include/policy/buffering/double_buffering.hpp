@@ -45,4 +45,6 @@ struct DoubleBuffering {
   }
 };
 
+static_assert(BufferingPolicyLike<DoubleBuffering<void, BufferSide::kRead>>);
+
 }  // namespace achilles::policy::buffering

@@ -2,12 +2,17 @@
 
 #pragma once
 
+#include <cassert>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include "domain/error/error_model.hpp"
 #include "domain/error/loss_model.hpp"
 #include "domain/random/counter_rng.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 #include "domain/spatial/transform.hpp"
 
 namespace achilles::domain::sensing {
@@ -37,21 +42,16 @@ class Magnetometer : public Sensor<
     ErrorModel::Params error;
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::MountSetting{&Params::sensor_from_body, true},
+      setting::Setting{"world_field", &Params::world_field},
+      setting::SettingGroup{"", &Params::error},
+  };
+
   Magnetometer() = default;
   Magnetometer(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {}
-
-  // Settings: period, mount (a pose in the body's frame, identity when
-  // absent), world_field, and the error model's (see
-  // AttachmentConfig::ErrorModel).
-  static Magnetometer FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    Params params;
-    params.sensor_from_body = config.BodyFromSensor().Inverse();
-    params.world_field = config.Vector("world_field", params.world_field);
-    params.error = config.ErrorModel<domain::error::Vec3>();
-    return {options, params};
-  }
 
   void Read(
       const AttachmentTick& tick,
