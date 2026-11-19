@@ -117,8 +117,8 @@ using DeclaredTopology = typename Policy::Topology;
 
 // The topology type an ordering's rows come with: domain::JointTopology,
 // unless the policy declares another (`using Topology = ...`) -- a list
-// ordering's domain::SegmentedTopology. So only the orderings that need
-// segments pay for them.
+// ordering's domain::topology::SegmentedTopology. So only the orderings that
+// need segments pay for them.
 template <typename Policy>
 using TopologyOfT = util::DetectedOrT<
     domain::topology::JointTopology,

@@ -134,7 +134,7 @@ struct BuildTopologyTuple;
 template <typename... Policies>
 struct BuildTopologyTuple<util::TypeList<Policies...>> {
   static std::tuple<context::TopologySlot<Policies>...> Build(
-      const PlanMap& plans, Arena& arena
+      const PlanMap& plans, memory::Arena& arena
   ) {
     return std::tuple<context::TopologySlot<Policies>...>{MakeSlot<Policies>(
         PlanCopy::Into(arena, plans.at(engine::SlotId<Policies>()))

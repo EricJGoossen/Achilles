@@ -71,7 +71,7 @@ class JointLayout {
   // total: instance i's are [InstanceOffsets()[i], InstanceOffsets()[i + 1]).
   // A list ordering numbers list k as instance k with its rows in order, so
   // for it these are each list's rows -- its segments (see
-  // domain::SegmentedTopology).
+  // domain::topology::SegmentedTopology).
   std::span<const std::size_t> InstanceOffsets() const {
     return instance_offsets_;
   }

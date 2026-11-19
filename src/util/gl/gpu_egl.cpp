@@ -227,7 +227,7 @@ class Gpu {
       : context_(opened), shader_(kVertexSource, kFragmentSource) {}
 
   // The one Gpu, once Start() has made it; never destroyed (see above).
-  static Gpu*& Instance() {
+  static Gpu*& Current() {
     static Gpu* gpu = nullptr;
     return gpu;
   }
@@ -237,7 +237,7 @@ class Gpu {
   static Gpu& Get() {
     [[maybe_unused]] const std::optional<std::string> why = WhyUnavailable();
     assert(!why.has_value() && "achilles camera GPU: used while unavailable.");
-    return *Instance();
+    return *Current();
   }
 
   void Render(
@@ -517,7 +517,7 @@ std::optional<std::string> Start() {
   if (std::optional<std::string> why = gl::LoadGLFunctions()) {
     return "achilles camera GPU: " + *why;
   }
-  Gpu::Instance() = std::make_unique<Gpu>(opened).release();
+  Gpu::Current() = std::make_unique<Gpu>(opened).release();
   return std::nullopt;
 }
 

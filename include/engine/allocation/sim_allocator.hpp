@@ -87,7 +87,7 @@ class SimAllocator {
   }
 
   // Cheap fresh copy; doesn't borrow from this SimAllocator, only the Arena.
-  context::SimContext<Algorithms...> context::SimContext() const {
+  context::SimContext<Algorithms...> SimContext() const {
     return state_.context;
   }
 

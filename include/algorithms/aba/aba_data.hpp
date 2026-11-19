@@ -146,7 +146,7 @@ struct ABAFieldTraits<ABAField::kJointTorque> {
   // a property of the mechanism (a passive actuator), not a command.
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using SharedAs = JointTorqueSlot;
-  using Buffering = engine::memory::
+  using Buffering = policy::buffering::
       DoubleBuffering<JointTorqueSlot, policy::buffering::BufferSide::kRead>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -157,7 +157,7 @@ struct ABAFieldTraits<ABAField::kJointTorqueNext> {
   // actuators are accumulating into, which SwapTorqueStep zeroes.
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using SharedAs = JointTorqueSlot;
-  using Buffering = engine::memory::
+  using Buffering = policy::buffering::
       DoubleBuffering<JointTorqueSlot, policy::buffering::BufferSide::kWrite>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;

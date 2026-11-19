@@ -179,7 +179,7 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactActive> {
   using Indexing = policy::indexing::GroupIndexing<kLanes>;
   using Layout = policy::layout::PlanarLayout;
 };
-static_assert(engine::
+static_assert(engine::spec::
                   FieldTraitsLike<NarrowPhaseField, NarrowPhaseFieldTraits>);
 
 using NarrowPhaseView =

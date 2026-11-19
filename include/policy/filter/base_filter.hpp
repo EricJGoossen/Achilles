@@ -19,7 +19,8 @@ namespace achilles::policy::filter {
 // per row, and Admits(a, b) is the pair test on two rows' keys.
 template <typename F>
 concept PairFilterLike =
-    std::is_empty_v<F> && requires(const Archetype& archetype) {
+    std::is_empty_v<F> &&
+    requires(const domain::archetype::Archetype& archetype) {
       {
         F::Admits(F::Key(archetype, 0), F::Key(archetype, 0))
       } -> std::same_as<bool>;

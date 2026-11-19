@@ -10,6 +10,7 @@
 
 #include "domain/archetype/archetype.hpp"
 #include "domain/topology/joint_topology.hpp"
+#include "domain/topology/segmented_topology.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "util/tmp.hpp"
 

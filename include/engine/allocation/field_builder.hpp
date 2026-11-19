@@ -154,7 +154,7 @@ struct FieldBuilder {
   // ordering has no rows) -- the Arena never hands out zero bytes, and
   // nothing addresses a block with no rows.
   static std::byte* AllocateZeroed(
-      Arena& arena, std::size_t bytes, std::size_t alignment
+      memory::Arena& arena, std::size_t bytes, std::size_t alignment
   ) {
     if (bytes == 0) {
       return nullptr;
@@ -170,7 +170,7 @@ struct FieldBuilder {
   // incompatible field shapes is unsound and must fail loudly, not
   // silently alias mismatched memory.
   static std::byte* Carve(
-      Arena& arena,
+      memory::Arena& arena,
       SlotMap& slots,
       std::size_t row_count,
       const std::vector<std::size_t>& segments

@@ -22,17 +22,21 @@ namespace achilles::algorithms::attachment {
 template <typename Quantity>
 inline constexpr AttachmentField kOwnFieldOf = AttachmentField::kCount;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<quantity::VisualPose> =
-    AttachmentField::kVisualPose;
+inline constexpr AttachmentField
+    kOwnFieldOf<domain::attachment::quantity::VisualPose> =
+        AttachmentField::kVisualPose;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<quantity::VisualExtents> =
-    AttachmentField::kVisualExtents;
+inline constexpr AttachmentField
+    kOwnFieldOf<domain::attachment::quantity::VisualExtents> =
+        AttachmentField::kVisualExtents;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<quantity::VisualColor> =
-    AttachmentField::kVisualColor;
+inline constexpr AttachmentField
+    kOwnFieldOf<domain::attachment::quantity::VisualColor> =
+        AttachmentField::kVisualColor;
 template <>
-inline constexpr AttachmentField kOwnFieldOf<quantity::VisualShape> =
-    AttachmentField::kVisualShape;
+inline constexpr AttachmentField
+    kOwnFieldOf<domain::attachment::quantity::VisualShape> =
+        AttachmentField::kVisualShape;
 
 // Input's own field: AttachmentInputs' entries follow kFirstInput (scene inputs
 // included -- the index, not the field, says where it's read), and an own
@@ -50,10 +54,10 @@ inline constexpr bool kOwnFieldGivesValue = std::is_same_v<
     typename Quantity::Value,
     engine::assembly::AssembledT<
         typename AttachmentFieldTraits<kOwnFieldOf<Quantity>>::Assembler>>;
-static_assert(kOwnFieldGivesValue<quantity::VisualPose>);
-static_assert(kOwnFieldGivesValue<quantity::VisualExtents>);
-static_assert(kOwnFieldGivesValue<quantity::VisualColor>);
-static_assert(kOwnFieldGivesValue<quantity::VisualShape>);
+static_assert(kOwnFieldGivesValue<domain::attachment::quantity::VisualPose>);
+static_assert(kOwnFieldGivesValue<domain::attachment::quantity::VisualExtents>);
+static_assert(kOwnFieldGivesValue<domain::attachment::quantity::VisualColor>);
+static_assert(kOwnFieldGivesValue<domain::attachment::quantity::VisualShape>);
 
 namespace detail {
 
@@ -238,7 +242,7 @@ struct InitOpImpl<S, util::TypeList<Inputs...>> {
 // the instance its own inputs (at its mount joint) and that body's scene
 // values to accumulate into its state. Run over the kind's segment against
 // every body (policy::traversal::LinkedSegmentScanTraversal).
-template <SensorHasScene S>
+template <domain::attachment::SensorHasScene S>
 using ObserveOp = detail::ObserveOpImpl<
     S,
     attachment_kinds::KindInputs<S>,
@@ -248,7 +252,7 @@ using ObserveOp = detail::ObserveOpImpl<
 // when a sample is due, into kOutput -- or carries the last published
 // reading forward when it isn't.
 // Run over that kind's segment of the sensing rows only.
-template <SensorLike S>
+template <domain::attachment::SensorLike S>
 using ReadOp = detail::ReadOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 // Runs one actuator kind's instances, the mirror of ReadOp: each works out its
@@ -256,14 +260,14 @@ using ReadOp = detail::ReadOpImpl<S, attachment_kinds::KindInputs<S>>;
 // update is due -- or carries its last one forward when it isn't -- and adds it
 // to the torque the coming tick reads. Actuators on one joint add: a list's
 // rows run one at a time.
-template <ActuatorLike S>
+template <domain::attachment::ActuatorLike S>
 using DriveOp = detail::DriveOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 // Starts one kind's instances, sensor or actuator: clears their commands, seeds
 // their state from their configuration, and fills their first output, if their
 // kind has one. An output's sequence stays 0, so the first tick updates. Reads
 // the kind's inputs at its mount row, like ReadOp.
-template <AttachmentLike S>
+template <domain::attachment::AttachmentLike S>
 using InitOp = detail::InitOpImpl<S, attachment_kinds::KindInputs<S>>;
 
 // Each op template checked against one real kind of its shape.

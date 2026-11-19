@@ -121,7 +121,7 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
   template <typename ParityTuple, std::size_t... Is>
   static View CarveView(
       std::index_sequence<Is...>,
-      Arena& arena,
+      memory::Arena& arena,
       SlotMap& slots,
       const PlanMap& plans,
       const domain::archetype::ArchetypeSet& archetypes,
@@ -188,7 +188,7 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
 
   template <typename ParityTuple>
   static View Carve(
-      Arena& arena,
+      memory::Arena& arena,
       SlotMap& slots,
       const PlanMap& plans,
       const domain::archetype::ArchetypeSet& archetypes,

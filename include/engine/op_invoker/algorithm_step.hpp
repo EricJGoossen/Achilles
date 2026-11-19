@@ -23,9 +23,9 @@ namespace achilles::engine::op_invoker {
 // back-to-back, so an algorithm's outer loop is just the ordered list of
 // (Op, Traversal) passes it's made of. Traversal is never defaulted: name
 // engine::TreeTraversal<Direction::kForward> (or whichever) explicitly at
-// every Pass.
+// every OpWalk.
 template <spec::OpLike Op, policy::traversal::TraversalLike Traversal>
-struct Pass {
+struct OpWalk {
   using OpType = Op;
   using TraversalType = Traversal;
 };

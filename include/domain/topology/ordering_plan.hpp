@@ -70,13 +70,6 @@ struct OrderingPlan {
     return (needed + lane_size - 1) / lane_size * lane_size;
   }
 
-  // unused, including worst-case alignment slack for
-  // each of its arrays.
-  std::size_t AllocatedBytes() const {
-    return ArrayBytes(parents) + ArrayBytes(instance_offsets) +
-           ArrayBytes(sorted_rows) + ArrayBytes(joints) + ArrayBytes(partners);
-  }
-
   std::vector<std::size_t> parents;
   std::vector<std::size_t> instance_offsets;
   std::vector<std::size_t> sorted_rows;

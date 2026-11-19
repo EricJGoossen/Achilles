@@ -36,7 +36,7 @@ struct RecordList<util::TypeList<Rs...>> {
 }  // namespace detail
 
 // One record per row, of a different type per segment of the field's
-// ordering: segment k of its topology (domain::SegmentedTopology)
+// ordering: segment k of its topology (domain::topology::SegmentedTopology)
 // holds A::Records' k-th type, packed at that type's own size -- so a list
 // mixing small and large records (a sensor list with encoders and a lidar)
 // takes exactly what each row needs, and a pass reaches segment k's rows as

@@ -141,7 +141,7 @@ class View {
   using Binding = std::tuple_element_t<static_cast<size_t>(F), BindingTuple>;
 
   template <EnumT F>
-  using assembly::Assembler = typename Binding<F>::Assembler;
+  using Assembler = typename Binding<F>::Assembler;
 
   // Field F's own memory-style policy, resolved from its Traits by
   // ViewFactory/FieldLayoutT (binding.hpp) -- genuinely per-field, never
@@ -169,11 +169,10 @@ class View {
 
   // Field F's RowTable (see RowTables).
   template <EnumT F>
-  using RowTable =
-      typename FieldLayout<F>::template RowTable<assembly::Assembler<F>>;
+  using RowTable = typename FieldLayout<F>::template RowTable<Assembler<F>>;
 
   template <EnumT F>
-  using Scalar = typename assembly::Assembler<F>::ScalarType;
+  using Scalar = typename Assembler<F>::ScalarType;
 
   // T picks the shape read/written for field F: Scalar<F> for one plain
   // instance, or an xsimd::batch of it to gather several lanes' worth at
@@ -181,7 +180,7 @@ class View {
   // of however many raw instances one T covers -- instance index directly
   // when T is scalar, batch index when T is batched.
   template <EnumT F, assembly::FieldShapeLike T>
-  using Value = typename assembly::Assembler<F>::template Value<T>;
+  using Value = typename Assembler<F>::template Value<T>;
 
   template <assembly::FieldShapeLike T>
   static constexpr size_t LaneSize() {
@@ -204,14 +203,14 @@ class View {
 
   template <EnumT F, assembly::FieldShapeLike T>
   Value<F, T> Load(size_t index) const {
-    return assembly::Assembler<F>::template Read<T, FieldLayout<F>>(
+    return Assembler<F>::template Read<T, FieldLayout<F>>(
         FieldAt<F, T>(index * LaneSize<T>()), FieldStrideBytes<F>()
     );
   }
 
   template <EnumT F, assembly::FieldShapeLike T>
   void Store(size_t index, const Value<F, T>& value) const {
-    assembly::Assembler<F>::template Write<T, FieldLayout<F>>(
+    Assembler<F>::template Write<T, FieldLayout<F>>(
         FieldAt<F, T>(index * LaneSize<T>()), FieldStrideBytes<F>(), value
     );
   }
@@ -245,7 +244,7 @@ class View {
     // be handed out in place (Ref) instead of copied.
     template <typename T>
     static constexpr bool kHoldsRecord =
-        assembly::Assembler<F>::kNumFields == 1 && !std::is_arithmetic_v<T> &&
+        Assembler<F>::kNumFields == 1 && !std::is_arithmetic_v<T> &&
         !xsimd::is_batch<T>::value && std::same_as<Value<F, T>, T>;
 
     // The record at `index`, in place -- the T in memory itself, to read or
@@ -258,7 +257,7 @@ class View {
 
     template <assembly::FieldShapeLike T>
     Value<F, T> Load(size_t index) const {
-      return assembly::Assembler<F>::template Read<T, FieldLayout<F>>(
+      return Assembler<F>::template Read<T, FieldLayout<F>>(
           ElementAt<T>(index * LaneSize<T>()), stride_
       );
     }
@@ -267,7 +266,7 @@ class View {
     // policy::indexing::BroadcastIndex. An input's Load.
     template <assembly::FieldShapeLike T>
     Value<F, T> Load(policy::indexing::BroadcastIndex index) const {
-      return assembly::Assembler<F>::template Broadcast<T, FieldLayout<F>>(
+      return Assembler<F>::template Broadcast<T, FieldLayout<F>>(
           ElementAt<T>(index.row), stride_
       );
     }
@@ -284,12 +283,12 @@ class View {
     }
     template <assembly::FieldShapeLike T>
     Value<F, T> LoadOutput(policy::indexing::BroadcastIndex /*index*/) const {
-      return assembly::Assembler<F>::template Zero<T>();
+      return Assembler<F>::template Zero<T>();
     }
 
     template <assembly::FieldShapeLike T>
     void Store(size_t index, const Value<F, T>& value) const {
-      assembly::Assembler<F>::template Write<T, FieldLayout<F>>(
+      Assembler<F>::template Write<T, FieldLayout<F>>(
           ElementAt<T>(index * LaneSize<T>()), stride_, value
       );
     }
@@ -300,7 +299,7 @@ class View {
     template <assembly::FieldShapeLike T>
     void Store(policy::indexing::BroadcastIndex index, const Value<F, T>& value)
         const {
-      assembly::Assembler<F>::template Accumulate<T, FieldLayout<F>>(
+      Assembler<F>::template Accumulate<T, FieldLayout<F>>(
           ElementAt<T>(index.row), stride_, value
       );
     }
@@ -308,7 +307,7 @@ class View {
    private:
     friend class View<EnumT, Bindings...>;
     using CursorTable =
-        typename FieldLayout<F>::template CursorTable<assembly::Assembler<F>>;
+        typename FieldLayout<F>::template CursorTable<Assembler<F>>;
 
     // Whatever F's layout addresses rows from, worked out once here rather
     // than per row (see e.g. policy::layout::SegmentedLayout::CursorTableOf);
@@ -322,13 +321,13 @@ class View {
         : field0_(field0),
           stride_(stride),
           rows_(rows),
-          table_(FieldLayout<F>::template CursorTableOf<assembly::Assembler<F>>(
+          table_(FieldLayout<F>::template CursorTableOf<Assembler<F>>(
               field0, row_table
           )) {}
 
     template <typename T>
     std::byte* ElementAt(size_t instance) const {
-      return FieldLayout<F>::template CursorElement<assembly::Assembler<F>, T>(
+      return FieldLayout<F>::template CursorElement<Assembler<F>, T>(
           field0_, table_, instance
       );
     }
@@ -353,13 +352,12 @@ class View {
     requires policy::buffering::GroupBufferedLike<FieldBuffering<F>>
   memory::BufferedScalar<Scalar<F>> WriteSlot(size_t row, size_t leaf) const {
     assert(row < FieldIndexing<F>::Count(Rows<F>()));
-    assert(leaf < assembly::Assembler<F>::kNumFields);
+    assert(leaf < Assembler<F>::kNumFields);
     std::byte* first_element = FieldLayout<F>::LeafAt(
         type_bases_[static_cast<size_t>(F)] +
-            FieldLayout<F>::
-                template RowOffset<assembly::Assembler<F>, Scalar<F>>(
-                    row, FieldRowTable<F>()
-                ),
+            FieldLayout<F>::template RowOffset<Assembler<F>, Scalar<F>>(
+                row, FieldRowTable<F>()
+            ),
         leaf,
         FieldStrideBytes<F>()
     );
@@ -376,7 +374,7 @@ class View {
   // its block holds, not the raw row count.
   template <EnumT F>
   size_t FieldStrideBytes() const {
-    return FieldLayout<F>::template StrideBytes<assembly::Assembler<F>>(
+    return FieldLayout<F>::template StrideBytes<Assembler<F>>(
         FieldIndexing<F>::Count(Rows<F>())
     );
   }
@@ -398,17 +396,16 @@ class View {
   // up T's segment in F's table).
   template <EnumT F, typename T>
   std::byte* FieldAt(size_t instance) const {
-    return FieldBase<F>() +
-           FieldLayout<F>::template RowOffset<assembly::Assembler<F>, T>(
-               instance, FieldRowTable<F>()
-           );
+    return FieldBase<F>() + FieldLayout<F>::template RowOffset<Assembler<F>, T>(
+                                instance, FieldRowTable<F>()
+                            );
   }
 
   // Bytes of ONE copy of field F's block -- the distance between a
   // double-buffered field's two halves.
   template <EnumT F>
   size_t FieldBlockBytes() const {
-    return FieldLayout<F>::template BlockBytes<assembly::Assembler<F>>(
+    return FieldLayout<F>::template BlockBytes<Assembler<F>>(
         FieldIndexing<F>::Count(Rows<F>()), FieldRowTable<F>()
     );
   }

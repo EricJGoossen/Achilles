@@ -59,7 +59,7 @@ template <
   requires assembly::AssemblerFitsLayoutLike<AssemblerT, PolicyT>
 struct FieldBinding {
   using Layout = PolicyT;
-  using assembly::Assembler = AssemblerT;
+  using Assembler = AssemblerT;
   using Indexing = IndexingT;
   using Buffering = BufferingT;
   using Ordering = OrderingT;

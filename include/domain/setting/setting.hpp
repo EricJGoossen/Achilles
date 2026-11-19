@@ -32,6 +32,8 @@ struct FlagChoice {
   Value if_set;           // its value when the flag is nonzero
   Value if_unset;         // its value otherwise
 };
+template <typename Member, typename Value>
+FlagChoice(std::string_view, Member, Value, Value) -> FlagChoice<Member, Value>;
 
 // The pose an attachment is mounted at on its joint, from "mount" -- or its
 // inverse, for a kind that keeps the joint's frame in its own.
@@ -41,6 +43,8 @@ struct MountSetting {
   Member member;  // the pose it fills
   bool inverted;  // whether it keeps the mount's inverse
 };
+template <typename Member>
+MountSetting(Member, bool) -> MountSetting<Member>;
 
 // A member that lists settings of its own, read under `prefix`: its type
 // declares kSettings, and may declare WhyInvalid().
@@ -50,5 +54,7 @@ struct SettingGroup {
   std::string_view prefix;  // put before each of its settings' names
   Member member;            // the member its settings fill
 };
+template <typename Member>
+SettingGroup(std::string_view, Member) -> SettingGroup<Member>;
 
 }  // namespace achilles::domain::setting

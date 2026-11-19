@@ -148,7 +148,7 @@ using AttachmentKinds = util::ConcatT<SensorKinds, ActuatorKinds>;
 // Every attachment's row: one per attachment the scene declares under any
 // registered kind's kListName, kind by kind -- each kind's rows one segment --
 // each linked to its mount joint's row.
-using AttachmentOrdering = engine::topology::
+using AttachmentOrdering = policy::ordering::
     ListOrdering<policy::ordering::TopologicalOrdering, AttachmentKinds>;
 
 // What every attachment reads whatever its kind: the sim's clock.

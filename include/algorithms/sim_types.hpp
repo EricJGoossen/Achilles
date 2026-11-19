@@ -190,7 +190,7 @@ using InertiaAssembler = engine::assembly::Assembler<
 static_assert(engine::assembly::BatchAssemblerLike<InertiaAssembler<float>>);
 
 template <typename T>
-using InertiaOperatorAssembler = engine::
+using InertiaOperatorAssembler = engine::assembly::
     Assembler<spatial::ArticulatedInertiaOperator, T, Matrix6x6Assembler<T>>;
 static_assert(engine::assembly::BatchAssemblerLike<
               InertiaOperatorAssembler<float>>);

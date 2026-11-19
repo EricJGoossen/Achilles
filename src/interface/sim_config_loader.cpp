@@ -16,7 +16,6 @@ namespace achilles::interface {
 
 namespace {
 
-using SimConfig;
 using algorithms::Acceleration;
 using algorithms::BatchOperationT;
 using algorithms::Quaternion;

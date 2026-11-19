@@ -50,8 +50,7 @@ template <typename View, typename EnumT, EnumT F>
 concept ViewFieldLike =
     requires { typename View::template Scalar<F>; } &&
     ViewFieldForLike<View, EnumT, F, typename View::template Scalar<F>> &&
-    (!assembly::BatchAssemblerLike<
-         typename View::template assembly::Assembler<F>> ||
+    (!assembly::BatchAssemblerLike<typename View::template Assembler<F>> ||
      ViewFieldForLike<
          View,
          EnumT,

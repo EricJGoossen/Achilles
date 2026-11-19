@@ -16,7 +16,6 @@ namespace achilles::algorithms::contact_solver {
 
 namespace {
 
-using kSweptBoxContactSlots;
 using Mask = decltype(MathematicalT() < MathematicalT());
 using ContactPoints = math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>;
 

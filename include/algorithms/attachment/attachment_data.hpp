@@ -95,7 +95,7 @@ struct AttachmentFieldTraits<AttachmentField::kOutput> {
       engine::assembly::LeafAssembler,
       attachment_kinds::AttachmentOutputs>;
   using SharedAs = AttachmentOutputSlot;
-  using Buffering = engine::memory::DoubleBuffering<
+  using Buffering = policy::buffering::DoubleBuffering<
       AttachmentOutputSlot,
       policy::buffering::BufferSide::kWrite>;
   using Ordering = attachment_kinds::AttachmentOrdering;
@@ -109,7 +109,7 @@ struct AttachmentFieldTraits<AttachmentField::kPublished> {
       engine::assembly::LeafAssembler,
       attachment_kinds::AttachmentOutputs>;
   using SharedAs = AttachmentOutputSlot;
-  using Buffering = engine::memory::DoubleBuffering<
+  using Buffering = policy::buffering::DoubleBuffering<
       AttachmentOutputSlot,
       policy::buffering::BufferSide::kRead>;
   using Ordering = attachment_kinds::AttachmentOrdering;
