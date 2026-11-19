@@ -5,8 +5,7 @@
 
 #include "aba_data.hpp"
 #include "aba_ops.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "engine/context/sim_context.hpp"
@@ -60,7 +59,7 @@ namespace achilles::algorithms::aba {
 // Topology still just fails to compile inside Step's own body, same as any
 // other mistyped member access; SimContextLike only catches the coarser
 // mistake of the wrong object entirely. SimConfig, by contrast, is one
-// concrete, whole-simulation-wide type (algorithms/sim_config.hpp) -- not
+// concrete, whole-simulation-wide type (interface/sim_config.hpp) -- not
 // templated, since every Step in a given sim already agrees on its shape
 // (engine::pass itself stays generic over Config; ABA just always asks for
 // this one).
@@ -73,7 +72,7 @@ struct ABAStep {
   using FieldEnum = ABAField;
 
   // Every ABA Op is called with TargetScalar = MathematicalT =
-  // BatchOperationT (see algorithms/conventions.hpp), never a scalar -- so the
+  // BatchOperationT (see algorithms/sim_types.hpp), never a scalar -- so the
   // traversal driving them must walk batch-GROUPS of the real,
   // TopologicalOrdering-built topology, not its raw rows one at a time
   // (see policy::traversal::TreeTraversal's own comment on Stride for why a raw
@@ -91,7 +90,7 @@ struct ABAStep {
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const SimConfig& sim_config,
+      const ABAConfig& sim_config,
       ScalarOperationT dt
   ) {
     (void)dt;
@@ -121,7 +120,7 @@ struct ABAStep {
 // Swaps kJointTorque's halves: what actuators accumulated since the last
 // swap becomes what ABA reads, and the half ABA was reading -- scratch and
 // all -- is zeroed for the actuators to accumulate into next. Once per tick, at
-// the start of every integrator's step list (algorithms/integrators.hpp),
+// the start of every integrator's step list (algorithms/step_lists.hpp),
 // however many times that list evaluates ABA.
 struct SwapTorqueStep {
   using FieldEnum = ABAField;
@@ -131,7 +130,7 @@ struct SwapTorqueStep {
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const SimConfig& /*sim_config*/,
+      const auto& /*sim_config*/,
       ScalarOperationT /*dt*/
   ) {
     sim_state.template FlipParity<JointTorqueSlot>();
@@ -143,8 +142,5 @@ struct SwapTorqueStep {
     );
   }
 };
-
-using ABAAlgorithm = engine::Algorithm<ABAField, ABAFieldTraits>;
-static_assert(engine::AlgorithmLike<ABAAlgorithm>);
 
 }  // namespace achilles::algorithms::aba

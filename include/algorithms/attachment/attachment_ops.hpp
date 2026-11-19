@@ -6,13 +6,52 @@
 
 #include "algorithms/attachment/attachment_data.hpp"
 #include "algorithms/attachment_kinds/attachment_kinds.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/clock/sim_clock.hpp"
 #include "engine/spec/arg_data.hpp"
 #include "engine/spec/op_contract.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms::attachment {
+
+// Which field each kind's input reads: another algorithm's shared field, or
+// one of this algorithm's own.
+// The field each own input is.
+template <typename Quantity>
+inline constexpr AttachmentField kOwnFieldOf = AttachmentField::kCount;
+template <>
+inline constexpr AttachmentField kOwnFieldOf<input::VisualPose> =
+    AttachmentField::kVisualPose;
+template <>
+inline constexpr AttachmentField kOwnFieldOf<input::VisualExtents> =
+    AttachmentField::kVisualExtents;
+template <>
+inline constexpr AttachmentField kOwnFieldOf<input::VisualColor> =
+    AttachmentField::kVisualColor;
+template <>
+inline constexpr AttachmentField kOwnFieldOf<input::VisualShape> =
+    AttachmentField::kVisualShape;
+
+// Input's own field: AttachmentInputs' entries follow kFirstInput (scene inputs
+// included -- the index, not the field, says where it's read), and an own
+// input is the field kOwnFieldOf names.
+template <typename Input>
+inline constexpr AttachmentField kInputFieldOf = static_cast<
+    AttachmentField>(static_cast<std::size_t>(AttachmentField::kFirstInput) + util::kIndexOfV<Input, AttachmentInputs>);
+template <typename Quantity>
+inline constexpr AttachmentField kInputFieldOf<OwnInput<Quantity>> =
+    kOwnFieldOf<Quantity>;
+
+// An own input's field gives its quantity's Value.
+template <typename Quantity>
+inline constexpr bool kOwnFieldGivesValue = std::is_same_v<
+    typename Quantity::Value,
+    engine::assembly::AssembledT<
+        typename AttachmentFieldTraits<kOwnFieldOf<Quantity>>::Assembler>>;
+static_assert(kOwnFieldGivesValue<input::VisualPose>);
+static_assert(kOwnFieldGivesValue<input::VisualExtents>);
+static_assert(kOwnFieldGivesValue<input::VisualColor>);
+static_assert(kOwnFieldGivesValue<input::VisualShape>);
 
 namespace detail {
 

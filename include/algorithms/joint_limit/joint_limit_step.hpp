@@ -1,9 +1,8 @@
 #pragma once
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/joint_limit/joint_limit_ops.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/context/sim_context.hpp"
 #include "engine/op_invoker/algorithm_step.hpp"
@@ -35,9 +34,7 @@ struct JointLimitStep {
 
   template <engine::context::SimContextLike SimStateT>
   static void Step(
-      const SimStateT& sim_state,
-      const SimConfig& sim_config,
-      ScalarOperationT dt
+      const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
   ) {
     (void)sim_config;
     (void)dt;
@@ -56,9 +53,5 @@ struct JointLimitStep {
     );
   }
 };
-
-using JointLimitAlgorithm =
-    engine::Algorithm<JointLimitField, JointLimitFieldTraits>;
-static_assert(engine::AlgorithmLike<JointLimitAlgorithm>);
 
 }  // namespace achilles::algorithms::joint_limit

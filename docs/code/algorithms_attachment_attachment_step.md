@@ -11,12 +11,12 @@ attachment rows.
 
 - Kinds and their records come from
   `algorithms/attachment_kinds/attachment_kinds.hpp`; their inputs are bound
-  by `sim_input.hpp`.
+  by `attachment_bindings.hpp`.
 - Ops come from `attachment_ops.hpp`; they call each kind's `Read`,
   `Observe`, `Drive` or `Initialize` (`domain/sensing/sensor.hpp`,
   `domain/actuation/actuator.hpp`).
 - `Actuation`, `Sensing` and `AttachmentSetup` are spliced into the tick and
-  setup lists in `algorithms/integrators.hpp`.
+  setup lists in `algorithms/step_lists.hpp`.
 - `interface::AttachmentHandle` reads the published outputs and writes
   commands.
 
@@ -38,5 +38,5 @@ attachment rows.
 
 ## When changing it
 
-- `algorithms/integrators.hpp` if the steps or their order change.
+- `algorithms/step_lists.hpp` if the steps or their order change.
 - `interface/attachment_handle.hpp` if what is published changes.

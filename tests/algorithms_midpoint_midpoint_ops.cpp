@@ -2,8 +2,8 @@
 
 #include <cmath>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/midpoint/midpoint_ops.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 // Implicit midpoint's four per-row updates, called directly:

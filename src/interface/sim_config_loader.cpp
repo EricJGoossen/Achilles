@@ -6,18 +6,18 @@
 #include <cstddef>
 #include <filesystem>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "interface/sim_config.hpp"
 #include "util/yaml.hpp"
 
 namespace achilles::interface {
 
 namespace {
 
+using SimConfig;
 using algorithms::Acceleration;
 using algorithms::BatchOperationT;
 using algorithms::Quaternion;
-using algorithms::SimConfig;
 using algorithms::Transform;
 using algorithms::Vector3;
 using algorithms::Velocity;
@@ -109,7 +109,7 @@ Acceleration ParseAcceleration(
 
 }  // namespace
 
-algorithms::SimConfig LoadSimConfig(const std::filesystem::path& path) {
+SimConfig LoadSimConfig(const std::filesystem::path& path) {
   SimConfig config = SimConfig::Default();
 
   YAML::Node root;

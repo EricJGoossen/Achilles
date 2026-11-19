@@ -4,14 +4,15 @@
 #include <cstdint>
 #include <xsimd/xsimd.hpp>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/vector3.hpp"
 #include "policy/layout/base_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 
-using achilles::domain::math::ActivationMaskAssembler;
-using achilles::domain::math::Vector3Assembler;
+using achilles::algorithms::ActivationMaskAssembler;
+using achilles::algorithms::Vector3Assembler;
 using achilles::policy::layout::LayoutPolicyLike;
 using achilles::policy::layout::PlanarLayout;
 

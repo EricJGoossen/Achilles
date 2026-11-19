@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_ops.hpp"
+#include "algorithms/sim_types.hpp"
 
 // ComputeSweptBoxContactOp's activation margin: a pair's contact counts
 // while its distance is within m_s + m_t (mj_assignMargin's sum), not the

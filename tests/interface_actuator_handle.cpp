@@ -12,9 +12,8 @@
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/attachment/attachment_step.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/registry.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/layout/joint_records.hpp"
@@ -23,6 +22,7 @@
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/attachments.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/writable_handle.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
@@ -41,7 +41,6 @@
 
 using achilles::algorithms::RegisteredAlgorithms;
 using achilles::algorithms::ScalarOperationT;
-using achilles::algorithms::SimConfig;
 using achilles::algorithms::aba::ABAAlgorithm;
 using achilles::algorithms::aba::ABAField;
 using achilles::algorithms::aba::SwapTorqueStep;
@@ -56,6 +55,7 @@ using achilles::engine::allocation::SimAllocatorForT;
 using achilles::interface::AngularActuator;
 using achilles::interface::ConfigureAttachments;
 using achilles::interface::LinearActuator;
+using achilles::interface::SimConfig;
 using achilles::interface::WritableHandle;
 using achilles::policy::ordering::TopologicalOrdering;
 

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/layout/joint_layout.hpp"
@@ -32,11 +33,11 @@
 #include "support/toy_buffered_field.hpp"
 #include "util/tmp.hpp"
 
+using achilles::algorithms::Vector3Assembler;
 using achilles::domain::archetype::Archetype;
 using achilles::domain::layout::JointField;
 using achilles::domain::layout::JointRef;
 using achilles::domain::math::Vector3;
-using achilles::domain::math::Vector3Assembler;
 using achilles::engine::Algorithm;
 using achilles::engine::allocation::SimAllocator;
 using achilles::engine::allocation::SimAllocatorForT;

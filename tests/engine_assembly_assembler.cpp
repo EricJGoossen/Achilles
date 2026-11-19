@@ -5,6 +5,7 @@
 #include <tuple>
 #include <xsimd/xsimd.hpp>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/spatial/inertia.hpp"
 #include "engine/assembly/assembler.hpp"
@@ -12,10 +13,10 @@
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 
+using achilles::algorithms::InertiaAssembler;
+using achilles::algorithms::Vector3Assembler;
 using achilles::domain::math::Vector3;
-using achilles::domain::math::Vector3Assembler;
 using achilles::domain::spatial::Inertia;
-using achilles::domain::spatial::InertiaAssembler;
 using achilles::engine::assembly::AssemblableLike;
 using achilles::engine::assembly::Assembler;
 using achilles::engine::assembly::BatchAssemblerLike;

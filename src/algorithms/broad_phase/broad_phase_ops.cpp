@@ -5,7 +5,7 @@
 #include <xsimd/xsimd.hpp>
 
 #include "algorithms/broad_phase/broad_phase_data.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "policy/range/all_range.hpp"
 #include "policy/range/segment_range.hpp"
 #include "policy/scan/no_scan.hpp"

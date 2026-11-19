@@ -34,10 +34,11 @@ struct JointAccelerationSlot;
 // is also the buffer group whose parity SwapTorqueStep flips.
 struct JointTorqueSlot;
 // ABA's own kWorldTransform (aba_data.hpp) -- shared so a read-only
-// consumer (e.g. the attachments' sensors, attachment_kinds/sim_input.hpp, or
-// algorithms::broad_phase's, broad_phase/broad_phase_data.hpp) can see the
-// exact world pose ABA already computes every tick, instead of re-deriving it
-// from kJointPosition/kFixedJointTransform itself.
+// consumer (e.g. the attachments' sensors,
+// attachment_kinds/attachment_bindings.hpp, or algorithms::broad_phase's,
+// broad_phase/broad_phase_data.hpp) can see the exact world pose ABA already
+// computes every tick, instead of re-deriving it from
+// kJointPosition/kFixedJointTransform itself.
 struct WorldTransformSlot;
 // The broad phase's collision shape (broad_phase/broad_phase_data.hpp):
 // its static per-body description, the world pose it derives from it each

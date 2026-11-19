@@ -7,9 +7,9 @@
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/joint_limit/joint_limit_step.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/spatial/transform.hpp"
@@ -160,10 +160,9 @@ TEST(JointLimitData, OutputsAndMarginAliasTheContactSolvers) {
   auto solver_view = sim.ViewFor<ContactSolverAlgorithm>();
   std::size_t group = JointRow(sim) / B::size;
 
-  joint_limit::JointCoordinates distance =
-      joint_limit::JointCoordinates::Zero();
+  JointCoordinates distance = JointCoordinates::Zero();
   distance[0] = B(-0.125F);
-  joint_limit::JointCoordinates side = joint_limit::JointCoordinates::Zero();
+  JointCoordinates side = JointCoordinates::Zero();
   side[0] = B(-1.0F);
   limit_view.Store<JointLimitField::kLimitDistance, B>(group, distance);
   limit_view.Store<JointLimitField::kLimitSide, B>(group, side);

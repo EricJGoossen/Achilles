@@ -10,7 +10,7 @@ for quantities listed writable.
 
 - Made only by `Simulation::State` from a joint address.
 - Finds the quantity's field through
-  `algorithms/attachment_kinds/sim_input.hpp`; which quantities it reaches,
+  `algorithms/attachment_kinds/attachment_bindings.hpp`; which quantities it reaches,
   and which it writes, comes from `interface/state_quantities.hpp`.
 - Shares the write interface with actuator handles
   (`interface/writable_handle.hpp`).

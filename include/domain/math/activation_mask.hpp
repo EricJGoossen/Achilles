@@ -6,7 +6,6 @@
 #include <type_traits>
 #include <xsimd/xsimd.hpp>
 
-#include "engine/assembly/assembler.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::domain::math {
@@ -163,21 +162,5 @@ struct ActivationMaskFor {
   template <typename StorageT>
   using Target = ActivationMask<StorageT, N>;
 };
-
-// `PairedT` is the plain scalar (e.g. algorithms::ScalarOperationT, never a
-// batch -- see e.g. spatial::TransformAssembler<ScalarOperationT>'s own
-// pairing convention) this mask field travels alongside in the same
-// Algorithm; its own storage picks a same-width integer (via
-// util::MaskStorageFor) so this field's real batch lane count always
-// matches every other field's, rather than defaulting to a fixed int32
-// that only happens to match a float-paired sim (see util::MaskElementFor's
-// own comment on why a width mismatch here silently splits one batch group
-// into two).
-template <std::size_t N, typename PairedT = std::int32_t>
-using ActivationMaskAssembler = engine::assembly::Assembler<
-    ActivationMaskFor<N>::template Target,
-    util::MaskStorageFor<PairedT>,
-    engine::assembly::RepeatTypes<1>>;
-static_assert(engine::assembly::BatchAssemblerLike<ActivationMaskAssembler<8>>);
 
 }  // namespace achilles::domain::math

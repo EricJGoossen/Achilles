@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/math/scalar.hpp"
@@ -41,12 +42,12 @@ struct ToyReduceFieldTraits;
 
 template <>
 struct ToyReduceFieldTraits<ToyReduceField::kValue> {
-  using Assembler = domain::math::ScalarAssembler<float>;
+  using Assembler = algorithms::ScalarAssembler<float>;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct ToyReduceFieldTraits<ToyReduceField::kTotal> {
-  using Assembler = domain::math::ScalarAssembler<float>;
+  using Assembler = algorithms::ScalarAssembler<float>;
   using Layout = policy::layout::PlanarLayout;
   using Indexing = policy::indexing::GlobalIndexing;
 };

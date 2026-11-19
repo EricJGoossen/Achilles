@@ -9,8 +9,9 @@
 #include <utility>
 
 #include "algorithms/attachment/attachment_data.hpp"
+#include "algorithms/attachment/attachment_ops.hpp"
 #include "algorithms/attachment/attachment_step.hpp"
-#include "algorithms/attachment_kinds/sim_input.hpp"
+#include "algorithms/attachment_kinds/attachment_bindings.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "engine/assembly/assembler.hpp"
 #include "engine/context/sim_context.hpp"
@@ -23,8 +24,8 @@ class Simulation;
 namespace detail {
 
 // The field of the running sim holding quantity Q
-// (algorithms/attachment_kinds/sim_input.hpp): another algorithm's field as
-// it is, an attachment's own input as the attachment algorithm's field
+// (algorithms/attachment_kinds/attachment_bindings.hpp): another algorithm's
+// field as it is, an attachment's own input as the attachment algorithm's field
 // holding it. Only the handle itself names it.
 template <typename Bound>
 struct FieldOfBound {

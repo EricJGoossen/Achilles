@@ -1,7 +1,7 @@
 #pragma once
 
 #include "algorithms/aba/aba_ops.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/spatial/dual.hpp"

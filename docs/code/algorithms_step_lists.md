@@ -1,17 +1,17 @@
-# integrators.hpp
+# step_lists.hpp
 
 ## Role
 
-What one tick runs. Each integrator is an ordered list of steps; this file
-also holds the setup list run once at init, and the table that turns an
-`Integrator` value into the function that steps it.
+What runs. Every integrator's tick list, the setup list run once at init,
+and the step lists inside them (effort, collision, sensing, the contact
+solve), with their repeat counts.
 
 ## Connections
 
-- Composed from every algorithm's step file, plus `attachment::Actuation`,
-  `attachment::Sensing` and `attachment::AttachmentSetup`.
-- `interface::Simulation` resolves the selected integrator once with
-  `StepFnFor` and calls it every `Step()`; `Init()` runs `Setup`.
+- Composed from every algorithm's step file.
+- `interface/integrator.hpp` turns the selected integrator into the tick
+  list's step function once; `interface::Simulation` calls it every `Step()`
+  and runs `Setup` at `Init()`.
 - Hosting is separate: `registry.hpp` decides what memory exists.
 
 ## Invariants
@@ -22,7 +22,6 @@ also holds the setup list run once at init, and the table that turns an
   time it started from.
 - Sensing runs once per tick, at the tick's starting state, after any solve
   and before anything integrates.
-- `kIntegrators` is indexed by the enum; a `static_assert` checks the order.
 - `Setup` runs ABA at the initial pose before the contact solver's
   `InvWeightStep` and before the attachments start.
 
@@ -33,9 +32,10 @@ also holds the setup list run once at init, and the table that turns an
   contact.
 - An integrator may run ABA several times per tick; the torque swap and
   sensing must still happen once.
-- The integrator is chosen at init and stays fixed until the next init.
+- Each extra contact solver or line search iteration adds its stages to
+  every tick.
 
 ## When changing it
 
+- `interface/integrator.hpp` when an integrator is added or removed.
 - `tests/algorithms_integrators.cpp`.
-- [algorithms.md](../conventions/algorithms.md) for step-list rules.

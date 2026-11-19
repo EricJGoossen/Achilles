@@ -7,7 +7,6 @@
 #include "domain/math/matrix.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/math/vector6.hpp"
-#include "engine/assembly/assembler.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::domain::spatial {
@@ -204,11 +203,6 @@ class SpatialPosition : public Dual<SpatialPosition, T> {
  public:
   using Dual<SpatialPosition, T>::Dual;
 };
-template <typename T>
-using SpatialPositionAssembler =
-    engine::assembly::Assembler<SpatialPosition, T, math::Vector6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              SpatialPositionAssembler<float>>);
 
 template <util::ArithmeticLike T>
 class SpatialVelocity : public Dual<SpatialVelocity, T> {
@@ -230,11 +224,6 @@ class SpatialVelocity : public Dual<SpatialVelocity, T> {
     };
   }
 };
-template <typename T>
-using SpatialVelocityAssembler =
-    engine::assembly::Assembler<SpatialVelocity, T, math::Vector6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              SpatialVelocityAssembler<float>>);
 
 template <util::ArithmeticLike T>
 class SpatialAcceleration : public Dual<SpatialAcceleration, T> {
@@ -245,22 +234,12 @@ class SpatialAcceleration : public Dual<SpatialAcceleration, T> {
     return SpatialVelocity<T>(this->AsVector6() * dt);
   }
 };
-template <typename T>
-using SpatialAccelerationAssembler = engine::assembly::
-    Assembler<SpatialAcceleration, T, math::Vector6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              SpatialAccelerationAssembler<float>>);
 
 template <util::ArithmeticLike T>
 class SpatialMomentum : public Dual<SpatialMomentum, T> {
  public:
   using Dual<SpatialMomentum, T>::Dual;
 };
-template <typename T>
-using SpatialMomentumAssembler =
-    engine::assembly::Assembler<SpatialMomentum, T, math::Vector6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              SpatialMomentumAssembler<float>>);
 
 template <util::ArithmeticLike T>
 class SpatialForce : public Dual<SpatialForce, T> {
@@ -272,11 +251,6 @@ class SpatialForce : public Dual<SpatialForce, T> {
     return this->AsVector6().Dot(a.AsVector6());
   }
 };
-template <typename T>
-using SpatialForceAssembler =
-    engine::assembly::Assembler<SpatialForce, T, math::Vector6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              SpatialForceAssembler<float>>);
 
 // The first row of a motion subspace's angular block (roll, pitch, yaw) and
 // of its linear block (x, y, z): Dual's row order is angular first, then

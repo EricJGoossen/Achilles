@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "algorithms/aba/aba_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/vector3.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "support/toy_field.hpp"
@@ -46,7 +47,7 @@ template <ToyField F>
 struct IncompleteTraits;
 template <>
 struct IncompleteTraits<ToyField::kPosition> {
-  using Assembler = achilles::domain::math::Vector3Assembler<float>;
+  using Assembler = achilles::algorithms::Vector3Assembler<float>;
 };
 // No specialization for ToyField::kVelocity.
 
@@ -78,7 +79,7 @@ template <ToyField F>
 struct WrongAssemblerTypeTraits;
 template <>
 struct WrongAssemblerTypeTraits<ToyField::kPosition> {
-  using Assembler = achilles::domain::math::Vector3Assembler<float>;
+  using Assembler = achilles::algorithms::Vector3Assembler<float>;
 };
 template <>
 struct WrongAssemblerTypeTraits<ToyField::kVelocity> {

@@ -51,14 +51,14 @@ namespace input = attachment::input;
 // values), accumulating into its state; Read then turns that into the reading.
 //
 // A sensor never names the algorithm a quantity comes from: the engine side
-// binds each one (algorithms/attachment_kinds/sim_input.hpp) and hands over its
-// value. Read runs only when a sample is due (see Attachment::Due). Initialize
-// seeds the state from the configuration, at Init and whenever the
-// configuration is replaced; without it the state starts value-initialized.
-// InitializeOutput fills the reading seen before the first sample, once, at
-// Init; without it that reading is value-initialized. Each Input is one of
-// Inputs' Value. Read's parameters are shaped like an Op's: inputs by const
-// reference, then everything written by pointer. Storage and
+// binds each one (algorithms/attachment_kinds/attachment_bindings.hpp) and
+// hands over its value. Read runs only when a sample is due (see
+// Attachment::Due). Initialize seeds the state from the configuration, at Init
+// and whenever the configuration is replaced; without it the state starts
+// value-initialized. InitializeOutput fills the reading seen before the first
+// sample, once, at Init; without it that reading is value-initialized. Each
+// Input is one of Inputs' Value. Read's parameters are shaped like an Op's:
+// inputs by const reference, then everything written by pointer. Storage and
 // the passes that run it are generated from these declarations
 // (algorithms/attachment). No virtuals: a sensor is only ever called through
 // its own concrete type.

@@ -1,8 +1,13 @@
-#include "algorithms/pi/pi_ops.hpp"
+#include "algorithms/euler/euler_ops.hpp"
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 
-namespace achilles::algorithms::pi {
+namespace achilles::algorithms::euler {
+
+void IntegrateVelocityOp::operator()(const Acceleration& qdd, Velocity* qd_out)
+    const {
+  *qd_out += qdd.Integrate(dt_);
+}
 
 void IntegratePositionOp::operator()(
     const MotionSubspace& S, const Velocity& qd, Transform* x_joint_out
@@ -15,4 +20,4 @@ void IntegratePositionOp::operator()(
   x_joint_out->NormalizeRotationInPlace();
 }
 
-}  // namespace achilles::algorithms::pi
+}  // namespace achilles::algorithms::euler

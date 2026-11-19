@@ -13,9 +13,8 @@
 #include <utility>
 #include <vector>
 
-#include "algorithms/integrators.hpp"
 #include "algorithms/registry.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/step_lists.hpp"
 #include "domain/actuation/truth_actuator.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/clock/sim_clock.hpp"
@@ -28,6 +27,8 @@
 #include "interface/archetype_loader.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/attachments.hpp"
+#include "interface/integrator.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/sim_config_loader.hpp"
 #include "interface/state_handle.hpp"
 #include "policy/layout/base_layout.hpp"
@@ -63,14 +64,14 @@ class Simulation {
       engine::allocation::SimAllocatorForT<algorithms::RegisteredAlgorithms>;
 
  public:
-  // See algorithms/integrators.hpp for what each one is.
-  using Integrator = algorithms::Integrator;
+  // See algorithms/step_lists.hpp for what each one is.
+  using Integrator = Integrator;
 
   // kSemiImplicitEuler by default. Resolves `integrator` to its tick once,
   // here, so Step() itself never branches on which integrator is selected.
   // Valid before or after Init().
   void SetIntegrator(Integrator integrator) {
-    integrator_step_ = algorithms::StepFnFor(integrator);
+    integrator_step_ = StepFnFor(integrator);
   }
 
   bool LoadConfigFile(const std::string& path) {
@@ -112,7 +113,7 @@ class Simulation {
     }
     // Model constants derived from the initial state, and every sensor's
     // and actuator's starting state (algorithms::Setup).
-    return RunStepList(&algorithms::StepIntegrator<algorithms::Setup>, 0.0F);
+    return RunStepList(&StepIntegrator<algorithms::Setup>, 0.0F);
   }
 
   // A seed drawn from the system's random source -- what Init() uses when
@@ -301,9 +302,7 @@ class Simulation {
 
   // Runs one pass of a step list (`step`, an IntegratorStepFn) over this
   // sim's state: a tick (Step) or the one-time Setup list (Init).
-  bool RunStepList(
-      algorithms::IntegratorStepFn step, algorithms::ScalarOperationT dt
-  ) {
+  bool RunStepList(IntegratorStepFn step, algorithms::ScalarOperationT dt) {
     if (!state_.has_value()) {
       return util::Warning(
           "Simulation step list run before Simulation::Init() -- "
@@ -318,12 +317,11 @@ class Simulation {
     return true;
   }
 
-  algorithms::SimConfig config_;
+  SimConfig config_;
   std::optional<Allocator::State> state_;
   domain::archetype::ArchetypeSet archetypes_;
   std::uint64_t seed_ = 0;
-  algorithms::IntegratorStepFn integrator_step_ =
-      algorithms::StepFnFor(Integrator::kSemiImplicitEuler);
+  IntegratorStepFn integrator_step_ = StepFnFor(Integrator::kSemiImplicitEuler);
 };
 
 }  // namespace achilles::interface

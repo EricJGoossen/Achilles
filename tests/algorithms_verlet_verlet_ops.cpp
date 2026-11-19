@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_ops.hpp"
 #include "util/simd_ops.hpp"
 

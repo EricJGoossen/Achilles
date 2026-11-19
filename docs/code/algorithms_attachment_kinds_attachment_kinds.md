@@ -13,7 +13,7 @@ per-kind state, command and output records.
   ops and steps from these lists.
 - `AttachmentOrdering` gives each attachment a row, linked to its mount
   joint's row in `TopologicalOrdering`.
-- Inputs resolve through `sim_input.hpp`; the clock comes from
+- Inputs resolve through `attachment_bindings.hpp`; the clock comes from
   `clock::ClockAlgorithm`, and actuators reach ABA's subspace and torque.
 - `interface/attachments.hpp` matches each `.arow` `kind:` against these
   kinds' `kListName`.

@@ -11,7 +11,7 @@ Checklists for common changes. Each step follows the doc it links.
    sides with the same assembler and ordering.
 3. If it needs rows other than one per joint, add a row set in
    `algorithms/row_sets/`.
-4. Put shape constants in `conventions.hpp`, and repeat counts beside the
+4. Put shape constants in `sim_types.hpp`, and repeat counts beside the
    step list that repeats them.
 5. Add it to the hosting list, after every algorithm whose slots it reads.
 6. Add its steps to the tick lists, and to the setup list if it needs
@@ -45,7 +45,7 @@ For a value that sensors or state handles can't reach yet.
 1. Add the quantity to `domain/attachment/sim_quantities.hpp`, named for
    what it is, not for the algorithm that computes it.
 2. Bind it to the field that holds it in
-   `algorithms/attachment_kinds/sim_input.hpp`. If no algorithm shares that
+   `algorithms/attachment_kinds/attachment_bindings.hpp`. If no algorithm shares that
    field yet, give the field a `SharedAs` slot.
 3. List it in `interface/state_quantities.hpp`, marked read-only or
    writable.
@@ -68,7 +68,7 @@ For a value that sensors or state handles can't reach yet.
 1. Put it in the lowest domain layer that has everything it needs
    ([domain.md](domain.md)).
 2. Template math types on `T`, so they work for scalars and batches.
-3. Add a concrete alias in `conventions.hpp` if algorithms use it.
+3. Add a concrete alias in `sim_types.hpp` if algorithms use it.
 4. Write its comments ([comments.md](comments.md)) and tests.
 
 ## Add an example

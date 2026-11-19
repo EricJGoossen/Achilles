@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <xsimd/xsimd.hpp>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::algorithms::narrow_phase {

@@ -7,6 +7,7 @@
 #include <tuple>
 #include <xsimd/xsimd.hpp>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
 #include "engine/allocation/sim_allocator.hpp"
@@ -385,7 +386,7 @@ using achilles::policy::ordering::TopologicalOrdering;
 
 enum class TwoSpaceField : std::uint8_t { kBody, kPair, kCount };
 
-using FloatAssembler = achilles::domain::math::ScalarAssembler<float>;
+using FloatAssembler = achilles::algorithms::ScalarAssembler<float>;
 // One field over each of two row orders -- the bodies and, say, pairs of
 // them -- sized by different counts.
 using TwoSpaceView = achilles::engine::view::View<

@@ -3,7 +3,7 @@
 #include <array>
 
 #include "algorithms/broad_phase/broad_phase_data.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/op_invoker/op_initializer.hpp"
 #include "engine/op_invoker/op_invoker.hpp"
 #include "policy/range/all_range.hpp"

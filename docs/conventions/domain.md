@@ -11,8 +11,8 @@ or the engine.
 
 | Layer | Folders |
 |---|---|
-| 0 | `math`, `random`, `clock`, `layout`, `topology` |
-| 1 | `spatial`, `geometry`, `error`, `archetype` |
+| 0 | `math`, `random`, `clock`, `layout` |
+| 1 | `topology`, `spatial`, `geometry`, `error`, `archetype` |
 | 2 | `attachment` |
 | 3 | `sensing`, `actuation` |
 

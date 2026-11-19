@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "algorithms/aba/aba_ops.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 // These tests confirm each Op correctly wires together primitives that

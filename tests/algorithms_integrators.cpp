@@ -17,15 +17,16 @@
 #include "algorithms/attachment/attachment_step.hpp"
 #include "algorithms/broad_phase/broad_phase_step.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/integrators.hpp"
 #include "algorithms/joint_limit/joint_limit_step.hpp"
 #include "algorithms/narrow_phase/narrow_phase_step.hpp"
 #include "algorithms/registry.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "algorithms/step_lists.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
+#include "interface/integrator.hpp"
+#include "interface/sim_config.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
 #include "policy/ordering/list_ordering.hpp"
@@ -54,20 +55,20 @@
 //     precision for this one ODE -- and the three lower-order schemes
 //     against their own order of convergence.
 
-using achilles::algorithms::Integrator;
-using achilles::algorithms::IntegratorEntry;
-using achilles::algorithms::IntegratorFromName;
-using achilles::algorithms::kIntegrators;
-using achilles::algorithms::NameOf;
 using achilles::algorithms::RegisteredAlgorithms;
 using achilles::algorithms::ScalarOperationT;
-using achilles::algorithms::SimConfig;
-using achilles::algorithms::StepFnFor;
 using achilles::algorithms::aba::ABAAlgorithm;
 using achilles::algorithms::aba::ABAField;
 using achilles::algorithms::aba::ABAStep;
 using achilles::algorithms::aba::SwapTorqueStep;
+using achilles::interface::Integrator;
+using achilles::interface::IntegratorEntry;
+using achilles::interface::IntegratorFromName;
+using achilles::interface::kIntegrators;
 using achilles::interface::LoadArchetypes;
+using achilles::interface::NameOf;
+using achilles::interface::SimConfig;
+using achilles::interface::StepFnFor;
 using achilles::test_support::TempDir;
 using achilles::util::TypeList;
 using Allocator =

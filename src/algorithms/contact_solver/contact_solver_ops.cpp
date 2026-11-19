@@ -6,8 +6,7 @@
 #include <xsimd/xsimd.hpp>
 
 #include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/narrow_phase/narrow_phase_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/matrix.hpp"
 #include "util/simd_ops.hpp"
 
@@ -15,7 +14,7 @@ namespace achilles::algorithms::contact_solver {
 
 namespace {
 
-using narrow_phase::kSweptBoxContactSlots;
+using kSweptBoxContactSlots;
 using Mask = decltype(MathematicalT() < MathematicalT());
 using ContactPoints = math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>;
 
@@ -41,7 +40,7 @@ constexpr float kHagerZhangEta = 0.01F;
 
 // Lanes [k kLanes, (k + 1) kLanes) of a contact's packed (slot, lane) word
 // -- slot k's active bit for each target lane -- as a lane mask.
-Mask SlotActive(const narrow_phase::ContactActiveMask& active, std::size_t k) {
+Mask SlotActive(const ContactActiveMask& active, std::size_t k) {
   auto bits = static_cast<std::uint32_t>(active.AsStorage()) >> (k * kLanes);
   constexpr std::uint32_t kLaneBits = (std::uint32_t{1} << kLanes) - 1;
   return Mask::from_mask(bits & kLaneBits);
@@ -283,7 +282,7 @@ void SetupRowsOp::operator()(
     const Vector3& normal,
     const math::Matrix<MathematicalT, kSweptBoxContactSlots, 1>& distance,
     const ContactPoints& point,
-    const narrow_phase::ContactActiveMask& active,
+    const ContactActiveMask& active,
     const Scalar& margin_target,
     const Scalar& margin_source,
     const Scalar& friction_target,

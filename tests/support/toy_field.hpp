@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/math/vector3.hpp"
@@ -42,12 +43,12 @@ struct ToyFieldTraits;
 
 template <>
 struct ToyFieldTraits<ToyField::kPosition> {
-  using Assembler = achilles::domain::math::Vector3Assembler<float>;
+  using Assembler = achilles::algorithms::Vector3Assembler<float>;
   using Layout = achilles::policy::layout::PlanarLayout;
 };
 template <>
 struct ToyFieldTraits<ToyField::kVelocity> {
-  using Assembler = achilles::domain::math::Vector3Assembler<float>;
+  using Assembler = achilles::algorithms::Vector3Assembler<float>;
   using Layout = achilles::policy::layout::PlanarLayout;
 };
 

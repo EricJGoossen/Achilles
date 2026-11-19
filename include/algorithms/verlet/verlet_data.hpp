@@ -3,13 +3,14 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/spatial/dual.hpp"
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -46,7 +47,7 @@ struct VerletFieldTraits;
 
 template <>
 struct VerletFieldTraits<VerletField::kJointSubspace> {
-  using Assembler = math::Matrix6x6Assembler<ScalarOperationT>;
+  using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -54,8 +55,7 @@ struct VerletFieldTraits<VerletField::kJointSubspace> {
 };
 template <>
 struct VerletFieldTraits<VerletField::kJointAcceleration> {
-  using Assembler =
-      domain::spatial::SpatialAccelerationAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -63,7 +63,7 @@ struct VerletFieldTraits<VerletField::kJointAcceleration> {
 };
 template <>
 struct VerletFieldTraits<VerletField::kJointVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -71,7 +71,7 @@ struct VerletFieldTraits<VerletField::kJointVelocity> {
 };
 template <>
 struct VerletFieldTraits<VerletField::kJointPosition> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using SharedAs = JointPositionSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -84,5 +84,8 @@ static_assert(engine::spec::ViewLike<VerletView, VerletField>);
 
 using VerletTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<VerletTopology>);
+
+using VerletAlgorithm = engine::Algorithm<VerletField, VerletFieldTraits>;
+static_assert(engine::AlgorithmLike<VerletAlgorithm>);
 
 }  // namespace achilles::algorithms::verlet

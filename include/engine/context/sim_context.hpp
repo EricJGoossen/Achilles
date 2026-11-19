@@ -88,11 +88,11 @@ struct AlgorithmOrderings<engine::Algorithm<EnumT, Traits>> {
 
 // Every distinct ordering policy named by any field of any of Algorithms...,
 // de-duplicated -- two algorithms sharing the same policy (e.g. ABA and VI
-// both naming TopologicalOrdering, see algorithms/vi/vi_data.hpp) collapse
-// to one entry, since TopologyFor<Policy> only ever needs one JointTopology
-// per policy no matter how many fields share it. Public, not detail: both
-// SimContext (to size its own topology tuple below) and SimAllocator (to
-// build the matching real JointTopology values, engine/memory/
+// both naming TopologicalOrdering, see algorithms/euler/euler_data.hpp)
+// collapse to one entry, since TopologyFor<Policy> only ever needs one
+// JointTopology per policy no matter how many fields share it. Public, not
+// detail: both SimContext (to size its own topology tuple below) and
+// SimAllocator (to build the matching real JointTopology values, engine/memory/
 // sim_allocator.hpp) need to name this exact same list.
 template <engine::AlgorithmLike... Algorithms>
 using UsedOrderingsFor = util::UniqueT<
@@ -236,7 +236,7 @@ class SimContext {
   // engine/algorithm.hpp) exactly once, left to right, passing
   // along this same context, `config` -- whatever caller-supplied,
   // whole-simulation config value a real Step actually reads (see
-  // algorithms::SimConfig), left as a template parameter here so
+  // interface::SimConfig), left as a template parameter here so
   // engine::pass never has to name a concrete config type -- and `dt`, the
   // tick's own timestep. One shared shape (SimContext, Config, dt) for every
   // Step::Step, regardless of whether it uses all of it: state only some

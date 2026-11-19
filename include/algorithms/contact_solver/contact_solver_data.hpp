@@ -4,11 +4,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/joint_limit/joint_limit_data.hpp"
-#include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/row_sets/collision_pairs.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/math/scalar.hpp"
@@ -18,6 +16,7 @@
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -36,53 +35,10 @@
 
 namespace achilles::algorithms::contact_solver {
 
-// MuJoCo's soft-constraint contact solver (engine_core_constraint.c,
-// engine_solver.c), primal CG flavor (opt.solver = CG): the constrained
-// joint acceleration qacc minimizing Gauss's principle plus each contact
-// row's soft penalty,
-//
-//   1/2 (qacc - qacc_smooth)^T M (qacc - qacc_smooth)
-//     + sum over active rows of 1/2 D (J qacc - aref)^2,  J qacc - aref < 0,
-//
-// where qacc_smooth is ABA's own unconstrained qdd. Solved after the
-// collision pipeline and before VI, as in mj_step: VI then integrates the
-// constrained qacc exactly the way it integrates any other.
-//
-// Contacts are pyramidal, condim 3: each of a pair's kSweptBoxContactSlots
-// contacts is kPyramidEdges rows, J_edge = J_n +- mu J_t along the pair's
-// two tangents (mju_makeFrame's), every row sharing its contact's distance,
-// so its impedance and aref position term. A row is active while its
-// contact is (kContactActive) and r = distance - margin < 0.
-//
-// Joint limits (algorithms/joint_limit) are rows in the same cost, one per
-// DOF, mj_instantiateLimit's: J = side e_k on the joint's own DOF k, so
-// J x is side x_k and J^T f is side f on that DOF alone -- every limit pass
-// is a linear one, never a tree pass. A limit row is active while the
-// detector says so (kLimitActive: limited, and r = distance - margin < 0),
-// and its R is mj_makeImpedance's (1 - d) / d dof_invweight0.
-//
-// M is never formed. CG needs M x, M^-1 y, J x and J^T f, and each of those
-// is an O(rows) pass over the tree reusing ABA's velocity-independent
-// factors (x_up, I, U, D^-1): M x is RNEA at zero velocity, M^-1 y is ABA at
-// zero velocity, J x and J^T f read a forward pass's body motion and feed a
-// backward pass's body forces. The same M^-1 as MuJoCo's LDL solve, a
-// different route to it.
-//
-// Fixed iteration counts, MJX-style: no early exit, so every tick runs the
-// same passes and nothing branches on data. kContactSolverIterations CG
-// iterations, each with kLineSearchIterations 1-D Newton steps on the
-// exact (piecewise quadratic) cost along the search direction.
-inline constexpr std::size_t kContactSolverIterations = 20;
-inline constexpr std::size_t kLineSearchIterations = 4;
-
-// Pyramid edges per condim-3 contact: (n + mu t1, n - mu t1, n + mu t2,
-// n - mu t2), mj_instantiateContact's own order.
-inline constexpr std::size_t kPyramidEdges = 4;
-
 // One value per (edge, slot) row of a pair: row e is edge e, column k is
 // contact slot k -- the same slot k as narrow_phase's kContactDistance.
-using ContactRows = math::
-    Matrix<MathematicalT, kPyramidEdges, narrow_phase::kSweptBoxContactSlots>;
+using ContactRows =
+    math::Matrix<MathematicalT, kPyramidEdges, kSweptBoxContactSlots>;
 // A pair's pyramid edge directions, column e is edge e (world).
 using EdgeDirections = math::Matrix<MathematicalT, 3, kPyramidEdges>;
 // MuJoCo's solref (timeconst, dampratio) and solimp (d0, dwidth, width,
@@ -222,59 +178,49 @@ struct SharedPairField : PairField<A> {
   using SharedAs = Slot;
 };
 
-using ScalarAssembler = math::ScalarAssembler<ScalarOperationT>;
-using ForceAssembler = spatial::SpatialForceAssembler<ScalarOperationT>;
-using AccelerationAssembler =
-    spatial::SpatialAccelerationAssembler<ScalarOperationT>;
-using RowsAssembler = math::MatrixAssembler<
-    ScalarOperationT,
-    kPyramidEdges,
-    narrow_phase::kSweptBoxContactSlots>;
+using ScalarAssembler = algorithms::ScalarAssembler<ScalarOperationT>;
+using ForceAssembler = SpatialForceAssembler<ScalarOperationT>;
+using AccelerationAssembler = SpatialAccelerationAssembler<ScalarOperationT>;
+using RowsAssembler =
+    MatrixAssembler<ScalarOperationT, kPyramidEdges, kSweptBoxContactSlots>;
 
 // --- ABA (shared) ---
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointSubspace>
-    : SharedRowField<
-          math::Matrix6x6Assembler<ScalarOperationT>,
-          JointSubspaceSlot> {
+    : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kRigidBodyInertia>
-    : SharedRowField<
-          spatial::InertiaAssembler<ScalarOperationT>,
-          RigidBodyInertiaSlot> {
+    : SharedRowField<InertiaAssembler<ScalarOperationT>, RigidBodyInertiaSlot> {
   static constexpr std::string_view kName = "rigid_body_inertia";
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kParentToBodyTransform>
     : SharedRowField<
-          spatial::TransformAssembler<ScalarOperationT>,
+          TransformAssembler<ScalarOperationT>,
           ParentToBodyTransformSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kWorldTransform>
-    : SharedRowField<
-          spatial::TransformAssembler<ScalarOperationT>,
-          WorldTransformSlot> {};
+    : SharedRowField<TransformAssembler<ScalarOperationT>, WorldTransformSlot> {
+};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kSpatialVelocity>
     : SharedRowField<
-          spatial::SpatialVelocityAssembler<ScalarOperationT>,
+          SpatialVelocityAssembler<ScalarOperationT>,
           SpatialVelocitySlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kUTerm>
-    : SharedRowField<
-          spatial::InertiaOperatorAssembler<ScalarOperationT>,
-          UTermSlot> {};
+    : SharedRowField<InertiaOperatorAssembler<ScalarOperationT>, UTermSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kDInvTerm>
     : SharedRowField<
-          spatial::InvertedInertiaOperatorAssembler<ScalarOperationT>,
+          InvertedInertiaOperatorAssembler<ScalarOperationT>,
           DInvTermSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointVelocity>
     : SharedRowField<
-          spatial::SpatialVelocityAssembler<ScalarOperationT>,
+          SpatialVelocityAssembler<ScalarOperationT>,
           JointVelocitySlot> {
   static constexpr std::string_view kName = "joint_velocity";
 };
@@ -293,29 +239,20 @@ struct ContactSolverFieldTraits<ContactSolverField::kCollisionMargin>
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactNormal>
-    : SharedPairField<
-          math::Vector3Assembler<ScalarOperationT>,
-          ContactNormalSlot> {};
+    : SharedPairField<Vector3Assembler<ScalarOperationT>, ContactNormalSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactDistance>
     : SharedPairField<
-          math::MatrixAssembler<
-              ScalarOperationT,
-              narrow_phase::kSweptBoxContactSlots,
-              1>,
+          MatrixAssembler<ScalarOperationT, kSweptBoxContactSlots, 1>,
           ContactDistanceSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactPoint>
     : SharedPairField<
-          math::MatrixAssembler<
-              ScalarOperationT,
-              3,
-              narrow_phase::kSweptBoxContactSlots>,
+          MatrixAssembler<ScalarOperationT, 3, kSweptBoxContactSlots>,
           ContactPointSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactActive>
-    : RowField<math::ActivationMaskAssembler<
-          kLanes * narrow_phase::kSweptBoxContactSlots>> {
+    : RowField<ActivationMaskAssembler<kLanes * kSweptBoxContactSlots>> {
   using SharedAs = ContactActiveSlot;
   using Ordering = row_sets::CollisionPairs;
   using Indexing = policy::indexing::GroupIndexing<kLanes>;
@@ -329,15 +266,13 @@ struct ContactSolverFieldTraits<ContactSolverField::kJointLimitMargin>
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitDistance>
-    : SharedRowField<
-          joint_limit::CoordinatesAssembler,
-          JointLimitDistanceSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitDistanceSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitSide>
-    : SharedRowField<joint_limit::CoordinatesAssembler, JointLimitSideSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitSideSlot> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitActive>
-    : SharedRowField<joint_limit::MaskAssembler, JointLimitActiveSlot> {};
+    : SharedRowField<JointMaskAssembler, JointLimitActiveSlot> {};
 
 // --- Per-body contact parameters ---
 // MuJoCo's geom friction (sliding), solref and solimp. A body that gives
@@ -350,12 +285,12 @@ struct ContactSolverFieldTraits<ContactSolverField::kContactFriction>
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactSolref>
-    : RowField<math::MatrixAssembler<ScalarOperationT, 2, 1>> {
+    : RowField<MatrixAssembler<ScalarOperationT, 2, 1>> {
   static constexpr std::string_view kName = "contact_solref";
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kContactSolimp>
-    : RowField<math::MatrixAssembler<ScalarOperationT, 5, 1>> {
+    : RowField<MatrixAssembler<ScalarOperationT, 5, 1>> {
   static constexpr std::string_view kName = "contact_solimp";
 };
 
@@ -364,25 +299,25 @@ struct ContactSolverFieldTraits<ContactSolverField::kContactSolimp>
 // none reads the zero-fill, taken as the same defaults as a contact's.
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointLimitSolref>
-    : RowField<math::MatrixAssembler<ScalarOperationT, 2, 1>> {
+    : RowField<MatrixAssembler<ScalarOperationT, 2, 1>> {
   static constexpr std::string_view kName = "joint_limit_solref";
 };
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointLimitSolimp>
-    : RowField<math::MatrixAssembler<ScalarOperationT, 5, 1>> {
+    : RowField<MatrixAssembler<ScalarOperationT, 5, 1>> {
   static constexpr std::string_view kName = "joint_limit_solimp";
 };
 
 // --- Set up once ---
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kInverseInertia>
-    : RowField<math::Matrix6x6Assembler<ScalarOperationT>> {};
+    : RowField<Matrix6x6Assembler<ScalarOperationT>> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kInvWeight>
-    : RowField<math::MatrixAssembler<ScalarOperationT, 2, 1>> {};
+    : RowField<MatrixAssembler<ScalarOperationT, 2, 1>> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kDofInvWeight>
-    : RowField<joint_limit::CoordinatesAssembler> {};
+    : RowField<JointCoordinatesAssembler> {};
 
 // --- Joint-space CG state ---
 template <>
@@ -439,13 +374,10 @@ struct ContactSolverFieldTraits<ContactSolverField::kInverseJointForce>
 // --- Per-pair contact rows ---
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kEdgeDirections>
-    : PairField<math::MatrixAssembler<ScalarOperationT, 3, kPyramidEdges>> {};
+    : PairField<MatrixAssembler<ScalarOperationT, 3, kPyramidEdges>> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kRowPoint>
-    : PairField<math::MatrixAssembler<
-          ScalarOperationT,
-          3,
-          narrow_phase::kSweptBoxContactSlots>> {};
+    : PairField<MatrixAssembler<ScalarOperationT, 3, kSweptBoxContactSlots>> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kRowReference>
     : PairField<RowsAssembler> {};
@@ -462,13 +394,13 @@ struct ContactSolverFieldTraits<ContactSolverField::kRowSearch>
 // --- Per-joint limit rows ---
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitWeight>
-    : RowField<joint_limit::CoordinatesAssembler> {};
+    : RowField<JointCoordinatesAssembler> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitResidual>
-    : RowField<joint_limit::CoordinatesAssembler> {};
+    : RowField<JointCoordinatesAssembler> {};
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kLimitSearch>
-    : RowField<joint_limit::CoordinatesAssembler> {};
+    : RowField<JointCoordinatesAssembler> {};
 
 // --- Whole-sim scalars ---
 template <>
@@ -532,5 +464,9 @@ static_assert(engine::spec::ViewLike<ContactSolverView, ContactSolverField>);
 
 using ContactSolverTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<ContactSolverTopology>);
+
+using ContactSolverAlgorithm =
+    engine::Algorithm<ContactSolverField, ContactSolverFieldTraits>;
+static_assert(engine::AlgorithmLike<ContactSolverAlgorithm>);
 
 }  // namespace achilles::algorithms::contact_solver

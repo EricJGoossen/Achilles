@@ -15,7 +15,7 @@ loops.
 - Reads ABA's factors and body state, the narrow phase's contacts and the
   joint limit rows through shared slots.
 - `Solve` is part of the `SemiImplicitEuler` tick list; `InvWeightStep` is
-  part of `Setup` (`algorithms/integrators.hpp`).
+  part of `Setup` (`algorithms/step_lists.hpp`).
 - `FinishStep` writes the constrained `qacc` into ABA's `qdd`, which the
   integrators then read.
 
@@ -36,5 +36,5 @@ loops.
 ## When changing it
 
 - `contact_solver_ops.hpp` and `contact_solver_data.hpp`.
-- `algorithms/integrators.hpp` if the stages or their order change.
+- `algorithms/step_lists.hpp` if the stages or their order change.
 - `tests/algorithms_contact_solver_contact_solver_step.cpp`.

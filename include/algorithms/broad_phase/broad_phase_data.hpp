@@ -4,15 +4,16 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/row_sets/collision_pairs.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -31,13 +32,6 @@
 #include "util/simd_ops.hpp"
 
 namespace achilles::algorithms::broad_phase {
-
-// How many distinct collision groups a body can belong to/collide with --
-// the bit width of kCollisionGroup/kCollisionMask. 16 rather than the full
-// 32 an int32 lane holds so that "every group" is a small positive literal
-// (65535) in scene data, which is read as a double and narrowed to
-// int32 (see SimAllocator's Populate pass).
-inline constexpr std::size_t kCollisionGroupCount = 16;
 
 // Per-body group membership/filter bits, one ActivationMask per lane.
 using CollisionGroupMask = math::
@@ -142,14 +136,14 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kWorldTransform> {
   // SharedAs = WorldTransformSlot so this is ABA's own kWorldTransform
   // block (aba_data.hpp), not a private, unconnected copy -- nothing in
   // algorithms::broad_phase itself ever writes it.
-  using Assembler = spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = WorldTransformSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionPose> {
-  using Assembler = spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = CollisionPoseSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -157,7 +151,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionPose> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionExtents> {
-  using Assembler = math::Vector3Assembler<ScalarOperationT>;
+  using Assembler = Vector3Assembler<ScalarOperationT>;
   using SharedAs = CollisionExtentsSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -165,7 +159,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionExtents> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionRadius> {
-  using Assembler = math::ScalarAssembler<ScalarOperationT>;
+  using Assembler = ScalarAssembler<ScalarOperationT>;
   using SharedAs = CollisionRadiusSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -173,7 +167,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionRadius> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMargin> {
-  using Assembler = math::ScalarAssembler<ScalarOperationT>;
+  using Assembler = ScalarAssembler<ScalarOperationT>;
   using SharedAs = CollisionMarginSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -181,7 +175,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMargin> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionGroup> {
-  using Assembler = math::ActivationMaskAssembler<kCollisionGroupCount>;
+  using Assembler = ActivationMaskAssembler<kCollisionGroupCount>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName =
@@ -189,7 +183,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionGroup> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMask> {
-  using Assembler = math::ActivationMaskAssembler<kCollisionGroupCount>;
+  using Assembler = ActivationMaskAssembler<kCollisionGroupCount>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName =
@@ -197,26 +191,26 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMask> {
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldShapePose> {
-  using Assembler = spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = WorldShapePoseSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldBoundCenter> {
-  using Assembler = math::Vector3Assembler<ScalarOperationT>;
+  using Assembler = Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldBoundExtents> {
-  using Assembler = math::Vector3Assembler<ScalarOperationT>;
+  using Assembler = Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kBoundsOverlap> {
-  using Assembler = math::ActivationMaskAssembler<kLanes>;
+  using Assembler = ActivationMaskAssembler<kLanes>;
   using SharedAs = BoundsOverlapSlot;
   using Ordering = row_sets::CollisionPairs;
   using Indexing = policy::indexing::GroupIndexing<kLanes>;
@@ -231,5 +225,9 @@ static_assert(engine::spec::ViewLike<BroadPhaseView, BroadPhaseField>);
 
 using BroadPhaseTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<BroadPhaseTopology>);
+
+using BroadPhaseAlgorithm =
+    engine::Algorithm<BroadPhaseField, BroadPhaseFieldTraits>;
+static_assert(engine::AlgorithmLike<BroadPhaseAlgorithm>);
 
 }  // namespace achilles::algorithms::broad_phase

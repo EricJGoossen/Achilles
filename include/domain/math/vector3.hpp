@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <xsimd/xsimd.hpp>
 
-#include "engine/assembly/assembler.hpp"
 #include "matrix.hpp"
 #include "util/simd_ops.hpp"
 
@@ -177,10 +176,5 @@ class Vector3 {
  private:
   Matrix<T, 3, 1> data_;
 };
-
-template <typename T>
-using Vector3Assembler =
-    engine::assembly::Assembler<Vector3, T, engine::assembly::RepeatTypes<3>>;
-static_assert(engine::assembly::BatchAssemblerLike<Vector3Assembler<float>>);
 
 }  // namespace achilles::domain::math

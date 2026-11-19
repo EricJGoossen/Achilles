@@ -6,14 +6,16 @@
 #include <tuple>
 #include <type_traits>
 
+#include "algorithms/attachment_kinds/attachment_bindings.hpp"
 #include "algorithms/attachment_kinds/attachment_kinds.hpp"
-#include "algorithms/attachment_kinds/sim_input.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/attachment/attachment.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/spatial/transform.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/assembly/assembler.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
@@ -110,28 +112,28 @@ struct AttachmentFieldTraits<AttachmentField::kPublished> {
 // kName; nothing writes them after.
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualPose> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_pose";
 };
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualExtents> {
-  using Assembler = domain::math::Vector3Assembler<ScalarOperationT>;
+  using Assembler = algorithms::Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_extents";
 };
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualColor> {
-  using Assembler = domain::math::Vector3Assembler<ScalarOperationT>;
+  using Assembler = algorithms::Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_color";
 };
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualShape> {
-  using Assembler = domain::math::ScalarAssembler<ScalarOperationT>;
+  using Assembler = algorithms::ScalarAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_shape";
@@ -160,41 +162,8 @@ using AttachmentView =
     engine::view::ViewFactory<AttachmentField, AttachmentFieldTraits>;
 static_assert(engine::spec::ViewLike<AttachmentView, AttachmentField>);
 
-// The field each own input is.
-template <typename Quantity>
-inline constexpr AttachmentField kOwnFieldOf = AttachmentField::kCount;
-template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualPose> =
-    AttachmentField::kVisualPose;
-template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualExtents> =
-    AttachmentField::kVisualExtents;
-template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualColor> =
-    AttachmentField::kVisualColor;
-template <>
-inline constexpr AttachmentField kOwnFieldOf<input::VisualShape> =
-    AttachmentField::kVisualShape;
-
-// Input's own field: AttachmentInputs' entries follow kFirstInput (scene inputs
-// included -- the index, not the field, says where it's read), and an own
-// input is the field kOwnFieldOf names.
-template <typename Input>
-inline constexpr AttachmentField kInputFieldOf = static_cast<
-    AttachmentField>(static_cast<std::size_t>(AttachmentField::kFirstInput) + util::kIndexOfV<Input, AttachmentInputs>);
-template <typename Quantity>
-inline constexpr AttachmentField kInputFieldOf<OwnInput<Quantity>> =
-    kOwnFieldOf<Quantity>;
-
-// An own input's field gives its quantity's Value.
-template <typename Quantity>
-inline constexpr bool kOwnFieldGivesValue = std::is_same_v<
-    typename Quantity::Value,
-    engine::assembly::AssembledT<
-        typename AttachmentFieldTraits<kOwnFieldOf<Quantity>>::Assembler>>;
-static_assert(kOwnFieldGivesValue<input::VisualPose>);
-static_assert(kOwnFieldGivesValue<input::VisualExtents>);
-static_assert(kOwnFieldGivesValue<input::VisualColor>);
-static_assert(kOwnFieldGivesValue<input::VisualShape>);
+using AttachmentAlgorithm =
+    engine::Algorithm<AttachmentField, AttachmentFieldTraits>;
+static_assert(engine::AlgorithmLike<AttachmentAlgorithm>);
 
 }  // namespace achilles::algorithms::attachment

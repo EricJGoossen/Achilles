@@ -2,11 +2,11 @@
 
 #include <filesystem>
 
-#include "algorithms/sim_config.hpp"
+#include "interface/sim_config.hpp"
 
 namespace achilles::interface {
 
-// Loads algorithms::SimConfig from a flat YAML file -- unlike
+// Loads SimConfig from a flat YAML file -- unlike
 // interface::LoadArchetypes (ArchetypeLoadError's strict, recursive
 // `includes`-following loader), this never throws: a missing file,
 // unparsable YAML, or a malformed/absent individual field all just fall
@@ -25,6 +25,6 @@ namespace achilles::interface {
 //   base_acceleration:
 //     angular: [x, y, z]
 //     linear: [x, y, z]
-algorithms::SimConfig LoadSimConfig(const std::filesystem::path& path);
+SimConfig LoadSimConfig(const std::filesystem::path& path);
 
 }  // namespace achilles::interface

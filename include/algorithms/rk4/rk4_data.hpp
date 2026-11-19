@@ -3,13 +3,14 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/spatial/dual.hpp"
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -54,7 +55,7 @@ struct RK4FieldTraits;
 // a scene nor meaningful between ticks.
 template <>
 struct RK4FieldTraits<RK4Field::kJointSubspace> {
-  using Assembler = math::Matrix6x6Assembler<ScalarOperationT>;
+  using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -62,8 +63,7 @@ struct RK4FieldTraits<RK4Field::kJointSubspace> {
 };
 template <>
 struct RK4FieldTraits<RK4Field::kJointAcceleration> {
-  using Assembler =
-      domain::spatial::SpatialAccelerationAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -71,7 +71,7 @@ struct RK4FieldTraits<RK4Field::kJointAcceleration> {
 };
 template <>
 struct RK4FieldTraits<RK4Field::kJointPosition> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using SharedAs = JointPositionSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -79,7 +79,7 @@ struct RK4FieldTraits<RK4Field::kJointPosition> {
 };
 template <>
 struct RK4FieldTraits<RK4Field::kJointVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -87,26 +87,25 @@ struct RK4FieldTraits<RK4Field::kJointVelocity> {
 };
 template <>
 struct RK4FieldTraits<RK4Field::kStartPosition> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct RK4FieldTraits<RK4Field::kStartVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct RK4FieldTraits<RK4Field::kVelocitySum> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct RK4FieldTraits<RK4Field::kAccelerationSum> {
-  using Assembler =
-      domain::spatial::SpatialAccelerationAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
@@ -117,5 +116,8 @@ static_assert(engine::spec::ViewLike<RK4View, RK4Field>);
 
 using RK4Topology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<RK4Topology>);
+
+using RK4Algorithm = engine::Algorithm<RK4Field, RK4FieldTraits>;
+static_assert(engine::AlgorithmLike<RK4Algorithm>);
 
 }  // namespace achilles::algorithms::rk4

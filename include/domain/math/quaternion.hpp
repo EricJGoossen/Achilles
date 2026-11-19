@@ -5,7 +5,6 @@
 #include <type_traits>
 #include <xsimd/xsimd.hpp>
 
-#include "engine/assembly/assembler.hpp"
 #include "matrix.hpp"
 #include "util/simd_ops.hpp"
 #include "vector3.hpp"
@@ -275,10 +274,5 @@ class Quaternion {
  private:
   Matrix<T, 4, 1> data_;
 };
-
-template <typename T>
-using QuaternionAssembler = engine::assembly::
-    Assembler<Quaternion, T, engine::assembly::RepeatTypes<4>>;
-static_assert(engine::assembly::BatchAssemblerLike<QuaternionAssembler<float>>);
 
 }  // namespace achilles::domain::math

@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/vi/vi_ops.hpp"
 #include "util/simd_ops.hpp"
 
@@ -75,7 +75,9 @@ TEST(IntegrateVelocityOpTest, ZeroDtLeavesVelocityUnchanged) {
 // pre-existing nonzero value must still be present in the result -- proving
 // += (accumulate into whatever the View already held), not = (overwrite) --
 // see TESTING.md 9.2 on overwrite-vs-accumulate coverage.
-TEST(IntegrateVelocityOpTest, AccumulatesScaledAccelerationOntoExistingVelocity) {
+TEST(
+    IntegrateVelocityOpTest, AccumulatesScaledAccelerationOntoExistingVelocity
+) {
   Acceleration qdd(
       Vector3(B(2.0F), B(-1.0F), B(0.5F)), Vector3(B(-3.0F), B(4.0F), B(0.0F))
   );

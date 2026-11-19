@@ -8,8 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_data.hpp"
 #include "algorithms/verlet/verlet_step.hpp"
 #include "domain/archetype/archetype.hpp"
@@ -17,6 +16,7 @@
 #include "domain/layout/joint_layout.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "engine/allocation/sim_allocator.hpp"
+#include "interface/sim_config.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
 #include "policy/ordering/list_ordering.hpp"

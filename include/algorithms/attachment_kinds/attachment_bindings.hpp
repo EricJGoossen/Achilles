@@ -1,12 +1,12 @@
 // Binds each sim quantity to the field that holds it.
-// Doc: docs/code/algorithms_attachment_kinds_sim_input.md
+// Doc: docs/code/algorithms_attachment_kinds_attachment_bindings.md
 
 #pragma once
 
 #include <type_traits>
 
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/broad_phase/broad_phase_step.hpp"
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/broad_phase/broad_phase_data.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/assembly/assembler.hpp"

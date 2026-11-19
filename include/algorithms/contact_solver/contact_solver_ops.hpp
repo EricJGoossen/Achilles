@@ -3,9 +3,7 @@
 #include <array>
 
 #include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/joint_limit/joint_limit_data.hpp"
-#include "algorithms/narrow_phase/narrow_phase_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/spec/arg_data.hpp"
 #include "engine/spec/op_contract.hpp"
 
@@ -25,7 +23,6 @@ struct SolverOp {
 using GlobalScalar = math::Scalar<ScalarOperationT>;
 
 // One value per joint DOF (see joint_limit_data.hpp).
-using JointCoordinates = joint_limit::JointCoordinates;
 
 // ---------------------------------------------------------------------------
 // Once per sim
@@ -340,11 +337,9 @@ struct SetupRowsOp : SolverOp {
   };
   void operator()(
       const Vector3& normal,
-      const math::Matrix<MathematicalT, narrow_phase::kSweptBoxContactSlots, 1>&
-          distance,
-      const math::Matrix<MathematicalT, 3, narrow_phase::kSweptBoxContactSlots>&
-          point,
-      const narrow_phase::ContactActiveMask& active,
+      const math::Matrix<MathematicalT, kSweptBoxContactSlots, 1>& distance,
+      const math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>& point,
+      const ContactActiveMask& active,
       const Scalar& margin_target,
       const Scalar& margin_source,
       const Scalar& friction_target,
@@ -362,8 +357,7 @@ struct SetupRowsOp : SolverOp {
       const Acceleration& a_target,
       const Acceleration& a_source,
       EdgeDirections* edges_out,
-      math::Matrix<MathematicalT, 3, narrow_phase::kSweptBoxContactSlots>*
-          point_out,
+      math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>* point_out,
       ContactRows* reference_out,
       ContactRows* weight_out,
       ContactRows* residual_out
@@ -390,8 +384,7 @@ struct ProjectSearchOp : SolverOp {
   };
   void operator()(
       const EdgeDirections& edges,
-      const math::Matrix<MathematicalT, 3, narrow_phase::kSweptBoxContactSlots>&
-          point,
+      const math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>& point,
       const Transform& x_target,
       const Transform& x_source,
       const Acceleration& a_target,
@@ -424,8 +417,7 @@ struct ContactForceOp : SolverOp {
       const ContactRows& search,
       const ContactRows& weight,
       const EdgeDirections& edges,
-      const math::Matrix<MathematicalT, 3, narrow_phase::kSweptBoxContactSlots>&
-          point,
+      const math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>& point,
       ContactRows* residual_out,
       Force* wrench_target_out,
       Force* wrench_source_out

@@ -6,8 +6,8 @@
 #include "algorithms/attachment/attachment_data.hpp"
 #include "algorithms/attachment/attachment_ops.hpp"
 #include "algorithms/attachment_kinds/attachment_kinds.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/context/sim_context.hpp"
 #include "engine/op_invoker/algorithm_step.hpp"
@@ -19,10 +19,6 @@
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms::attachment {
-
-using AttachmentAlgorithm =
-    engine::Algorithm<AttachmentField, AttachmentFieldTraits>;
-static_assert(engine::AlgorithmLike<AttachmentAlgorithm>);
 
 // Runs every actuator on the state the tick starts from, each kind over its
 // own segment. It writes the torque half SwapTorqueStep is about to hand ABA,
@@ -112,11 +108,5 @@ struct InitStep {
     sim_state.template FlipParity<AttachmentOutputSlot>();
   }
 };
-
-// What the integrators run (integrators.hpp): each tick's actuators and
-// sensors, and the once-at-Init setup.
-using Actuation = util::TypeList<DriveStep>;
-using Sensing = util::TypeList<ReadStep>;
-using AttachmentSetup = util::TypeList<InitStep>;
 
 }  // namespace achilles::algorithms::attachment

@@ -3,14 +3,15 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -25,12 +26,8 @@
 
 namespace achilles::algorithms::joint_limit {
 
-// One value per joint DOF: row k is DOF k, column k of the joint's subspace
-// S (and component k of its qd).
-using JointCoordinates = math::Matrix<MathematicalT, 6, 1>;
-
 // The joint-limit detector: the collision pipeline's per-joint stage, run
-// alongside the broad and narrow phases (algorithms/integrators.hpp's
+// alongside the broad and narrow phases (algorithms/step_lists.hpp's
 // Collision). Where the narrow phase finds where two bodies' shapes touch,
 // this finds where a joint touches the end of its range -- MuJoCo's
 // mj_instantiateLimit for slide and hinge joints, MJX-style: one row per
@@ -98,59 +95,50 @@ struct SharedRowField : RowField<A> {
   using SharedAs = Slot;
 };
 
-using CoordinatesAssembler = math::MatrixAssembler<ScalarOperationT, 6, 1>;
-using MaskAssembler = math::ActivationMaskAssembler<6, ScalarOperationT>;
-
 // --- ABA (shared) ---
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointSubspace>
-    : SharedRowField<
-          math::Matrix6x6Assembler<ScalarOperationT>,
-          JointSubspaceSlot> {
+    : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
 };
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointPosition>
-    : SharedRowField<
-          spatial::TransformAssembler<ScalarOperationT>,
-          JointPositionSlot> {
+    : SharedRowField<TransformAssembler<ScalarOperationT>, JointPositionSlot> {
   static constexpr std::string_view kName = "joint_position";
 };
 
 // --- Per-joint limits ---
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointLimited>
-    : RowField<MaskAssembler> {
+    : RowField<JointMaskAssembler> {
   static constexpr std::string_view kName = "joint_limited";
 };
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointRangeLower>
-    : RowField<CoordinatesAssembler> {
+    : RowField<JointCoordinatesAssembler> {
   static constexpr std::string_view kName = "joint_range_lower";
 };
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointRangeUpper>
-    : RowField<CoordinatesAssembler> {
+    : RowField<JointCoordinatesAssembler> {
   static constexpr std::string_view kName = "joint_range_upper";
 };
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointLimitMargin>
-    : SharedRowField<
-          math::ScalarAssembler<ScalarOperationT>,
-          JointLimitMarginSlot> {
+    : SharedRowField<ScalarAssembler<ScalarOperationT>, JointLimitMarginSlot> {
   static constexpr std::string_view kName = "joint_limit_margin";
 };
 
 // --- Outputs ---
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitDistance>
-    : SharedRowField<CoordinatesAssembler, JointLimitDistanceSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitDistanceSlot> {};
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitSide>
-    : SharedRowField<CoordinatesAssembler, JointLimitSideSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitSideSlot> {};
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitActive>
-    : SharedRowField<MaskAssembler, JointLimitActiveSlot> {};
+    : SharedRowField<JointMaskAssembler, JointLimitActiveSlot> {};
 static_assert(engine::spec::
                   FieldTraitsLike<JointLimitField, JointLimitFieldTraits>);
 
@@ -160,5 +148,9 @@ static_assert(engine::spec::ViewLike<JointLimitView, JointLimitField>);
 
 using JointLimitTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<JointLimitTopology>);
+
+using JointLimitAlgorithm =
+    engine::Algorithm<JointLimitField, JointLimitFieldTraits>;
+static_assert(engine::AlgorithmLike<JointLimitAlgorithm>);
 
 }  // namespace achilles::algorithms::joint_limit

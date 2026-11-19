@@ -9,11 +9,15 @@ The math that operates on the data. Each algorithm has its own folder with
   scratch, outputs) and ending in `kCount`, followed by
   `static_assert(FieldEnumLike)`.
 - One `<Algo>FieldTraits<F>` specialization per field:
-  - Required: `Assembler`, built from `conventions` types, and `Layout`.
+  - Required: `Assembler`, from `sim_types.hpp`, and `Layout`.
   - Optional: `SharedAs`, `Ordering`, `Indexing` and `Buffering`.
   - `kName` only on fields loaded from `.arow` or read by sensors.
 - Then `static_assert(FieldTraitsLike)`, and the view and topology aliases,
   each with its concept check.
+- If the algorithm reads config, its own `<Algo>Config` struct of plain
+  values (`ABAConfig`).
+- The file ends with `using <Algo>Algorithm = engine::Algorithm<...>`,
+  checked with `AlgorithmLike`, so naming an algorithm needs only its data.
 - No functions, ops or metaprogramming.
 
 ## `*_ops.hpp`: math on one row group
@@ -38,14 +42,16 @@ The math that operates on the data. Each algorithm has its own folder with
 
 - Each step is a struct with `FieldEnum` and a
   `static Step(sim_state, sim_config, dt)` templated on `SimContextLike`.
+  A step that reads config takes its own `const <Algo>Config&`; every other
+  step takes `const auto&`.
 - The body fetches the view and topology, builds the ops from config, and
   makes one `engine::op_invoker::Step(Ops<OpWalk<Op, Traversal>...>)` call.
 - A step may make other engine calls, such as flipping a buffer's parity,
   but has no loops, conditions or math.
 - Traversal aliases are chosen here.
 - Steps in one algorithm may share a common base.
-- The file ends with `using <Algo>Algorithm = engine::Algorithm<...>`,
-  checked with `AlgorithmLike`.
+- No step lists: every list of steps, and every repeat count, lives in
+  `step_lists.hpp`.
 
 ## Sharing
 
@@ -58,36 +64,44 @@ The math that operates on the data. Each algorithm has its own folder with
 
 ## Top-level files
 
-- `conventions.hpp`: concrete type aliases, the lane count and shape
-  constants. Nothing else.
+- `sim_types.hpp`: the concrete types the sim runs on: the scalar and batch
+  types and lane count, the domain types at those scalars, every domain
+  type's assembler, and the shape constants. Nothing else.
 - `shared_slots.hpp`: only forward-declared tag structs, named
   `<Quantity>Slot` after the physical quantity, never after an algorithm.
   Every algorithm sharing a tag agrees on its assembler and ordering.
-- Hosting list: one `TypeList` of every hosted algorithm. An algorithm comes
-  before any that read its shared slots, because the first to name a slot
-  owns it. Hosting says what memory exists, not what runs.
-- Step lists: tick lists built only from `TypeList`, `ConcatT` and
-  `RepeatListT`, plus their repeat counts. Each tick advances the clock
+- `registry.hpp`: the hosting list, one `TypeList` of every hosted
+  algorithm. An algorithm comes before any that read its shared slots,
+  because the first to name a slot owns it. Hosting says what memory exists,
+  not what runs.
+- `step_lists.hpp`: every step list, built only from `TypeList`, `ConcatT`
+  and `RepeatListT`, plus their repeat counts. Each tick advances the clock
   exactly once, at the end.
+- `attachment_kinds/`: the glue between the attachment algorithm and the
+  rest: the registered kinds, and which field holds each sim quantity
+  (`attachment_bindings.hpp`). It names other algorithms' fields, so only
+  data files are included from it.
 - `base/`: base classes for steps and ops that several algorithms share,
   such as `EveryRowStep`.
 - `row_sets/`: orderings for rows other than one per joint, such as
   collision pairs, shared by several algorithms, plus the field-name tags
   they read.
-- Algorithm folders include only `conventions`, `shared_slots` and
-  `row_sets/` and `base/` from the top level, never the hosting or step lists. The
-  top-level files may include any algorithm.
+- Algorithm folders include only `sim_types.hpp`, `shared_slots.hpp`,
+  `row_sets/`, `base/` and `attachment_kinds/` from the top level, never the
+  hosting or step lists. The top-level files may include any algorithm.
+- The whole sim's config and the integrator choice live in `interface/`
+  (`sim_config.hpp`, `integrator.hpp`), not here.
 
 ## Concrete types
 
-`conventions.hpp` sets every concrete data type, so changing a scalar or
+`sim_types.hpp` sets every concrete data type, so changing a scalar or
 vector type across the sim is a one-line edit. `domain` and `engine` stay
 templated on these types.
 
 ## Constants
 
 - Shape constants, which size fields or set memory layout (contact slots,
-  collision group count), go in `conventions.hpp`.
+  collision group count), go in `sim_types.hpp`.
 - Repeat counts, which say how many times a step list repeats a stage
   (solver iterations), go in the top-level step-list file, next to the list
   that repeats.

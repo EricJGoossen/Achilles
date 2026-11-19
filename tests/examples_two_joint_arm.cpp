@@ -46,10 +46,11 @@
 
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/integrators.hpp"
+#include "algorithms/sim_types.hpp"
+#include "algorithms/step_lists.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/topology/joint_topology.hpp"
+#include "interface/integrator.hpp"
 #include "interface/sim_config_loader.hpp"
 #include "interface/simulation.hpp"
 #include "policy/ordering/base_ordering.hpp"
@@ -565,9 +566,7 @@ namespace {
 // trajectory looks like.
 Simulation::Integrator LongHorizonIntegratorFromEnv() {
   const char* name = std::getenv("ACHILLES_LONG_HORIZON_INTEGRATOR");
-  return achilles::algorithms::IntegratorFromName(
-             name != nullptr ? name : "rk4"
-  )
+  return achilles::interface::IntegratorFromName(name != nullptr ? name : "rk4")
       .value_or(Simulation::Integrator::kRungeKutta4);
 }
 
@@ -840,7 +839,7 @@ TEST(
     double slope = TrendSlope(window_means);
     double fitted_total_rise = slope * static_cast<double>(kWindowCount - 1);
 
-    const auto integrator_name = achilles::algorithms::NameOf(integrator);
+    const auto integrator_name = achilles::interface::NameOf(integrator);
     std::printf(
         "\n  %s (integrator=%.*s, horizon=%.0fs, %zu ticks)\n",
         label,

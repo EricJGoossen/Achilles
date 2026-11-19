@@ -3,7 +3,8 @@
 #include <array>
 
 #include "algorithms/clock/clock_data.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/clock/clock_ops.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/clock/sim_clock.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/context/sim_context.hpp"
@@ -24,32 +25,8 @@
 
 namespace achilles::algorithms::clock {
 
-using ClockAlgorithm = engine::Algorithm<ClockField, ClockFieldTraits>;
-static_assert(engine::AlgorithmLike<ClockAlgorithm>);
-
-struct AdvanceClockOp {
-  using FieldEnum = ClockField;
-  using ArgData = engine::spec::ArgData<FieldEnum>;
-  using ArgIndex = engine::spec::ArgIndex;
-
-  explicit AdvanceClockOp(ScalarOperationT dt) : dt_(dt) {}
-
-  static constexpr std::array<ArgData, 0> kInputs = {};
-  static constexpr std::array<ArgData, 1> kOutputs = {
-      ArgData{ClockField::kClock, ArgIndex::kTarget},
-  };
-
-  void operator()(domain::clock::SimClock* clock) const {
-    domain::clock::Advance(clock, dt_);
-  }
-
- private:
-  ScalarOperationT dt_;
-};
-static_assert(engine::spec::OpLike<AdvanceClockOp>);
-
 // Ends a tick: the state has reached the time the tick took it to. Last in
-// every integrator's list (integrators.hpp), so everything in the tick reads
+// every integrator's list (step_lists.hpp), so everything in the tick reads
 // the time it started from, and a tick that throws doesn't count.
 struct TickStep {
   using FieldEnum = ClockField;

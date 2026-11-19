@@ -1,10 +1,9 @@
 #pragma once
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_ops.hpp"
 #include "algorithms/row_sets/collision_pairs.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/pair_topology.hpp"
 #include "engine/algorithm.hpp"
@@ -49,9 +48,7 @@ struct NarrowPhaseStep {
 
   template <engine::context::SimContextLike SimStateT>
   static void Step(
-      const SimStateT& sim_state,
-      const SimConfig& sim_config,
-      ScalarOperationT dt
+      const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
   ) {
     (void)sim_config;
     (void)dt;
@@ -73,9 +70,5 @@ struct NarrowPhaseStep {
     );
   }
 };
-
-using NarrowPhaseAlgorithm =
-    engine::Algorithm<NarrowPhaseField, NarrowPhaseFieldTraits>;
-static_assert(engine::AlgorithmLike<NarrowPhaseAlgorithm>);
 
 }  // namespace achilles::algorithms::narrow_phase

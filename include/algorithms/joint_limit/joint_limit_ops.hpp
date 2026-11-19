@@ -2,8 +2,8 @@
 
 #include <array>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/spec/arg_data.hpp"
 #include "engine/spec/op_contract.hpp"
 

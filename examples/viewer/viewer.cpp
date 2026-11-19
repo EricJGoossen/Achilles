@@ -32,7 +32,7 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/integrators.hpp"
+#include "algorithms/step_lists.hpp"
 #include "display/renderer.hpp"
 #include "display/views/camera/camera_view.hpp"
 #include "display/views/lidar_view.hpp"
@@ -41,6 +41,7 @@
 #include "domain/attachment/attachment_contract.hpp"
 #include "domain/sensing/camera.hpp"
 #include "domain/sensing/lidar.hpp"
+#include "interface/integrator.hpp"
 #include "interface/simulation.hpp"
 
 namespace {
@@ -59,8 +60,8 @@ struct Args {
 // Every --integrator name, joined by `separator`.
 void PrintIntegratorNames(std::ostream& out, std::string_view separator) {
   std::string_view between;
-  for (const achilles::algorithms::IntegratorEntry& entry :
-       achilles::algorithms::kIntegrators) {
+  for (const achilles::interface::IntegratorEntry& entry :
+       achilles::interface::kIntegrators) {
     out << between << entry.name;
     between = separator;
   }
@@ -79,7 +80,7 @@ std::optional<Args> ParseArgs(int argc, char** argv) {
       args.seconds = std::strtof(argv_span[++i], nullptr);
     } else if (arg == "--integrator" && has_value) {
       const std::optional<Simulation::Integrator> integrator =
-          achilles::algorithms::IntegratorFromName(argv_span[++i]);
+          achilles::interface::IntegratorFromName(argv_span[++i]);
       if (!integrator.has_value()) {
         std::cerr << "viewer: --integrator must be one of ";
         PrintIntegratorNames(std::cerr, ", ");

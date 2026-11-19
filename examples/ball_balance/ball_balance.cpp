@@ -46,7 +46,7 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "display/renderer.hpp"
 #include "display/views/reading_view.hpp"
 #include "interface/attachment_handle.hpp"

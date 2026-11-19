@@ -35,8 +35,8 @@ LAYERED = ["domain", "policy", "engine"]
 SKIPPED = {"display"}
 # Shared top-level folders in algorithms/ that algorithm folders may
 # include, and top-level files they may include.
-SHARED_FOLDERS = {"row_sets", "base"}
-SHARED_FILES = {"conventions.hpp", "shared_slots.hpp"}
+SHARED_FOLDERS = {"row_sets", "base", "attachment_kinds"}
+SHARED_FILES = {"sim_types.hpp", "shared_slots.hpp"}
 
 SOURCE_SUFFIXES = (".hpp", ".h", ".cpp", ".hpp.in")
 
@@ -301,7 +301,7 @@ def check_algorithm_includes(r, text, algorithms, f):
         elif target.parts[2] != mine and target.parts[2] not in \
                 SHARED_FOLDERS:
             what = "another algorithm" if target.parts[2] in algorithms \
-                else "a top-level folder other than row_sets/ or base/"
+                else "a top-level folder other than row_sets/, base/ or attachment_kinds/"
             f.add("algorithm-includes", r, number,
                   f"includes {what}: {target}")
 

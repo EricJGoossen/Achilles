@@ -12,7 +12,7 @@ their defaults and every declared policy is checked against its concept.
 - Used by `sim_allocator.hpp` to size and place blocks, by `view_factory.hpp`
   to build each field's `FieldBinding`, and by `sim_context.hpp` to collect
   orderings and buffer groups.
-- `algorithms/attachment_kinds/sim_input.hpp` uses the same aliases to read
+- `algorithms/attachment_kinds/attachment_bindings.hpp` uses the same aliases to read
   another algorithm's field policies.
 
 ## Invariants

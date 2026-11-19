@@ -13,7 +13,6 @@
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "dual.hpp"
-#include "engine/assembly/assembler.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::domain::spatial {
@@ -328,18 +327,6 @@ class Inertia {
   std::array<T, kNumInertiaElements> inertias_;
 };
 
-// Field order matches the (mass, h, Ixx, Iyy, Izz, Ixy, Ixz, Iyz)
-// constructor -- Inertia::ToTuple() must agree with it for Read/Write to
-// round-trip through this Assembler correctly.
-template <typename T>
-using InertiaAssembler = engine::assembly::Assembler<
-    Inertia,
-    T,
-    T,
-    math::Vector3Assembler<T>,
-    engine::assembly::RepeatTypes<6>>;
-static_assert(engine::assembly::BatchAssemblerLike<InertiaAssembler<float>>);
-
 template <util::ArithmeticLike T, bool Inverted>
 class InertiaOperator {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -564,18 +551,5 @@ template <typename T>
 using ArticulatedInertiaOperator = InertiaOperator<T, false>;
 template <typename T>
 using InvertedArticulatedInertiaOperator = InertiaOperator<T, true>;
-
-template <typename T>
-using InertiaOperatorAssembler = engine::
-    Assembler<ArticulatedInertiaOperator, T, math::Matrix6x6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              InertiaOperatorAssembler<float>>);
-template <typename T>
-using InvertedInertiaOperatorAssembler = engine::assembly::Assembler<
-    InvertedArticulatedInertiaOperator,
-    T,
-    math::Matrix6x6Assembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<
-              InvertedInertiaOperatorAssembler<float>>);
 
 }  // namespace achilles::domain::spatial

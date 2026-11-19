@@ -8,9 +8,9 @@
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_step.hpp"
+#include "algorithms/sim_types.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
 #include "policy/ordering/list_ordering.hpp"
@@ -200,7 +200,7 @@ TEST(ContactSolverData, NarrowPhaseContactsAliasTheNarrowPhases) {
   narrow_view.Store<NarrowPhaseField::kContactPoint, B>(pair, point);
   narrow_view.Store<NarrowPhaseField::kContactNormal, B>(pair, normal);
   narrow_view.Store<NarrowPhaseField::kContactActive, std::int32_t>(
-      pair, narrow_phase::ContactActiveMask(std::int32_t{0b101})
+      pair, ContactActiveMask(std::int32_t{0b101})
   );
 
   EXPECT_FLOAT_EQ(

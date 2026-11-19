@@ -19,7 +19,7 @@ namespace achilles::algorithms::base {
 // needs from config and dt, and inherits FieldEnum and Step from here:
 //
 //   struct VIStep : base::EveryRowStep<VIStep, VIAlgorithm> {
-//     static auto MakeOps(const SimConfig&, ScalarOperationT dt) {
+//     static auto MakeOps(const auto&, ScalarOperationT dt) {
 //       return engine::op_invoker::Ops<OpWalk<IntegrateVelocityOp, Linear>>{
 //           IntegrateVelocityOp(dt)};
 //     }

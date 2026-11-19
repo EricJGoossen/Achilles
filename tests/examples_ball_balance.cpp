@@ -24,7 +24,7 @@
 #include "achilles/build_config.hpp"
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "domain/spatial/transform.hpp"
 #include "interface/attachment_handle.hpp"

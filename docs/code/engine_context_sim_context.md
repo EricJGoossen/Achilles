@@ -12,7 +12,7 @@ parity per buffer group. Also runs step lists.
   `UsedOrderingsFor`, `UsedBufferGroupsFor` and `TopologyTupleFor`.
 - Steps reach their data with `ViewFor<View>()` and
   `TopologyFor<Policy>()`, and swap buffers with `FlipParity<Group>()`.
-- `algorithms/integrators.hpp` names `RegisteredSimContext` and calls
+- `algorithms/step_lists.hpp` names `RegisteredSimContext` and calls
   `Step<StepList>(dt, config)`.
 - `interface::Simulation` holds one, and handles hold views taken from it.
 

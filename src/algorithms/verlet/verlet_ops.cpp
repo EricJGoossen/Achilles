@@ -1,6 +1,6 @@
 #include "algorithms/verlet/verlet_ops.hpp"
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 
 namespace achilles::algorithms::verlet {
 

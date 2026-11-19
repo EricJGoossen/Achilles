@@ -3,13 +3,14 @@
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/spatial/dual.hpp"
 #include "domain/spatial/transform.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
@@ -53,7 +54,7 @@ struct MidpointFieldTraits;
 // meaningful between ticks.
 template <>
 struct MidpointFieldTraits<MidpointField::kJointSubspace> {
-  using Assembler = math::Matrix6x6Assembler<ScalarOperationT>;
+  using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -61,8 +62,7 @@ struct MidpointFieldTraits<MidpointField::kJointSubspace> {
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kJointAcceleration> {
-  using Assembler =
-      domain::spatial::SpatialAccelerationAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -70,7 +70,7 @@ struct MidpointFieldTraits<MidpointField::kJointAcceleration> {
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kJointPosition> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using SharedAs = JointPositionSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -78,7 +78,7 @@ struct MidpointFieldTraits<MidpointField::kJointPosition> {
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kJointVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
@@ -86,19 +86,19 @@ struct MidpointFieldTraits<MidpointField::kJointVelocity> {
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kStartPosition> {
-  using Assembler = domain::spatial::TransformAssembler<ScalarOperationT>;
+  using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kStartVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
 template <>
 struct MidpointFieldTraits<MidpointField::kNextVelocity> {
-  using Assembler = domain::spatial::SpatialVelocityAssembler<ScalarOperationT>;
+  using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
@@ -111,5 +111,8 @@ static_assert(engine::spec::ViewLike<MidpointView, MidpointField>);
 
 using MidpointTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<MidpointTopology>);
+
+using MidpointAlgorithm = engine::Algorithm<MidpointField, MidpointFieldTraits>;
+static_assert(engine::AlgorithmLike<MidpointAlgorithm>);
 
 }  // namespace achilles::algorithms::midpoint

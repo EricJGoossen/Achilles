@@ -2,8 +2,8 @@
 
 #include <filesystem>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/sim_config_loader.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
@@ -11,11 +11,11 @@
 using achilles::algorithms::Acceleration;
 using achilles::algorithms::BatchOperationT;
 using achilles::algorithms::Quaternion;
-using achilles::algorithms::SimConfig;
 using achilles::algorithms::Transform;
-using achilles::algorithms::Velocity;
 using achilles::algorithms::Vector3;
+using achilles::algorithms::Velocity;
 using achilles::interface::LoadSimConfig;
+using achilles::interface::SimConfig;
 using achilles::test_support::TempDir;
 using achilles::util::AllTrue;
 
@@ -28,7 +28,8 @@ namespace {
 ::testing::AssertionResult ConfigApprox(
     const SimConfig& actual, const SimConfig& expected
 ) {
-  if (!AllTrue(actual.world_base_transform.IsApprox(expected.world_base_transform)
+  if (!AllTrue(
+          actual.world_base_transform.IsApprox(expected.world_base_transform)
       )) {
     return ::testing::AssertionFailure() << "world_base_transform mismatch";
   }
@@ -56,7 +57,8 @@ TEST(SimConfigLoader, MissingFileFallsBackToDefault) {
 // file does, not throw or propagate a yaml-cpp parse error.
 TEST(SimConfigLoader, UnparsableYamlFallsBackToDefault) {
   TempDir dir;
-  std::filesystem::path file = dir.Write("bad.yaml", "not: [valid: yaml: at: all");
+  std::filesystem::path file =
+      dir.Write("bad.yaml", "not: [valid: yaml: at: all");
 
   SimConfig config = LoadSimConfig(file);
 
@@ -94,7 +96,9 @@ base_acceleration:
 
   SimConfig expected;
   expected.world_base_transform = Transform(
-      Vector3(BatchOperationT(1.0F), BatchOperationT(2.0F), BatchOperationT(3.0F)),
+      Vector3(
+          BatchOperationT(1.0F), BatchOperationT(2.0F), BatchOperationT(3.0F)
+      ),
       Quaternion(
           BatchOperationT(0.0F),
           BatchOperationT(1.0F),
@@ -103,12 +107,18 @@ base_acceleration:
       )
   );
   expected.base_velocity = Velocity(
-      Vector3(BatchOperationT(0.1F), BatchOperationT(0.2F), BatchOperationT(0.3F)),
-      Vector3(BatchOperationT(1.0F), BatchOperationT(0.0F), BatchOperationT(0.0F))
+      Vector3(
+          BatchOperationT(0.1F), BatchOperationT(0.2F), BatchOperationT(0.3F)
+      ),
+      Vector3(
+          BatchOperationT(1.0F), BatchOperationT(0.0F), BatchOperationT(0.0F)
+      )
   );
   expected.base_acceleration = Acceleration(
       Vector3::Zero(),
-      Vector3(BatchOperationT(0.0F), BatchOperationT(0.0F), BatchOperationT(-9.8F))
+      Vector3(
+          BatchOperationT(0.0F), BatchOperationT(0.0F), BatchOperationT(-9.8F)
+      )
   );
 
   EXPECT_TRUE(ConfigApprox(config, expected));
@@ -132,7 +142,9 @@ base_velocity:
   SimConfig expected;
   expected.base_velocity = Velocity(
       Vector3::Zero(),
-      Vector3(BatchOperationT(5.0F), BatchOperationT(0.0F), BatchOperationT(0.0F))
+      Vector3(
+          BatchOperationT(5.0F), BatchOperationT(0.0F), BatchOperationT(0.0F)
+      )
   );
 
   EXPECT_TRUE(ConfigApprox(config, expected));

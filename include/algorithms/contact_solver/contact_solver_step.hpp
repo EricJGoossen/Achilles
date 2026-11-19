@@ -5,9 +5,8 @@
 
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_ops.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/row_sets/collision_pairs.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "domain/topology/pair_topology.hpp"
 #include "engine/algorithm.hpp"
@@ -42,7 +41,7 @@ using Global = policy::traversal::GlobalTraversal;
 // (row_sets/collision_pairs.hpp), of whatever Ops Derived::MakeOps returns --
 // tree, linear, pair and global passes alike: the body passes walk the first,
 // the pair passes the second. The Steps below are the solver's own stages; how
-// often each runs is the tick's step list (algorithms/integrators.hpp), never a
+// often each runs is the tick's step list (algorithms/step_lists.hpp), never a
 // loop in here.
 template <typename Derived>
 struct SolverStep {
@@ -50,9 +49,7 @@ struct SolverStep {
 
   template <engine::context::SimContextLike SimStateT>
   static void Step(
-      const SimStateT& sim_state,
-      const SimConfig& sim_config,
-      ScalarOperationT dt
+      const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
   ) {
     const auto view = sim_state.template ViewFor<ContactSolverView>();
     const ContactSolverTopology& topology =
@@ -71,8 +68,7 @@ using engine::op_invoker::OpWalk;
 // setInertia0): every body's inverse inertia, body_invweight0 and
 // dof_invweight0.
 struct InvWeightStep : SolverStep<InvWeightStep> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<ComputeInverseInertiaOp, ForwardBatched>>{
         ComputeInverseInertiaOp{}
@@ -87,7 +83,7 @@ struct InvWeightStep : SolverStep<InvWeightStep> {
 // search = qacc_warm - qacc_smooth, for the UpdateStep that follows to step
 // to.
 struct SetupStep : SolverStep<SetupStep> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     return engine::op_invoker::Ops<
         OpWalk<BeginSolveOp, LinearBatched>,
         OpWalk<
@@ -124,8 +120,7 @@ struct SetupStep : SolverStep<SetupStep> {
 // The search direction's M search and J search, and the Gauss half of the
 // line search's quadratic, then a fresh line search from alpha = 0.
 struct DirectionStep : SolverStep<DirectionStep> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<
             ApplyInertiaForwardOp<ContactSolverField::kSearch>,
@@ -148,8 +143,7 @@ struct DirectionStep : SolverStep<DirectionStep> {
 // One Newton step of the line search: the rows' slope and curvature at the
 // current alpha, then alpha's update.
 struct LineSearchStep : SolverStep<LineSearchStep> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<LineSearchRowsOp, PairBatched>,
         OpWalk<LineSearchLimitsOp, LinearBatched>,
@@ -166,8 +160,7 @@ struct LineSearchStep : SolverStep<LineSearchStep> {
 // M^-1 of it, and the conjugate direction (steepest descent right after
 // SetupStep).
 struct UpdateStep : SolverStep<UpdateStep> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<StepJointOp, LinearBatched>,
         OpWalk<StepBodyAccelerationOp, LinearBatched>,
@@ -197,30 +190,11 @@ struct UpdateStep : SolverStep<UpdateStep> {
 
 // Hands the constrained qacc back to ABA's qdd.
 struct FinishStep : SolverStep<FinishStep> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<OpWalk<FinishSolveOp, LinearBatched>>{
         FinishSolveOp{}
     };
   }
 };
-
-// One CG iteration (mj_solPrimal's loop body): the direction, the line
-// search along it, and the step.
-using Iteration = util::ConcatT<
-    util::TypeList<DirectionStep>,
-    util::RepeatListT<util::TypeList<LineSearchStep>, kLineSearchIterations>,
-    util::TypeList<UpdateStep>>;
-
-// The whole solve, for a tick's step list: set up, take the warmstart (or
-// not), kContactSolverIterations iterations, hand qacc back.
-using Solve = util::ConcatT<
-    util::TypeList<SetupStep, UpdateStep>,
-    util::RepeatListT<Iteration, kContactSolverIterations>,
-    util::TypeList<FinishStep>>;
-
-using ContactSolverAlgorithm =
-    engine::Algorithm<ContactSolverField, ContactSolverFieldTraits>;
-static_assert(engine::AlgorithmLike<ContactSolverAlgorithm>);
 
 }  // namespace achilles::algorithms::contact_solver

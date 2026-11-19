@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <xsimd/xsimd.hpp>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/joint_limit/joint_limit_ops.hpp"
+#include "algorithms/sim_types.hpp"
 #include "support/simd_test_helpers.hpp"
 #include "util/simd_ops.hpp"
 
@@ -73,23 +73,25 @@ Rows Detect(
     float margin
 ) {
   Rows rows;
-  DetectJointLimitOp{}(
-      s,
-      q,
-      limited,
-      range.lower,
-      range.upper,
-      Scalar(B(margin)),
-      &rows.distance,
-      &rows.side,
-      &rows.active
-  );
+  DetectJointLimitOp{
+  }(s,
+    q,
+    limited,
+    range.lower,
+    range.upper,
+    Scalar(B(margin)),
+    &rows.distance,
+    &rows.side,
+    &rows.active);
   return rows;
 }
 
 Rows DetectHinge(float angle, float margin = 0.0F) {
   return Detect(
-      HingeZ(), RotationAboutZ(B(angle)), LimitedOn(0), RangeOn(0, -1.0F, 1.0F),
+      HingeZ(),
+      RotationAboutZ(B(angle)),
+      LimitedOn(0),
+      RangeOn(0, -1.0F, 1.0F),
       margin
   );
 }
@@ -142,7 +144,10 @@ TEST(DetectJointLimitOp, MarginActivatesBeforeTheEndIsReached) {
 // exactly on its end with no margin isn't yet a row.
 TEST(DetectJointLimitOp, ExactlyAtTheEndWithNoMarginIsInactive) {
   Rows rows = Detect(
-      HingeZ(), RotationAboutZ(B(0.0F)), LimitedOn(0), RangeOn(0, 0.0F, 1.0F),
+      HingeZ(),
+      RotationAboutZ(B(0.0F)),
+      LimitedOn(0),
+      RangeOn(0, 0.0F, 1.0F),
       0.0F
   );
   EXPECT_FLOAT_EQ(rows.distance[0].get(0), 0.0F);
@@ -153,8 +158,11 @@ TEST(DetectJointLimitOp, ExactlyAtTheEndWithNoMarginIsInactive) {
 // the zero-fill default (no joint_limited) must mean "no limits".
 TEST(DetectJointLimitOp, UnlimitedDofIsNeverActive) {
   Rows rows = Detect(
-      HingeZ(), RotationAboutZ(B(2.0F)), Mat6Mask::Zero(),
-      RangeOn(0, -1.0F, 1.0F), 0.1F
+      HingeZ(),
+      RotationAboutZ(B(2.0F)),
+      Mat6Mask::Zero(),
+      RangeOn(0, -1.0F, 1.0F),
+      0.1F
   );
   EXPECT_LT(rows.distance[0].get(0), 0.0F);
   EXPECT_EQ(rows.active.AsStorage().get(0), 0);
@@ -172,8 +180,11 @@ TEST(DetectJointLimitOp, DofIndexIsTheSubspaceColumn) {
   range.lower[1] = B(-0.5F);
   range.upper[1] = B(0.5F);
   Rows rows = Detect(
-      s, RotationAboutZ(B(0.6F)),
-      Mat6Mask(MaskBits(std::int32_t{0b11})), range, 0.0F
+      s,
+      RotationAboutZ(B(0.6F)),
+      Mat6Mask(MaskBits(std::int32_t{0b11})),
+      range,
+      0.0F
   );
 
   EXPECT_NEAR(rows.distance[1].get(0), -0.1F, 1e-5F);
@@ -199,8 +210,11 @@ TEST(DetectJointLimitOp, SlideJointLimitsItsTranslation) {
 // get their own distances and their own active bits.
 TEST(DetectJointLimitOp, EachLaneIsDetectedIndependently) {
   Rows rows = Detect(
-      HingeZ(), RotationAboutZ(MakeBatch({0.0F, 1.5F, -1.5F, 0.95F})),
-      LimitedOn(0), RangeOn(0, -1.0F, 1.0F), 0.1F
+      HingeZ(),
+      RotationAboutZ(MakeBatch({0.0F, 1.5F, -1.5F, 0.95F})),
+      LimitedOn(0),
+      RangeOn(0, -1.0F, 1.0F),
+      0.1F
   );
 
   EXPECT_FALSE(Active(rows, 0, 0));
@@ -219,7 +233,8 @@ TEST(DetectJointLimitOp, ZeroFilledPaddingRowIsFiniteAndInactive) {
   Transform zero_q(
       Vector3::Zero(), Quaternion(B(0.0F), B(0.0F), B(0.0F), B(0.0F))
   );
-  Rows rows = Detect(MotionSubspace::Zero(), zero_q, Mat6Mask::Zero(), Range{}, 0.0F);
+  Rows rows =
+      Detect(MotionSubspace::Zero(), zero_q, Mat6Mask::Zero(), Range{}, 0.0F);
 
   for (std::size_t k = 0; k < 6; ++k) {
     EXPECT_FALSE(std::isnan(rows.distance[k].get(0)));

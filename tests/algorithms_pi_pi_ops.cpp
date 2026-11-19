@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/pi/pi_ops.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 // IntegratePositionOp wires S*qd (lifting a joint's generalized velocity
@@ -85,8 +85,7 @@ TEST(IntegratePositionOpTest, ZeroVelocityLeavesPositionUnchanged) {
   IntegratePositionOp op(0.5F);
   op(RevoluteZSubspace(), Velocity::Zero(), &x_out);
 
-  EXPECT_TRUE(BatchTrue(x_out.Translation().IsApprox(x_initial.Translation()))
-  );
+  EXPECT_TRUE(BatchTrue(x_out.Translation().IsApprox(x_initial.Translation())));
   EXPECT_TRUE(BatchTrue(x_out.Rotation().IsApprox(x_initial.Rotation())));
 }
 
@@ -103,8 +102,7 @@ TEST(IntegratePositionOpTest, ZeroDtLeavesPositionUnchanged) {
   IntegratePositionOp op(0.0F);
   op(RevoluteZSubspace(), qd, &x_out);
 
-  EXPECT_TRUE(BatchTrue(x_out.Translation().IsApprox(x_initial.Translation()))
-  );
+  EXPECT_TRUE(BatchTrue(x_out.Translation().IsApprox(x_initial.Translation())));
   EXPECT_TRUE(BatchTrue(x_out.Rotation().IsApprox(x_initial.Rotation())));
 }
 
@@ -112,7 +110,9 @@ TEST(IntegratePositionOpTest, ZeroDtLeavesPositionUnchanged) {
 // independently via Transform::Exp/operator* (each already unit-tested on
 // its own in domain_spatial_transform.cpp) rather than re-typing
 // IntegratePositionOp's own expression.
-TEST(IntegratePositionOpTest, SingleAxisRotationMatchesIndependentRecomputation) {
+TEST(
+    IntegratePositionOpTest, SingleAxisRotationMatchesIndependentRecomputation
+) {
   Matrix6x6 s = RevoluteZSubspace();
   Vector6 qd_coords(B(0.4F), B(0.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F));
   Velocity qd(qd_coords);
@@ -156,9 +156,9 @@ TEST(IntegratePositionOpTest, ComposesOntoExistingPoseRatherThanOverwriting) {
   EXPECT_TRUE(BatchTrue(x_out.Rotation().IsApprox(expected.Rotation())));
   // And, separately: the result must actually have moved from x_initial --
   // proving this isn't accidentally passing by leaving x_out untouched.
-  EXPECT_FALSE(achilles::util::AllTrue(
-      x_out.Rotation().IsApprox(x_initial.Rotation())
-  ));
+  EXPECT_FALSE(
+      achilles::util::AllTrue(x_out.Rotation().IsApprox(x_initial.Rotation()))
+  );
 }
 
 // The regression this file exists to catch: two sequential steps that
@@ -185,12 +185,12 @@ TEST(IntegratePositionOpTest, SequentialStepsAboutDifferentAxesComposeNotAdd) {
   op(identity, Velocity(x_axis_turn, Vector3::Zero()), &x_out);
   op(identity, Velocity(y_axis_turn, Vector3::Zero()), &x_out);
 
-  Transform correctly_composed = Transform::Identity() *
-                                  Transform::Exp(Velocity(x_axis_turn, Vector3::Zero()) * dt) *
-                                  Transform::Exp(Velocity(y_axis_turn, Vector3::Zero()) * dt);
-  Transform naively_summed = Transform::Exp(
-      Velocity(x_axis_turn + y_axis_turn, Vector3::Zero()) * dt
-  );
+  Transform correctly_composed =
+      Transform::Identity() *
+      Transform::Exp(Velocity(x_axis_turn, Vector3::Zero()) * dt) *
+      Transform::Exp(Velocity(y_axis_turn, Vector3::Zero()) * dt);
+  Transform naively_summed =
+      Transform::Exp(Velocity(x_axis_turn + y_axis_turn, Vector3::Zero()) * dt);
 
   EXPECT_TRUE(BatchTrue(x_out.Rotation().IsApprox(correctly_composed.Rotation())
   ));
@@ -232,7 +232,8 @@ TEST(IntegratePositionOpTest, PureTranslationMatchesIndependentRecomputation) {
 // operator*'s `rotation_.Rotate(other.translation_) + translation_`)
 // rather than naively adding translations across two different frames.
 TEST(
-    IntegratePositionOpTest, TranslationIncrementIsRotatedIntoExistingOrientation
+    IntegratePositionOpTest,
+    TranslationIncrementIsRotatedIntoExistingOrientation
 ) {
   Matrix6x6 s = PrismaticXSubspace();
   // A 90-degree yaw: local X now points along world -Y... concretely,
@@ -240,7 +241,9 @@ TEST(
   // fact this test only depends on, not re-derives -- rotation semantics
   // are domain_math_quaternion.cpp's job).
   constexpr float kHalfPi = 1.5707963267948966F;
-  Transform x_initial(Vector3::Zero(), Quaternion::Exp(Vector3(B(0.0F), B(0.0F), B(kHalfPi))));
+  Transform x_initial(
+      Vector3::Zero(), Quaternion::Exp(Vector3(B(0.0F), B(0.0F), B(kHalfPi)))
+  );
   Vector6 qd_coords(B(2.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F));
   Velocity qd(qd_coords);
   B dt(0.5F);
@@ -257,9 +260,9 @@ TEST(
   );
 
   EXPECT_TRUE(BatchTrue(x_out.Translation().IsApprox(expected.Translation())));
-  EXPECT_FALSE(achilles::util::AllTrue(x_out.Translation().IsApprox(
-      wrong_naive_world_frame_add.Translation()
-  )));
+  EXPECT_FALSE(achilles::util::AllTrue(
+      x_out.Translation().IsApprox(wrong_naive_world_frame_add.Translation())
+  ));
 }
 
 // A 2-DOF joint with BOTH of its subspace columns active in the same call
@@ -309,7 +312,9 @@ TEST(
 // different-axes case above, a twist and its own negation always
 // commute), so composing both in sequence must cancel regardless of how
 // large w or dt is.
-TEST(IntegratePositionOpTest, ForwardThenBackwardVelocityReturnsToOriginalPose) {
+TEST(
+    IntegratePositionOpTest, ForwardThenBackwardVelocityReturnsToOriginalPose
+) {
   Matrix6x6 s = RevoluteZSubspace();
   Transform x_initial(
       Vector3(B(1.0F), B(2.0F), B(3.0F)),

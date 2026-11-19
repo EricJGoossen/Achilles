@@ -231,20 +231,18 @@ policies share. A base class exists only where they share logic.
 
 ## `include/algorithms/`
 
-- `conventions.hpp`: the concrete types and lane count.
+- `sim_types.hpp`: the concrete types: scalar, batch, lane count, the domain
+  types at those, every domain type's assembler, and the shape constants.
 - `shared_slots.hpp`: the shared-slot tags.
-- `physics_algorithms.hpp`: the hosting list of physics algorithms.
-- `registry.hpp`: the full hosting list: physics, then attachments.
-- `integrators.hpp`: the tick lists, the setup list and integrator
-  selection.
-- `sim_config.hpp`: whole-sim config: base transform, velocity and
-  acceleration.
+- `registry.hpp`: the hosting list: every algorithm the sim hosts.
+- `step_lists.hpp`: every tick list, the setup list, and the lists inside
+  them.
 - `base/every_row_step.hpp`: a base for steps that run over every row.
 - `row_sets/collision_pairs.hpp`: the collision pair row set.
 - `attachment_kinds/attachment_kinds.hpp`: the registered sensor and
   actuator kinds.
-- `attachment_kinds/sim_input.hpp`: binds each sim quantity to the field
-  that holds it.
+- `attachment_kinds/attachment_bindings.hpp`: binds each sim quantity to the
+  field that holds it.
 
 ### Algorithms
 
@@ -253,8 +251,8 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 
 - `aba/`: articulated-body dynamics: joint accelerations from state and
   torque. Also swaps the actuator torque buffer.
-- `vi/`: velocity integration.
-- `pi/`: position integration on SE(3).
+- `euler/`: semi-implicit Euler: the velocity kick, then the position update
+  on SE(3).
 - `verlet/`: velocity Verlet stages.
 - `midpoint/`: implicit midpoint stages.
 - `rk4/`: Runge-Kutta 4 stages.
@@ -263,13 +261,15 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 - `joint_limit/`: joint limit rows.
 - `contact_solver/`: the soft-constraint contact solver (MuJoCo-style CG).
 - `attachment/`: runs every sensor and actuator kind. Ops are header-only.
-- `clock/`: advances the sim clock at the end of each tick. Data and step
-  only.
+- `clock/`: advances the sim clock at the end of each tick.
 
 ## `include/interface/`
 
 - `simulation.hpp`: the `Simulation` object: load, init, step, and handle
   lookups.
+- `sim_config.hpp`: the whole sim's config, deriving from each algorithm's.
+- `integrator.hpp`: the integrator choices, their names, and the step
+  function each resolves to.
 - `archetype_loader.hpp` `(.cpp)`: loads `.arow` files into archetypes.
 - `sim_config_loader.hpp` `(.cpp)`: loads `sim_config.yaml`.
 - `attachments.hpp`: configures every declared sensor and actuator at init.

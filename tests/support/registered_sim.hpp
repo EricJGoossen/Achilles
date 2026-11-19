@@ -8,13 +8,13 @@
 #include <string>
 #include <vector>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/registry.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
+#include "interface/sim_config.hpp"
 #include "temp_dir.hpp"
 
 namespace achilles::test_support {
@@ -88,10 +88,10 @@ inline constexpr double kPendulumIzz = 0.26;
 inline constexpr double kPendulumK = 0.5 * 9.8 / kPendulumIzz;
 
 // Gravity +9.8 along Y in the joint's frame (base_acceleration is minus
-// gravity, see algorithms::SimConfig).
-inline algorithms::SimConfig PendulumConfig() {
+// gravity, see interface::SimConfig).
+inline interface::SimConfig PendulumConfig() {
   using B = algorithms::MathematicalT;
-  algorithms::SimConfig config;
+  interface::SimConfig config;
   config.base_acceleration = algorithms::Acceleration(
       algorithms::Vector3::Zero(),
       algorithms::Vector3(B(0.0F), B(-9.8F), B(0.0F))

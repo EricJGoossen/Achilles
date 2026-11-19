@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/math/vector3.hpp"
@@ -45,7 +46,7 @@ struct ToyBufferedFieldTraits;
 
 template <>
 struct ToyBufferedFieldTraits<ToyBufferedField::kCommand> {
-  using Assembler = domain::math::Vector3Assembler<float>;
+  using Assembler = algorithms::Vector3Assembler<float>;
   using SharedAs = ToyCommandSlot;
   using Buffering = engine::memory::
       DoubleBuffering<ToyCommandSlot, policy::buffering::BufferSide::kRead>;
@@ -54,7 +55,7 @@ struct ToyBufferedFieldTraits<ToyBufferedField::kCommand> {
 };
 template <>
 struct ToyBufferedFieldTraits<ToyBufferedField::kState> {
-  using Assembler = domain::math::Vector3Assembler<float>;
+  using Assembler = algorithms::Vector3Assembler<float>;
   using Layout = policy::layout::PlanarLayout;
 };
 static_assert(engine::

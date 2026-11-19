@@ -2,7 +2,7 @@
 
 #include <array>
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_data.hpp"
 #include "engine/op_invoker/op_initializer.hpp"
 #include "engine/op_invoker/op_invoker.hpp"

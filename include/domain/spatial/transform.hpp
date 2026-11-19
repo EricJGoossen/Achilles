@@ -3,7 +3,6 @@
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "dual.hpp"
-#include "engine/assembly/assembler.hpp"
 #include "inertia.hpp"
 #include "util/simd_ops.hpp"
 
@@ -166,13 +165,5 @@ class Transform {
   Vector3 translation_;
   Quaternion rotation_;
 };
-
-template <typename T>
-using TransformAssembler = engine::assembly::Assembler<
-    Transform,
-    T,
-    math::Vector3Assembler<T>,
-    math::QuaternionAssembler<T>>;
-static_assert(engine::assembly::BatchAssemblerLike<TransformAssembler<float>>);
 
 }  // namespace achilles::domain::spatial

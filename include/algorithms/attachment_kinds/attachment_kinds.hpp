@@ -5,9 +5,9 @@
 
 #include <type_traits>
 
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/attachment_kinds/sim_input.hpp"
-#include "algorithms/clock/clock_step.hpp"
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/attachment_kinds/attachment_bindings.hpp"
+#include "algorithms/clock/clock_data.hpp"
 #include "domain/actuation/dc_motor.hpp"
 #include "domain/actuation/truth_actuator.hpp"
 #include "domain/attachment/attachment.hpp"

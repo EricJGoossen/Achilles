@@ -18,7 +18,7 @@
 #include "achilles/build_config.hpp"
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/simulation.hpp"
 #include "policy/ordering/base_ordering.hpp"

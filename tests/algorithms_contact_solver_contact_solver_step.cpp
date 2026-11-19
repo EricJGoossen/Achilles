@@ -8,11 +8,12 @@
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/integrators.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "algorithms/step_lists.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/spatial/dual.hpp"
+#include "interface/integrator.hpp"
+#include "interface/sim_config.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
 #include "policy/ordering/list_ordering.hpp"
@@ -532,8 +533,8 @@ TEST(Solve, ContactRowsMatchTheClosedFormMinimum) {
   RunSteps<Forward>(sim, config);
 
   std::size_t n = ActiveContactRows(sim);
-  ASSERT_GE(n, contact_solver::kPyramidEdges);
-  ASSERT_EQ(n % contact_solver::kPyramidEdges, 0U);
+  ASSERT_GE(n, kPyramidEdges);
+  ASSERT_EQ(n % kPyramidEdges, 0U);
 
   double m = kBallMass;
   double a0 = -9.8;
@@ -587,7 +588,7 @@ TEST(Solve, ContactAndLimitRowsShareOneCost) {
   RunSteps<Forward>(sim, config);
 
   std::size_t n = ActiveContactRows(sim);
-  ASSERT_GE(n, contact_solver::kPyramidEdges);
+  ASSERT_GE(n, kPyramidEdges);
 
   double m = kBallMass;
   double a0 = -9.8;
@@ -657,7 +658,7 @@ TEST(Solve, ContactBetweenTwoMovingBodiesConservesMomentum) {
 
   RunSteps<Forward>(sim, config);
 
-  ASSERT_GE(ActiveContactRows(sim), contact_solver::kPyramidEdges);
+  ASSERT_GE(ActiveContactRows(sim), kPyramidEdges);
   F low = Qdd(sim, 1);
   F high = Qdd(sim, 2);
   EXPECT_LT(low, -1.0F);

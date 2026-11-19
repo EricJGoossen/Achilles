@@ -1,8 +1,7 @@
 #pragma once
 
 #include "algorithms/base/every_row_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_data.hpp"
 #include "algorithms/verlet/verlet_ops.hpp"
 #include "engine/algorithm.hpp"
@@ -34,13 +33,10 @@ namespace achilles::algorithms::verlet {
 using ForwardBatched = policy::traversal::
     LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
-using VerletAlgorithm = engine::Algorithm<VerletField, VerletFieldTraits>;
-static_assert(engine::AlgorithmLike<VerletAlgorithm>);
-
 // qd += qdd * (DtFraction * dt).
 template <typename DtFraction>
 struct KickStep : base::EveryRowStep<KickStep<DtFraction>, VerletAlgorithm> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<KickVelocityOp, ForwardBatched>>{
         KickVelocityOp(dt * util::kRatioValueV<ScalarOperationT, DtFraction>)
@@ -50,7 +46,7 @@ struct KickStep : base::EveryRowStep<KickStep<DtFraction>, VerletAlgorithm> {
 
 // q = q * Exp(S qd dt).
 struct DriftStep : base::EveryRowStep<DriftStep, VerletAlgorithm> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<DriftPositionOp, ForwardBatched>>{
         DriftPositionOp(dt)

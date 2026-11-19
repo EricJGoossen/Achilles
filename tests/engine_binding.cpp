@@ -4,6 +4,7 @@
 #include <string_view>
 #include <type_traits>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/math/vector3.hpp"
 #include "engine/binding.hpp"
 #include "policy/buffering/base_buffering.hpp"
@@ -22,7 +23,7 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 
-using achilles::domain::math::Vector3Assembler;
+using achilles::algorithms::Vector3Assembler;
 using achilles::engine::FieldBufferingT;
 using achilles::engine::FieldHasName;
 using achilles::engine::FieldIndexingT;

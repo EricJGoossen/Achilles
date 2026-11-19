@@ -12,8 +12,9 @@
 #include <string_view>
 
 #include "algorithms/attachment/attachment_data.hpp"
+#include "algorithms/attachment/attachment_ops.hpp"
 #include "algorithms/attachment_kinds/attachment_kinds.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "engine/context/sim_context.hpp"
 #include "policy/ordering/base_ordering.hpp"

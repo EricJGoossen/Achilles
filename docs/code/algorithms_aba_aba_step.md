@@ -9,13 +9,13 @@ three tree passes: velocity forward, inertia backward, acceleration forward.
 ## Connections
 
 - Ops come from `aba_ops.hpp`, fields from `aba_data.hpp`.
-- Reads `world_base_transform`, `base_velocity` and `base_acceleration` from
-  `algorithms/sim_config.hpp`.
-- Run by every tick list and by `Setup` (`algorithms/integrators.hpp`),
+- Reads its own `ABAConfig` (`aba_data.hpp`): the base's world pose,
+  velocity and acceleration. `interface::SimConfig` derives from it.
+- Run by every tick list and by `Setup` (`algorithms/step_lists.hpp`),
   sometimes several times per tick.
 - Its results are shared through slots: the integrators read `qdd`, the
   collision pipeline reads world poses, the contact solver reads `x_up`,
-  `I`, `U` and `D^-1`, and sensors read state through `sim_input.hpp`.
+  `I`, `U` and `D^-1`, and sensors read state through `attachment_bindings.hpp`.
 
 ## Invariants
 

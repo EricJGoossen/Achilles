@@ -2,8 +2,8 @@
 
 #include <array>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/rk4/rk4_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "engine/op_invoker/op_initializer.hpp"
 #include "engine/op_invoker/op_invoker.hpp"
 

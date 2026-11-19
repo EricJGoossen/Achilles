@@ -10,11 +10,12 @@ integrator.
 
 - Loads through `interface/archetype_loader.hpp` and
   `interface/sim_config_loader.hpp`.
-- `Init` builds the sim with `engine::memory::SimAllocatorForT` over the
+- `Init` builds the sim with `engine::allocation::SimAllocatorForT` over the
   hosting list, configures every attachment (`interface/attachments.hpp`),
   then runs `algorithms::Setup`.
-- `Step` calls the integrator function resolved by `SetIntegrator`
-  (`algorithms/integrators.hpp`).
+- `Step` calls the integrator function `SetIntegrator` resolved through
+  `interface/integrator.hpp`, over the tick lists in
+  `algorithms/step_lists.hpp`.
 - `Sensor`, `Actuator` and `State` build handles
   (`attachment_handle.hpp`, `state_handle.hpp`) from names, through
   `domain::archetype::ArchetypeSet`.

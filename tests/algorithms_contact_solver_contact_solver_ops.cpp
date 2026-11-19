@@ -8,9 +8,9 @@
 
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_ops.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 // Every contact solver Op, directly (contact_solver_ops.hpp). Expected
@@ -26,8 +26,8 @@
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::contact_solver;
-using narrow_phase::ContactActiveMask;
-using narrow_phase::kSweptBoxContactSlots;
+using ContactActiveMask;
+using kSweptBoxContactSlots;
 
 namespace {
 
@@ -93,8 +93,7 @@ Vector3 V(float x, float y, float z) { return {B(x), B(y), B(z)}; }
 // Every lane's slot `slot` active (see ContactActiveMask's bit layout).
 ContactActiveMask SlotActiveInEveryLane(std::size_t slot) {
   std::uint32_t lanes = (std::uint32_t{1} << kLanes) - 1;
-  return ContactActiveMask(static_cast<std::int32_t>(lanes << (slot * kLanes))
-  );
+  return ContactActiveMask(static_cast<std::int32_t>(lanes << (slot * kLanes)));
 }
 
 // Slot `slot` active in lane 0 alone.
@@ -141,33 +140,31 @@ struct PairRows {
 PairRows SetupRows(const PairInputs& in) {
   PairRows out;
   SetupRowsOp op(kDt);
-  op(
-      in.normal,
-      in.distance,
-      in.point,
-      in.active,
-      Scalar(B(in.margin_target)),
-      Scalar(B(in.margin_source)),
-      Scalar(B(in.friction_target)),
-      Scalar(B(in.friction_source)),
-      in.solref_target,
-      in.solref_source,
-      in.solimp_target,
-      in.solimp_source,
-      in.invweight_target,
-      in.invweight_source,
-      in.x_target,
-      in.x_source,
-      in.v_target,
-      in.v_source,
-      in.a_target,
-      in.a_source,
-      &out.edges,
-      &out.point,
-      &out.reference,
-      &out.weight,
-      &out.residual
-  );
+  op(in.normal,
+     in.distance,
+     in.point,
+     in.active,
+     Scalar(B(in.margin_target)),
+     Scalar(B(in.margin_source)),
+     Scalar(B(in.friction_target)),
+     Scalar(B(in.friction_source)),
+     in.solref_target,
+     in.solref_source,
+     in.solimp_target,
+     in.solimp_source,
+     in.invweight_target,
+     in.invweight_source,
+     in.x_target,
+     in.x_source,
+     in.v_target,
+     in.v_source,
+     in.a_target,
+     in.a_source,
+     &out.edges,
+     &out.point,
+     &out.reference,
+     &out.weight,
+     &out.residual);
   return out;
 }
 
@@ -177,39 +174,36 @@ Vector3 Edge(const EdgeDirections& edges, std::size_t e) {
 
 // One joint's SetupLimitRowsOp inputs: DOF 0 active, the rest inactive.
 struct LimitInputs {
-  joint_limit::JointCoordinates distance = joint_limit::JointCoordinates::Zero();
-  joint_limit::JointCoordinates side = joint_limit::JointCoordinates::Zero();
+  JointCoordinates distance = JointCoordinates::Zero();
+  JointCoordinates side = JointCoordinates::Zero();
   Mat6Mask active = Mat6Mask(achilles::util::MaskStorageFor<B>(1));
   float margin = 0.0F;
   Solref solref = Solref::Zero();
   Solimp solimp = Solimp::Zero();
-  joint_limit::JointCoordinates dof_invweight =
-      joint_limit::JointCoordinates::Zero();
+  JointCoordinates dof_invweight = JointCoordinates::Zero();
   Velocity qd = Velocity::Zero();
   Acceleration qacc_smooth = Acceleration::Zero();
 };
 
 struct LimitRows {
-  joint_limit::JointCoordinates weight;
-  joint_limit::JointCoordinates residual;
+  JointCoordinates weight;
+  JointCoordinates residual;
 };
 
 LimitRows SetupLimitRows(const LimitInputs& in) {
   LimitRows out;
   SetupLimitRowsOp op(kDt);
-  op(
-      in.distance,
-      in.side,
-      in.active,
-      Scalar(B(in.margin)),
-      in.solref,
-      in.solimp,
-      in.dof_invweight,
-      in.qd,
-      in.qacc_smooth,
-      &out.weight,
-      &out.residual
-  );
+  op(in.distance,
+     in.side,
+     in.active,
+     Scalar(B(in.margin)),
+     in.solref,
+     in.solimp,
+     in.dof_invweight,
+     in.qd,
+     in.qacc_smooth,
+     &out.weight,
+     &out.residual);
   return out;
 }
 
@@ -221,8 +215,16 @@ MotionSubspace RevoluteZ() {
   return s;
 }
 Inertia CenteredBody(float mass, float ixx, float iyy, float izz) {
-  return {B(mass), Vector3::Zero(), B(ixx), B(iyy), B(izz), B(0.0F), B(0.0F),
-          B(0.0F)};
+  return {
+      B(mass),
+      Vector3::Zero(),
+      B(ixx),
+      B(iyy),
+      B(izz),
+      B(0.0F),
+      B(0.0F),
+      B(0.0F)
+  };
 }
 
 // ABA's U = I_A S and the masked D^-1 = (S^T U)^-1 for a leaf body (I_A =
@@ -249,7 +251,7 @@ namespace {
 struct InverseInertia {
   Matrix6x6 omega;
   InvWeight invweight;
-  joint_limit::JointCoordinates dof_invweight;
+  JointCoordinates dof_invweight;
 };
 
 InverseInertia ComputeInverseInertia(
@@ -261,17 +263,16 @@ InverseInertia ComputeInverseInertia(
     const Transform& x_up = Transform::Identity()
 ) {
   InverseInertia out;
-  ComputeInverseInertiaOp{}(
-      s,
-      u,
-      d_inv,
-      x_up,
-      inertia,
-      omega_parent,
-      &out.omega,
-      &out.invweight,
-      &out.dof_invweight
-  );
+  ComputeInverseInertiaOp{
+  }(s,
+    u,
+    d_inv,
+    x_up,
+    inertia,
+    omega_parent,
+    &out.omega,
+    &out.invweight,
+    &out.dof_invweight);
   return out;
 }
 
@@ -317,8 +318,14 @@ TEST(ComputeInverseInertiaOp, FreeBodyInvweightIsTakenAtTheCenterOfMass) {
   // m = 2, c = (0.1, 0, 0), I about the origin diag(2, 3, 4), so
   // I_com = I - m (c^2 1 - c c^T) = diag(2, 2.98, 3.98).
   Inertia body(
-      B(2.0F), V(0.2F, 0.0F, 0.0F), B(2.0F), B(3.0F), B(4.0F), B(0.0F),
-      B(0.0F), B(0.0F)
+      B(2.0F),
+      V(0.2F, 0.0F, 0.0F),
+      B(2.0F),
+      B(3.0F),
+      B(4.0F),
+      B(0.0F),
+      B(0.0F),
+      B(0.0F)
   );
   InertiaOperator<false> u(body.AsMatrix());
   InertiaOperator<true> d_inv(body.AsMatrix().Inverse());
@@ -365,8 +372,14 @@ TEST(ComputeInverseInertiaOp, DofInvweightIncludesTheParentsResponse) {
 // U and D^-1 are a free joint carrying a massive child's inertia.
 TEST(ComputeInverseInertiaOp, MasslessBodyIsMeasuredAtItsFrameOrigin) {
   Inertia carried(
-      B(2.0F), V(0.2F, 0.0F, 0.0F), B(2.0F), B(3.0F), B(4.0F), B(0.0F),
-      B(0.0F), B(0.0F)
+      B(2.0F),
+      V(0.2F, 0.0F, 0.0F),
+      B(2.0F),
+      B(3.0F),
+      B(4.0F),
+      B(0.0F),
+      B(0.0F),
+      B(0.0F)
   );
   InertiaOperator<false> u(carried.AsMatrix());
   InertiaOperator<true> d_inv(carried.AsMatrix().Inverse());
@@ -394,9 +407,8 @@ TEST(ApplyInertiaOps, HingeOnAFixedBaseGivesIzzTimesX) {
 
   Acceleration a;
   Force f;
-  ApplyInertiaForwardOp<ContactSolverField::kSearch>{}(
-      s, body, Transform::Identity(), x, Acceleration::Zero(), &a, &f
-  );
+  ApplyInertiaForwardOp<ContactSolverField::kSearch>{
+  }(s, body, Transform::Identity(), x, Acceleration::Zero(), &a, &f);
   EXPECT_NEAR(a.Angular().Z().get(0), 2.0, kTolerance);
   EXPECT_NEAR(f.Angular().Z().get(0), 8.0, kTolerance);
 
@@ -417,9 +429,8 @@ TEST(ApplyInertiaOps, ForwardAddsTheParentsAccelerationInTheChildFrame) {
 
   Acceleration a;
   Force f;
-  ApplyInertiaForwardOp<ContactSolverField::kSearch>{}(
-      s, body, x_up, x, a_parent, &a, &f
-  );
+  ApplyInertiaForwardOp<ContactSolverField::kSearch>{
+  }(s, body, x_up, x, a_parent, &a, &f);
 
   Acceleration expected = x_up.Inverse().Apply(a_parent) + (s * x);
   EXPECT_TRUE(achilles::util::AllTrue(a.IsApprox(expected)));
@@ -431,9 +442,8 @@ TEST(ApplyInertiaOps, BackwardAccumulatesIntoTheParentsForce) {
   Force f(V(0.0F, 0.0F, 1.0F), V(2.0F, 0.0F, 0.0F));
   Force f_parent(V(0.0F, 0.0F, 10.0F), Vector3::Zero());
   Force m_x;
-  ApplyInertiaBackwardOp{}(
-      RevoluteZ(), Transform::Identity(), f, &m_x, &f_parent
-  );
+  ApplyInertiaBackwardOp{
+  }(RevoluteZ(), Transform::Identity(), f, &m_x, &f_parent);
 
   EXPECT_NEAR(f_parent.Angular().Z().get(0), 11.0, kTolerance);
   EXPECT_NEAR(f_parent.Linear().X().get(0), 2.0, kTolerance);
@@ -450,24 +460,28 @@ TEST(InverseInertiaOps, InvertApplyInertiaForAHingeOnAFixedBase) {
 
   Acceleration a;
   Force body_force;
-  ApplyInertiaForwardOp<ContactSolverField::kSearch>{}(
-      s, body, Transform::Identity(), x, Acceleration::Zero(), &a, &body_force
-  );
+  ApplyInertiaForwardOp<ContactSolverField::kSearch>{
+  }(s, body, Transform::Identity(), x, Acceleration::Zero(), &a, &body_force);
   Force m_x;
   Force ignored = Force::Zero();
-  ApplyInertiaBackwardOp{}(s, Transform::Identity(), body_force, &m_x, &ignored);
+  ApplyInertiaBackwardOp{
+  }(s, Transform::Identity(), body_force, &m_x, &ignored);
 
   Force u;
   Force p_parent = Force::Zero();
-  InverseInertiaBackwardOp{}(
-      s, Transform::Identity(), f.u, f.d_inv, m_x, Force::Zero(), &u, &p_parent
-  );
+  InverseInertiaBackwardOp{
+  }(s, Transform::Identity(), f.u, f.d_inv, m_x, Force::Zero(), &u, &p_parent);
   Acceleration m_inv_m_x;
   Acceleration a_out;
-  InverseInertiaForwardOp{}(
-      s, Transform::Identity(), f.u, f.d_inv, u, Acceleration::Zero(),
-      &m_inv_m_x, &a_out
-  );
+  InverseInertiaForwardOp{
+  }(s,
+    Transform::Identity(),
+    f.u,
+    f.d_inv,
+    u,
+    Acceleration::Zero(),
+    &m_inv_m_x,
+    &a_out);
 
   EXPECT_NEAR(m_inv_m_x[0].get(0), -1.5, kTolerance);
 }
@@ -482,9 +496,8 @@ TEST(InverseInertiaOps, BackwardSubtractsChildBiasAndAccumulatesIntoParent) {
   Force p_parent(V(0.0F, 0.0F, 100.0F), Vector3::Zero());
 
   Force u;
-  InverseInertiaBackwardOp{}(
-      s, Transform::Identity(), f.u, f.d_inv, grad, p, &u, &p_parent
-  );
+  InverseInertiaBackwardOp{
+  }(s, Transform::Identity(), f.u, f.d_inv, grad, p, &u, &p_parent);
 
   // u_0 = 5 - p_z = 3; U D^-1 u = (Izz / Izz) * 3 about z, so the parent
   // gets 100 + (2 + 3).
@@ -511,10 +524,15 @@ TEST(ConstraintForceOp, SumsWrenchesInTheBodyFrameAndPassesThemUp) {
   Force f_parent(V(0.0F, 0.0F, 10.0F), Vector3::Zero());
 
   Force j_t_f;
-  ConstraintForceOp{}(
-      RevoluteZ(), Transform::Identity(), x_world, wrench_target,
-      wrench_source, f_children, &j_t_f, &f_parent
-  );
+  ConstraintForceOp{
+  }(RevoluteZ(),
+    Transform::Identity(),
+    x_world,
+    wrench_target,
+    wrench_source,
+    f_children,
+    &j_t_f,
+    &f_parent);
 
   EXPECT_NEAR(j_t_f[0].get(0), 2.0 - 0.5 + 1.0, kTolerance);
   EXPECT_NEAR(f_parent.Angular().Z().get(0), 10.0 + 2.5, kTolerance);
@@ -533,18 +551,18 @@ TEST(SetupRowsOp, PyramidEdgesFollowMakeFramesTangents) {
   in.distance(0, 0) = B(-0.01F);
   PairRows out = SetupRows(in);
 
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 1.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 1).IsApprox(V(0.0F, 1.0F, -1.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 2).IsApprox(V(1.0F, 1.0F, 0.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 3).IsApprox(V(-1.0F, 1.0F, 0.0F))
-  ));
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 1.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 1).IsApprox(V(0.0F, 1.0F, -1.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 2).IsApprox(V(1.0F, 1.0F, 0.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 3).IsApprox(V(-1.0F, 1.0F, 0.0F)))
+  );
 }
 
 // The pair's friction is the larger of the two bodies' (mj_contactParam),
@@ -556,9 +574,9 @@ TEST(SetupRowsOp, FrictionIsTheLargerOfTheTwo) {
   in.friction_source = 2.0F;
   PairRows out = SetupRows(in);
 
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 2.0F))
-  ));
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 2.0F)))
+  );
 }
 
 // Deeper than solimp's width the impedance is dwidth, and every one of the
@@ -663,18 +681,18 @@ TEST(SetupRowsOp, NormalAwayFromYSeedsTheTangentFromY) {
   in.normal = V(0.0F, 0.0F, 1.0F);
   in.distance(0, 0) = B(-0.01F);
   PairRows out = SetupRows(in);
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 1.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 1).IsApprox(V(0.0F, -1.0F, 1.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 2).IsApprox(V(-1.0F, 0.0F, 1.0F))
-  ));
-  EXPECT_TRUE(achilles::util::AllTrue(
-      Edge(out.edges, 3).IsApprox(V(1.0F, 0.0F, 1.0F))
-  ));
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 0).IsApprox(V(0.0F, 1.0F, 1.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 1).IsApprox(V(0.0F, -1.0F, 1.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 2).IsApprox(V(-1.0F, 0.0F, 1.0F)))
+  );
+  EXPECT_TRUE(
+      achilles::util::AllTrue(Edge(out.edges, 3).IsApprox(V(1.0F, 0.0F, 1.0F)))
+  );
 }
 
 // A lane with no active slot may hold any normal -- whatever the narrow
@@ -760,18 +778,26 @@ TEST(ProjectSearchOp, ReadsTheRelativePointAccelerationAlongEachEdge) {
   Acceleration a_target(V(0.0F, 0.0F, 3.0F), Vector3::Zero());
 
   ContactRows search;
-  ProjectSearchOp{}(
-      edges, point, Transform::Identity(), Transform::Identity(), a_target,
-      Acceleration::Zero(), &search
-  );
+  ProjectSearchOp{
+  }(edges,
+    point,
+    Transform::Identity(),
+    Transform::Identity(),
+    a_target,
+    Acceleration::Zero(),
+    &search);
   EXPECT_NEAR(search(0, 0).get(0), 3.0, kTolerance);
   EXPECT_NEAR(search(1, 0).get(0), 0.0, kTolerance);
 
   // The same motion on both bodies is no relative motion at all.
-  ProjectSearchOp{}(
-      edges, point, Transform::Identity(), Transform::Identity(), a_target,
-      a_target, &search
-  );
+  ProjectSearchOp{
+  }(edges,
+    point,
+    Transform::Identity(),
+    Transform::Identity(),
+    a_target,
+    a_target,
+    &search);
   EXPECT_NEAR(search(0, 0).get(0), 0.0, kTolerance);
 }
 
@@ -786,11 +812,14 @@ TEST(ProjectSearchOp, CarriesBodyMotionToTheWorldFirst) {
   Transform x_target(V(1.0F, 0.0F, 0.0F), Quaternion::Identity());
 
   ContactRows search;
-  ProjectSearchOp{}(
-      edges, point, x_target, Transform::Identity(),
-      Acceleration(V(0.0F, 0.0F, 3.0F), Vector3::Zero()), Acceleration::Zero(),
-      &search
-  );
+  ProjectSearchOp{
+  }(edges,
+    point,
+    x_target,
+    Transform::Identity(),
+    Acceleration(V(0.0F, 0.0F, 3.0F), Vector3::Zero()),
+    Acceleration::Zero(),
+    &search);
   EXPECT_NEAR(search(0, 0).get(0), 0.0, kTolerance);
 }
 
@@ -818,10 +847,15 @@ TEST(ContactForceOp, PushesWhileTheResidualIsNegativeAndAccumulatesWrenches) {
   Force wrench_target(V(0.0F, 0.0F, 5.0F), Vector3::Zero());
   Force wrench_source(V(0.0F, 0.0F, 5.0F), Vector3::Zero());
 
-  ContactForceOp{}(
-      Scalar(B(0.5F)), search, weight, edges, point, &residual, &wrench_target,
-      &wrench_source
-  );
+  ContactForceOp{
+  }(Scalar(B(0.5F)),
+    search,
+    weight,
+    edges,
+    point,
+    &residual,
+    &wrench_target,
+    &wrench_source);
 
   // x = -1 + 0.5 * 0.4 = -0.8, f = 1.6 along +y at (1, 0, 0): torque
   // (1, 0, 0) x (0, 1.6, 0) = 1.6 about z. The positive row adds nothing.
@@ -852,10 +886,15 @@ TEST(ContactForceOp, SumsEverySlotsForceAtItsOwnPoint) {
   point(0, 1) = B(-1.0F);
   Force wrench_target = Force::Zero();
   Force wrench_source = Force::Zero();
-  ContactForceOp{}(
-      Scalar(B(0.0F)), ContactRows::Zero(), weight, edges, point, &residual,
-      &wrench_target, &wrench_source
-  );
+  ContactForceOp{
+  }(Scalar(B(0.0F)),
+    ContactRows::Zero(),
+    weight,
+    edges,
+    point,
+    &residual,
+    &wrench_target,
+    &wrench_source);
   EXPECT_NEAR(wrench_target.Linear().Y().get(0), 2.0, kTolerance);
   EXPECT_NEAR(wrench_target.Angular().Z().get(0), 0.0, kTolerance);
   EXPECT_NEAR(wrench_source.Linear().Y().get(0), -2.0, kTolerance);
@@ -884,7 +923,8 @@ TEST(WarmstartCostOp, SumsOnlyTheNegativeRowsAtBothPoints) {
 
   EXPECT_NEAR(smooth.Value().get(0), 10.0 + (0.5 * 3.0 * 4.0), kTolerance);
   EXPECT_NEAR(
-      warm.Value().get(0), 20.0 + (0.5 * 3.0 * 1.0) + (0.5 * 1.0 * 4.0),
+      warm.Value().get(0),
+      20.0 + (0.5 * 3.0 * 1.0) + (0.5 * 1.0 * 4.0),
       kTolerance
   );
 }
@@ -904,18 +944,16 @@ TEST(LineSearchRowsOp, SumsSlopeAndCurvatureOfTheActiveRows) {
   Scalar slope(B(1.0F));
   Scalar curvature(B(1.0F));
 
-  LineSearchRowsOp{}(
-      Scalar(B(2.0F)), residual, search, weight, &slope, &curvature
-  );
+  LineSearchRowsOp{
+  }(Scalar(B(2.0F)), residual, search, weight, &slope, &curvature);
 
   // x = -2 + 2 = 0: not < 0, so row 0 is inactive too at alpha = 2...
   EXPECT_NEAR(slope.Value().get(0), 1.0, kTolerance);
   EXPECT_NEAR(curvature.Value().get(0), 1.0, kTolerance);
 
   // ...and active at alpha = 1: x = -1.
-  LineSearchRowsOp{}(
-      Scalar(B(1.0F)), residual, search, weight, &slope, &curvature
-  );
+  LineSearchRowsOp{
+  }(Scalar(B(1.0F)), residual, search, weight, &slope, &curvature);
   EXPECT_NEAR(slope.Value().get(0), 1.0 + (3.0 * -1.0 * 1.0), kTolerance);
   EXPECT_NEAR(curvature.Value().get(0), 1.0 + 3.0, kTolerance);
 }
@@ -1050,12 +1088,12 @@ TEST(SetupLimitRowsOp, InactiveDofsAreZeroed) {
 
 // J search for a limit row is side search_k, DOF by DOF.
 TEST(ProjectLimitSearchOp, IsSideTimesTheDofsSearch) {
-  joint_limit::JointCoordinates side = joint_limit::JointCoordinates::Zero();
+  JointCoordinates side = JointCoordinates::Zero();
   side[0] = B(-1.0F);
   side[3] = B(1.0F);
   Acceleration search(V(2.0F, 7.0F, 0.0F), V(-3.0F, 0.0F, 0.0F));
 
-  joint_limit::JointCoordinates out;
+  JointCoordinates out;
   ProjectLimitSearchOp{}(side, search, &out);
 
   EXPECT_FLOAT_EQ(out[0].get(0), -2.0F);
@@ -1067,22 +1105,21 @@ TEST(ProjectLimitSearchOp, IsSideTimesTheDofsSearch) {
 // J^T f = side f lands on the joint's own DOF -- added onto the contacts'
 // J^T f already there, never over it (it runs after ConstraintForceOp).
 TEST(LimitForceOp, AddsSideTimesForceOntoTheContactsConstraintForce) {
-  joint_limit::JointCoordinates residual = joint_limit::JointCoordinates::Zero();
+  JointCoordinates residual = JointCoordinates::Zero();
   residual[0] = B(-1.0F);
   residual[1] = B(1.0F);
-  joint_limit::JointCoordinates search = joint_limit::JointCoordinates::Zero();
+  JointCoordinates search = JointCoordinates::Zero();
   search[0] = B(0.4F);
-  joint_limit::JointCoordinates weight = joint_limit::JointCoordinates::Zero();
+  JointCoordinates weight = JointCoordinates::Zero();
   weight[0] = B(2.0F);
   weight[1] = B(2.0F);
-  joint_limit::JointCoordinates side = joint_limit::JointCoordinates::Zero();
+  JointCoordinates side = JointCoordinates::Zero();
   side[0] = B(-1.0F);
   side[1] = B(1.0F);
   Force constraint_force(V(10.0F, 20.0F, 0.0F), Vector3::Zero());
 
-  LimitForceOp{}(
-      Scalar(B(0.5F)), search, weight, side, &residual, &constraint_force
-  );
+  LimitForceOp{
+  }(Scalar(B(0.5F)), search, weight, side, &residual, &constraint_force);
 
   // x = -0.8, f = 1.6, J^T f = -1.6 on DOF 0; DOF 1's x > 0 adds nothing.
   EXPECT_NEAR(residual[0].get(0), -0.8, kTolerance);
@@ -1093,9 +1130,9 @@ TEST(LimitForceOp, AddsSideTimesForceOntoTheContactsConstraintForce) {
 // The limit halves of the two row sums are the same sums over a joint's
 // six rows, added onto what the contact halves left.
 TEST(WarmstartLimitCostOp, AddsTheLimitRowsOntoTheSums) {
-  joint_limit::JointCoordinates residual = joint_limit::JointCoordinates::Zero();
-  joint_limit::JointCoordinates search = joint_limit::JointCoordinates::Zero();
-  joint_limit::JointCoordinates weight = joint_limit::JointCoordinates::Zero();
+  JointCoordinates residual = JointCoordinates::Zero();
+  JointCoordinates search = JointCoordinates::Zero();
+  JointCoordinates weight = JointCoordinates::Zero();
   residual[2] = B(-2.0F);
   search[2] = B(1.0F);
   weight[2] = B(3.0F);
@@ -1109,18 +1146,17 @@ TEST(WarmstartLimitCostOp, AddsTheLimitRowsOntoTheSums) {
 }
 
 TEST(LineSearchLimitsOp, AddsTheLimitRowsOntoTheSums) {
-  joint_limit::JointCoordinates residual = joint_limit::JointCoordinates::Zero();
-  joint_limit::JointCoordinates search = joint_limit::JointCoordinates::Zero();
-  joint_limit::JointCoordinates weight = joint_limit::JointCoordinates::Zero();
+  JointCoordinates residual = JointCoordinates::Zero();
+  JointCoordinates search = JointCoordinates::Zero();
+  JointCoordinates weight = JointCoordinates::Zero();
   residual[4] = B(-2.0F);
   search[4] = B(1.0F);
   weight[4] = B(3.0F);
   Scalar slope(B(1.0F));
   Scalar curvature(B(1.0F));
 
-  LineSearchLimitsOp{}(
-      Scalar(B(1.0F)), residual, search, weight, &slope, &curvature
-  );
+  LineSearchLimitsOp{
+  }(Scalar(B(1.0F)), residual, search, weight, &slope, &curvature);
 
   EXPECT_NEAR(slope.Value().get(0), 1.0 - 3.0, kTolerance);
   EXPECT_NEAR(curvature.Value().get(0), 1.0 + 3.0, kTolerance);
@@ -1162,10 +1198,16 @@ TEST(StepJointOp, StepsQaccAndMaAndClearsTheAccumulators) {
   Force f = nonzero;
   Force p = nonzero;
 
-  StepJointOp{}(
-      Scalar(B(0.5F)), search, m_search, &qacc, &ma, &wrench_target,
-      &wrench_source, &f, &p
-  );
+  StepJointOp{
+  }(Scalar(B(0.5F)),
+    search,
+    m_search,
+    &qacc,
+    &ma,
+    &wrench_target,
+    &wrench_source,
+    &f,
+    &p);
 
   EXPECT_NEAR(qacc[0].get(0), 2.0, kTolerance);
   EXPECT_NEAR(ma[0].get(0), 3.0, kTolerance);
@@ -1221,10 +1263,18 @@ TEST(ConjugacyTermsOp, AddsTheHagerZhangDotProducts) {
   Scalar d_d(B(0.0F));
   Scalar grad_grad(B(1.0F));
 
-  ConjugacyTermsOp{}(
-      d, grad, grad_prev, m_grad, m_grad_prev, &d_y, &y_my, &y_mgrad, &d_grad,
-      &d_d, &grad_grad
-  );
+  ConjugacyTermsOp{
+  }(d,
+    grad,
+    grad_prev,
+    m_grad,
+    m_grad_prev,
+    &d_y,
+    &y_my,
+    &y_mgrad,
+    &d_grad,
+    &d_d,
+    &grad_grad);
 
   // y = (2, 0), My = (0, 1)
   EXPECT_NEAR(d_y.Value().get(0), 2.0, kTolerance);
@@ -1238,9 +1288,8 @@ TEST(ConjugacyTermsOp, AddsTheHagerZhangDotProducts) {
 // search = beta search - Mgrad.
 TEST(UpdateSearchOp, IsBetaTimesSearchMinusMgrad) {
   Acceleration search(V(2.0F, 0.0F, 0.0F), Vector3::Zero());
-  UpdateSearchOp{}(
-      Acceleration(V(1.0F, 0.0F, 0.0F), Vector3::Zero()), Scalar(B(0.5F)),
-      &search
+  UpdateSearchOp{
+  }(Acceleration(V(1.0F, 0.0F, 0.0F), Vector3::Zero()), Scalar(B(0.5F)), &search
   );
   EXPECT_NEAR(search[0].get(0), 0.0, kTolerance);
 }
@@ -1287,17 +1336,14 @@ TEST(ConjugateOp, IsHagerZhangsBetaBoundedBelow) {
   GlobalScalar restart(0.0F);
 
   // d.y = 2, y.My = 1, y.Mgrad = 3, d.grad = 0.5: (3 - 2 * 0.5 * 0.5) / 2
-  ConjugateOp{}(
-      G(2.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart
-  );
+  ConjugateOp{
+  }(G(2.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart);
   EXPECT_NEAR(beta.Value(), 1.25, kTolerance);
   EXPECT_FLOAT_EQ(restart.Value(), 0.0F);
 
   // A very negative beta_hz is clamped up to eta_k = -1 / (2 * 0.01).
-  ConjugateOp{}(
-      G(1.0F), G(0.0F), G(-1000.0F), G(0.0F), G(4.0F), G(1.0F), &beta,
-      &restart
-  );
+  ConjugateOp{
+  }(G(1.0F), G(0.0F), G(-1000.0F), G(0.0F), G(4.0F), G(1.0F), &beta, &restart);
   EXPECT_NEAR(beta.Value(), -50.0, kTolerance);
 }
 
@@ -1306,15 +1352,13 @@ TEST(ConjugateOp, IsHagerZhangsBetaBoundedBelow) {
 TEST(ConjugateOp, RestartsAndDegenerateCurvatureGiveSteepestDescent) {
   GlobalScalar beta;
   GlobalScalar restart(1.0F);
-  ConjugateOp{}(
-      G(2.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart
-  );
+  ConjugateOp{
+  }(G(2.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart);
   EXPECT_FLOAT_EQ(beta.Value(), 0.0F);
   EXPECT_FLOAT_EQ(restart.Value(), 0.0F);
 
-  ConjugateOp{}(
-      G(0.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart
-  );
+  ConjugateOp{
+  }(G(0.0F), G(1.0F), G(3.0F), G(0.5F), G(4.0F), G(1.0F), &beta, &restart);
   EXPECT_FLOAT_EQ(beta.Value(), 0.0F);
 }
 

@@ -4,6 +4,7 @@
 
 #include "algorithms/shared_slots.hpp"
 #include "domain/clock/sim_clock.hpp"
+#include "engine/algorithm.hpp"
 #include "engine/assembly/assembler.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "engine/spec/view_contract.hpp"
@@ -47,5 +48,8 @@ static_assert(engine::spec::FieldTraitsLike<ClockField, ClockFieldTraits>);
 
 using ClockView = engine::view::ViewFactory<ClockField, ClockFieldTraits>;
 static_assert(engine::spec::ViewLike<ClockView, ClockField>);
+
+using ClockAlgorithm = engine::Algorithm<ClockField, ClockFieldTraits>;
+static_assert(engine::AlgorithmLike<ClockAlgorithm>);
 
 }  // namespace achilles::algorithms::clock

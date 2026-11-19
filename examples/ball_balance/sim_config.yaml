@@ -1,5 +1,5 @@
 # Paired with ball_balance.arow -- gravity along -z, the viewer's down
-# (base_acceleration is -gravity, see algorithms::SimConfig). The scene is
+# (base_acceleration is -gravity, see algorithms::aba::ABAConfig). The scene is
 # authored +y up; its world joint turns that +y to +z.
 base_acceleration:
   angular: [0, 0, 0]

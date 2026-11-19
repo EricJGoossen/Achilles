@@ -31,10 +31,11 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/integrators.hpp"
+#include "algorithms/step_lists.hpp"
 #include "display/renderer.hpp"
 #include "display/views/reading_view.hpp"
 #include "interface/attachment_handle.hpp"
+#include "interface/integrator.hpp"
 #include "interface/simulation.hpp"
 
 namespace {
@@ -67,7 +68,7 @@ bool ParseArgs(int argc, char** argv, Args& args) {
       args.seconds = std::strtof(argv_span[++i], nullptr);
     } else if (arg == "--integrator" && i + 1 < argv_span.size()) {
       const std::optional<Simulation::Integrator> integrator =
-          achilles::algorithms::IntegratorFromName(argv_span[++i]);
+          achilles::interface::IntegratorFromName(argv_span[++i]);
       if (!integrator.has_value()) {
         return false;
       }

@@ -12,13 +12,13 @@
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
 #include "interface/attachment_handle.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/simulation.hpp"
 #include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
@@ -33,7 +33,6 @@ using achilles::algorithms::Acceleration;
 using achilles::algorithms::InertiaOperator;
 using achilles::algorithms::MathematicalT;
 using achilles::algorithms::Matrix6x6;
-using achilles::algorithms::SimConfig;
 using achilles::algorithms::Transform;
 using achilles::algorithms::Vector3;
 using achilles::algorithms::Vector6;
@@ -46,6 +45,7 @@ using achilles::engine::allocation::SimAllocator;
 using achilles::interface::AngularActuator;
 using achilles::interface::LinearActuator;
 using achilles::interface::LoadArchetypes;
+using achilles::interface::SimConfig;
 using achilles::interface::Simulation;
 using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::AccumulateAbaInertia;

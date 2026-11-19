@@ -104,4 +104,4 @@
 - **Sim config**: whole-sim settings, such as the base transform and
   `base_acceleration` (minus gravity).
 - **`MathematicalT` / `ScalarOperationT`**: the batch and scalar types set in
-  `conventions.hpp`.
+  `sim_types.hpp`.

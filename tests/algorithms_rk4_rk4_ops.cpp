@@ -2,8 +2,8 @@
 
 #include <cmath>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/rk4/rk4_ops.hpp"
+#include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 
 // RK4's four per-row updates, called directly:

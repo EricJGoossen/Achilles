@@ -13,7 +13,7 @@
 // receives each one's Value. One with a kName can also be sensed exactly, by a
 // truth sensor attached under that name. Which field of the running sim holds
 // one is the engine side's business
-// (algorithms/attachment_kinds/sim_input.hpp).
+// (algorithms/attachment_kinds/attachment_bindings.hpp).
 namespace achilles::domain::attachment::input {
 
 // At the joint itself.

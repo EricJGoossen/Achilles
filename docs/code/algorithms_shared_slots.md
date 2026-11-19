@@ -12,7 +12,7 @@ the same block.
 - Named in `*_data.hpp` traits across ABA, the integrators, the collision
   pipeline, joint limits, the contact solver, the attachments and the clock.
 - `engine/allocation/sim_allocator.hpp` carves each tag once and reuses it.
-- `algorithms/attachment_kinds/sim_input.hpp` reads physics values through
+- `algorithms/attachment_kinds/attachment_bindings.hpp` reads physics values through
   these slots.
 - `JointTorqueSlot` and `AttachmentOutputSlot` are also buffer groups.
 
@@ -33,6 +33,6 @@ the same block.
 ## When changing it
 
 - Every `*_data.hpp` that names the tag.
-- The hosting list order in `registry.hpp` and `physics_algorithms.hpp` if
+- The hosting list order in `registry.hpp` and `registry.hpp` if
   ownership must change.
 - [recipes.md](../conventions/recipes.md) if the sharing steps change.
