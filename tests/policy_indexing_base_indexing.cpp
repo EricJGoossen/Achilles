@@ -48,6 +48,17 @@ void ExpectBatchedResolvesToBroadcastZero() {
 
 }  // namespace
 
+namespace {
+
+// Exactly what IndexingPolicyLike requires: an empty type with Count.
+struct IndexingPolicyArchetype {
+  static std::size_t Count(std::size_t rows) { return rows; }
+};
+static_assert(IndexingPolicyLike<IndexingPolicyArchetype>);
+static_assert(!IndexingPolicyLike<int>);
+
+}  // namespace
+
 // One element whatever the row count -- including none, so a sim's global
 // scalars exist (and are carved) even before it has any rows.
 TEST(GlobalIndexingCount, IsOneForAnyRowCount) {

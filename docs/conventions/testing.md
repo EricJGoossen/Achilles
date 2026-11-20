@@ -143,6 +143,9 @@ Runtime behavior (round-trips, traversal order, numeric results) belongs in
 `TEST` body: it adds nothing, and it makes the check look conditional when
 it isn't.
 
+A test file with only compile-time checks (a contract header's concept
+archetypes, say) has no `TEST` and doesn't include `gtest/gtest.h`.
+
 ## 7. Assertions
 
 - `EXPECT_*`, not `ASSERT_*`, unless a failed check makes the rest of the

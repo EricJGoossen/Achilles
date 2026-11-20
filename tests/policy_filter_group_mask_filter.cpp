@@ -48,6 +48,19 @@ struct ThreeJoints {
 
 }  // namespace
 
+namespace {
+
+// Exactly what GroupMaskFieldsLike requires: the two field names.
+struct GroupMaskFieldsArchetype {
+  static constexpr std::string_view kGroup = "group";
+  static constexpr std::string_view kMask = "mask";
+};
+static_assert(achilles::policy::filter::GroupMaskFieldsLike<
+              GroupMaskFieldsArchetype>);
+static_assert(!achilles::policy::filter::GroupMaskFieldsLike<int>);
+
+}  // namespace
+
 TEST(GroupMaskFilter, KeyReadsEachJointsGroupAndMask) {
   ThreeJoints joints;
   const auto key = Filter::Key(joints.Tree(), 1);

@@ -92,6 +92,16 @@ float Digits(SimAllocator<ToyAlgorithm>& sim) {
 
 }  // namespace
 
+namespace {
+
+// SimContextLike holds only for a SimContext, so its archetype is the
+// smallest one: over the toy algorithm alone.
+using SimContextArchetype = SimContext<ToyAlgorithm>;
+static_assert(SimContextLike<SimContextArchetype>);
+static_assert(!SimContextLike<ToyView>);
+
+}  // namespace
+
 // The fold must run left to right -- an integrator's whole meaning is its
 // order (ABA before the kick that reads its qdd).
 TEST(SimContextStep, RunsStepsInListOrder) {

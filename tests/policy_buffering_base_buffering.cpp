@@ -48,6 +48,12 @@ static_assert(!BufferingPolicyLike<int>);
 static_assert(GroupBufferedLike<Reader>);
 static_assert(!GroupBufferedLike<SingleBuffering>);
 
+// Exactly what GroupBufferedLike requires: the group it belongs to.
+struct GroupBufferedArchetype {
+  using BufferGroup = Group;
+};
+static_assert(GroupBufferedLike<GroupBufferedArchetype>);
+
 // One float per block, so a region of DoubleBuffering's kBlockCount floats
 // is [half 0 | half 1] and each half's value is directly addressable.
 constexpr std::size_t kBlockBytes = sizeof(float);

@@ -100,6 +100,46 @@ concept FieldHasBuffering =
 
 }  // namespace
 
+namespace {
+
+// One field, for the binding's optional-trait archetypes: each is a traits
+// template declaring exactly the one trait its concept detects.
+enum class OptionalTraitField : std::uint8_t { kField, kCount };
+struct OptionalTraitSlot;
+
+template <OptionalTraitField F>
+struct FieldHasSlotArchetype {
+  using SharedAs = OptionalTraitSlot;
+};
+static_assert(achilles::engine::FieldHasSlot<
+              OptionalTraitField,
+              FieldHasSlotArchetype,
+              OptionalTraitField::kField>);
+
+template <OptionalTraitField F>
+struct FieldHasLayoutArchetype {
+  using Layout = PlanarLayout;
+};
+static_assert(achilles::engine::FieldHasLayout<
+              OptionalTraitField,
+              FieldHasLayoutArchetype,
+              OptionalTraitField::kField>);
+
+template <OptionalTraitField F>
+struct FieldHasNameArchetype {
+  static constexpr std::string_view kName = "field";
+};
+static_assert(FieldHasName<
+              OptionalTraitField,
+              FieldHasNameArchetype,
+              OptionalTraitField::kField>);
+static_assert(!achilles::engine::FieldHasSlot<
+              OptionalTraitField,
+              FieldHasNameArchetype,
+              OptionalTraitField::kField>);
+
+}  // namespace
+
 TEST(ResolvedFieldOrdering, DefaultsToLinearOrderingWhenUndeclared) {
   EXPECT_TRUE((std::is_same_v<
                FieldOrderingT<

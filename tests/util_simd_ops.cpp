@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <xsimd/xsimd.hpp>
 
 #include "util/simd_ops.hpp"
@@ -37,6 +38,21 @@ float AscendingSum() {
   constexpr auto kN = static_cast<float>(Batch::size);
   return kN * (kN + 1.0F) * 0.5F;
 }
+
+}  // namespace
+
+namespace {
+
+// ArithmeticLike and StorageLike are closed sets of types, so each one's
+// archetype is its smallest member.
+using ArithmeticArchetype = float;
+static_assert(achilles::util::ArithmeticLike<ArithmeticArchetype>);
+static_assert(achilles::util::ArithmeticLike<EmulatedBatch<128>>);
+static_assert(!achilles::util::ArithmeticLike<float*>);
+
+using StorageArchetype = std::uint8_t;
+static_assert(achilles::util::StorageLike<StorageArchetype>);
+static_assert(!achilles::util::StorageLike<float>);
 
 }  // namespace
 

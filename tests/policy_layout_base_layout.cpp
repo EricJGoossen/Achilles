@@ -18,6 +18,23 @@ using achilles::policy::layout::PlanarLayout;
 
 static_assert(LayoutPolicyLike<PlanarLayout>);
 
+namespace {
+
+// Exactly what LayoutPolicyLike requires: an empty type.
+struct LayoutPolicyArchetype {};
+static_assert(LayoutPolicyLike<LayoutPolicyArchetype>);
+static_assert(!LayoutPolicyLike<int>);
+
+// Exactly what SegmentedLayoutLike requires: a layout saying it's segmented.
+struct SegmentedLayoutArchetype {
+  static constexpr bool kSegmented = true;
+};
+static_assert(achilles::policy::layout::SegmentedLayoutLike<
+              SegmentedLayoutArchetype>);
+static_assert(!achilles::policy::layout::SegmentedLayoutLike<PlanarLayout>);
+
+}  // namespace
+
 TEST(
     PlanarLayoutLaneCount, MatchesXsimdBatchSizeForTheAssemblersOwnScalarType
 ) {

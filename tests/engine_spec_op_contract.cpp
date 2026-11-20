@@ -45,6 +45,28 @@ struct OpArchetype {
 static_assert(OpLike<OpArchetype>);
 static_assert(OpFitsViewLike<OpArchetype, ToyView>);
 
+// OpFitsViewLike pairs an Op with a View, and OpArchetype is the smallest Op
+// whose parameters are exactly what ToyView reads its fields as.
+using OpFitsViewArchetype = OpArchetype;
+
+// Exactly what OpHasInit requires: Initialize, and the init arrays naming
+// its parameters. No operator(), so it isn't an OpLike on its own.
+struct OpHasInitArchetype {
+  using FieldEnum = ToyField;
+
+  static constexpr std::array<ArgData<FieldEnum>, 0> kInitInputs = {};
+  static constexpr std::array<ArgData<FieldEnum>, 1> kInitOutputs = {
+      ArgData<FieldEnum>{FieldEnum::kVelocity, ArgIndex::kTarget},
+  };
+
+  void Initialize(Vector3<float>* velocity_out) const {
+    *velocity_out = Vector3<float>::Zero();
+  }
+};
+static_assert(achilles::engine::spec::OpHasInit<OpHasInitArchetype>);
+static_assert(!achilles::engine::spec::OpHasInit<OpArchetype>);
+static_assert(!OpLike<OpHasInitArchetype>);
+
 // Arity mismatch: operator() takes 2 parameters, but kOutputs is declared
 // empty -- kInputs.size() + kOutputs.size() (1) != the real arity (2).
 // OpLike's own nested requirement (util::kArityOfV<...> ==

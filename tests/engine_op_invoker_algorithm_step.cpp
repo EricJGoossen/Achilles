@@ -159,6 +159,19 @@ static_assert(OpWalkLike<AccumulatePass>);
 
 }  // namespace
 
+namespace {
+
+// Exactly what OpWalkLike requires: an Op and the Traversal walking it.
+struct OpWalkArchetype {
+  using OpType = PropagateOp;
+  using TraversalType = ForwardLinearTraversal;
+};
+static_assert(OpWalkLike<OpWalkArchetype>);
+static_assert(OpWalkLike<OpWalk<PropagateOp, ForwardLinearTraversal>>);
+static_assert(!OpWalkLike<PropagateOp>);
+
+}  // namespace
+
 TEST(RunPassTest, PropagatesAlongATreeInForwardOrder) {
   // 4 rows: 0,1,2 are real joints, 3 is the reserved base row joint 0's
   // parent points at. Joint 1 and 2 both parent off joint 0. PropagateOp

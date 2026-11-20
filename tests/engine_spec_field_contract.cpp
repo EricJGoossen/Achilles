@@ -6,11 +6,13 @@
 #include "algorithms/sim_types.hpp"
 #include "domain/math/vector3.hpp"
 #include "engine/spec/field_contract.hpp"
+#include "support/assembler_archetype.hpp"
 #include "support/toy_field.hpp"
 
 using achilles::engine::spec::FieldEnumLike;
 using achilles::engine::spec::FieldHasAssembler;
 using achilles::engine::spec::FieldTraitsLike;
+using achilles::test_support::AssemblerArchetype;
 using achilles::test_support::ToyField;
 using achilles::test_support::ToyFieldTraits;
 
@@ -32,6 +34,36 @@ static_assert(
 
 static_assert(FieldEnumLike<ToyField>);
 static_assert(FieldEnumLike<achilles::algorithms::aba::ABAField>);
+
+}  // namespace
+
+namespace {
+
+// Exactly what FieldEnumLike requires: a scoped enum ending in kCount.
+enum class FieldEnumArchetype : std::uint8_t { kCount };
+static_assert(FieldEnumLike<FieldEnumArchetype>);
+static_assert(!FieldEnumLike<int>);
+
+// One field, for the traits archetypes below.
+enum class OneField : std::uint8_t { kField, kCount };
+
+// Exactly what FieldHasAssembler requires of one field's traits: an
+// AssemblerLike Assembler, and no more of one than AssemblerLike promises.
+template <OneField F>
+struct FieldHasAssemblerArchetype {
+  using Assembler = AssemblerArchetype;
+};
+static_assert(FieldHasAssembler<
+              OneField,
+              FieldHasAssemblerArchetype,
+              OneField::kField>);
+
+// Exactly what FieldTraitsLike requires: the same, for every field.
+template <OneField F>
+struct FieldTraitsArchetype {
+  using Assembler = AssemblerArchetype;
+};
+static_assert(FieldTraitsLike<OneField, FieldTraitsArchetype>);
 
 }  // namespace
 

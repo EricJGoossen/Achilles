@@ -308,6 +308,7 @@ Mirrors `include/`; see the `(.cpp)` marks above.
 - `toy_buffered_field.hpp`: a minimal double-buffered algorithm.
 - `toy_reduce_field.hpp`: a minimal algorithm with a global field.
 - `mask_archetype.hpp`: the concept archetype for `MaskLike`.
+- `assembler_archetype.hpp`: the concept archetype for `AssemblerLike`.
 - `simd_test_helpers.hpp`: builds batches lane by lane.
 - `registered_sim.hpp`: every hosted algorithm, built from real `.arow`.
 - `aba_reference.hpp`: hand-derived ABA reference cases.
