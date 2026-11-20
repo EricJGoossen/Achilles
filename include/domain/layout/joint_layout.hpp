@@ -15,7 +15,7 @@ namespace achilles::domain::layout {
 // index -- to the sorted row an ordering policy placed it at, and back. Rows
 // no real joint occupies are padding.
 //
-// A view over three arrays it doesn't own (policy::ordering::OrderingPlan
+// A view over three arrays it doesn't own (domain::topology::OrderingPlan
 // builds them; SimAllocator copies them into the sim's Arena), so it's
 // trivially copyable and touches no heap.
 class JointLayout {

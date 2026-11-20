@@ -45,12 +45,13 @@ inline void WriteArms(
 }
 
 // Loads what WriteArms wrote into `sim` and initializes it with `seed`.
-inline bool LoadArms(
+// Throws whatever Simulation's load or Init throws.
+inline void LoadArms(
     const TempDir& dir, interface::Simulation& sim, std::uint64_t seed = 1
 ) {
-  return sim.LoadArowFile((dir.Path() / "world.arow").string()) &&
-         sim.LoadConfigFile((dir.Path() / "config.yaml").string()) &&
-         sim.Init(seed);
+  sim.LoadArowFile((dir.Path() / "world.arow").string());
+  sim.LoadConfigFile((dir.Path() / "config.yaml").string());
+  sim.Init(seed);
 }
 
 }  // namespace achilles::test_support

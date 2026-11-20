@@ -224,7 +224,7 @@ class Assembler {
 
  private:
   // Declared, never defined: named only inside decltype() in
-  // ExpectedTupleT below, same trick OpInvokerBase uses for its own
+  // ExpectedTupleT below, same trick OpInvoker uses for its own
   // cursor-tuple types. Has to come before ExpectedTupleT textually --
   // unlike a member function body, an alias's definition isn't a
   // complete-class context, so it can't forward-reference a member

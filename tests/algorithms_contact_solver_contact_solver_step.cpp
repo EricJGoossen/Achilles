@@ -1,3 +1,20 @@
+// The contact solver's Steps composed (contact_solver_step.hpp): each Op's
+// own math is algorithms_contact_solver_contact_solver_ops.cpp's; what's
+// under test here is that the passes are wired together right -- the
+// right fields between them, the tree passes walking real chains, the
+// reductions adding up across the contact and limit halves -- checked
+// against answers known in closed form:
+//
+//   - Two coaxial hinges, I1 = 4 and I2 = 1 about the shared axis, have
+//     M = [[I1 + I2, I2], [I2, I2]] exactly, so DirectionStep's M search,
+//     UpdateStep's M^-1 grad and InvWeightStep's dof_invweight0 =
+//     diag(M^-1) are all known.
+//   - With one DOF and every active row sharing J = 1 (or J = side), the
+//     solve minimizes 1/2 M (a - a0)^2 + sum 1/2 D (J a - aref)^2, whose
+//     minimum is a* = (M a0 + sum D J aref) / (M + sum D) while every row
+//     stays active there. A pendulum past its limit and a ball resting on
+//     the ground are each that, with D and aref re-derived from MuJoCo's
+//     formulas below.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -22,24 +39,6 @@
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/tmp.hpp"
-
-// The contact solver's Steps composed (contact_solver_step.hpp): each Op's
-// own math is algorithms_contact_solver_contact_solver_ops.cpp's; what's
-// under test here is that the passes are wired together right -- the
-// right fields between them, the tree passes walking real chains, the
-// reductions adding up across the contact and limit halves -- checked
-// against answers known in closed form:
-//
-//   - Two coaxial hinges, I1 = 4 and I2 = 1 about the shared axis, have
-//     M = [[I1 + I2, I2], [I2, I2]] exactly, so DirectionStep's M search,
-//     UpdateStep's M^-1 grad and InvWeightStep's dof_invweight0 =
-//     diag(M^-1) are all known.
-//   - With one DOF and every active row sharing J = 1 (or J = side), the
-//     solve minimizes 1/2 M (a - a0)^2 + sum 1/2 D (J a - aref)^2, whose
-//     minimum is a* = (M a0 + sum D J aref) / (M + sum D) while every row
-//     stays active there. A pendulum past its limit and a ball resting on
-//     the ground are each that, with D and aref re-derived from MuJoCo's
-//     formulas below.
 
 using namespace achilles::algorithms;
 using achilles::interface::SimConfig;

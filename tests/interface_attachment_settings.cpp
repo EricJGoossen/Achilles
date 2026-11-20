@@ -1,3 +1,8 @@
+// The settings reader is tested through its own reads and through Read<K>
+// on real kinds, whose kSettings cover each setting shape: a plain Setting
+// and member chain (the error model's), a FlagChoice and prefixed
+// SettingGroups (Encoder), and a MountSetting and unprefixed three-axis
+// SettingGroup (Gyroscope).
 #include <gtest/gtest.h>
 
 #include <stdexcept>
@@ -10,12 +15,6 @@
 #include "domain/sensing/gyroscope.hpp"
 #include "domain/spatial/transform.hpp"
 #include "interface/attachment_settings.hpp"
-
-// The settings reader is tested through its own reads and through Read<K>
-// on real kinds, whose kSettings cover each setting shape: a plain Setting
-// and member chain (the error model's), a FlagChoice and prefixed
-// SettingGroups (Encoder), and a MountSetting and unprefixed three-axis
-// SettingGroup (Gyroscope).
 
 using achilles::domain::math::Vector3;
 using achilles::domain::sensing::Encoder;

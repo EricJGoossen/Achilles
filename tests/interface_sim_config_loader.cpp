@@ -1,6 +1,8 @@
+// Tests for include/interface/sim_config_loader.hpp.
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <string>
 
 #include "algorithms/sim_types.hpp"
 #include "interface/sim_config.hpp"
@@ -46,11 +48,14 @@ namespace {
 
 // No file at all is the most common "no proper config" case (a fresh
 // project with nothing authored yet) -- must come back as
-// SimConfig::Default(), not throw.
+// SimConfig::Default(), not throw -- with a warning saying so.
 TEST(SimConfigLoader, MissingFileFallsBackToDefault) {
+  ::testing::internal::CaptureStderr();
   SimConfig config = LoadSimConfig("/nonexistent/path/does_not_exist.yaml");
+  const std::string warned = ::testing::internal::GetCapturedStderr();
 
   EXPECT_TRUE(ConfigApprox(config, SimConfig::Default()));
+  EXPECT_NE(warned.find("using the defaults"), std::string::npos);
 }
 
 // Garbage YAML (not even parseable) must fall back the same way a missing
@@ -137,7 +142,14 @@ base_velocity:
   linear: [5, 0, 0]
 )");
 
+  ::testing::internal::CaptureStderr();
   SimConfig config = LoadSimConfig(file);
+  const std::string warned = ::testing::internal::GetCapturedStderr();
+  // The malformed field is named; the absent ones aren't warned about.
+  EXPECT_NE(
+      warned.find("'world_base_transform.translation'"), std::string::npos
+  );
+  EXPECT_EQ(warned.find("base_acceleration"), std::string::npos);
 
   SimConfig expected;
   expected.base_velocity = Velocity(

@@ -14,7 +14,7 @@ namespace achilles::domain::topology {
 class JointTopology {
  public:
   // `lane_size` is the real SIMD lane width the caller padded `parents` to
-  // -- e.g. policy::ordering::OrderingPlan's own lane_size, which follows
+  // -- e.g. domain::topology::OrderingPlan's own lane_size, which follows
   // whatever MathematicalT the hosted algorithms actually use (see
   // SimAllocator::RequiredLaneSize()). Taken explicitly rather than
   // re-derived from a hardcoded batch type, since a batch's own lane count
@@ -42,7 +42,7 @@ class JointTopology {
   // joint's parent fully computed before the joint itself.
   // TopologicalOrdering guarantees this by construction; LinearOrdering
   // only when its archetypes have no real intra-archetype dependencies
-  // (see LinearOrdering, orderings.hpp).
+  // (see policy::ordering::LinearOrdering).
   bool IsForwardSafe() const {
     size_t size = Size();
     for (size_t row = 0; row < size; ++row) {

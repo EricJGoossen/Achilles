@@ -1,3 +1,4 @@
+// Tests for include/engine/spec/field_contract.hpp.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -22,7 +23,7 @@ using achilles::test_support::ToyFieldTraits;
 // as TESTs anyway (rather than bare file-scope static_asserts) so a
 // failure names which specific check broke in the test-runner output, and
 // so this file has runnable tests for gtest_discover_tests to find, per
-// TESTING.md.
+// testing.md.
 
 namespace {
 

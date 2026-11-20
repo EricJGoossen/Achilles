@@ -1,3 +1,4 @@
+// Tests for include/interface/archetype_loader.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -172,7 +173,8 @@ joints:
 
   ASSERT_EQ(archetypes.size(), 2U);
   // Root (chassis) must come first -- InstanceOffsets/DecodeInstance
-  // (orderings.cpp) number global instances in `archetypes` order.
+  // (src/policy/ordering/base_ordering.cpp) number global instances in
+  // `archetypes` order.
   EXPECT_EQ(archetypes[0].name, "chassis");
   EXPECT_EQ(archetypes[1].name, "wheel");
 

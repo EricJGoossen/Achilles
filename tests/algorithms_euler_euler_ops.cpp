@@ -1,9 +1,3 @@
-#include <gtest/gtest.h>
-
-#include "algorithms/euler/euler_ops.hpp"
-#include "algorithms/sim_types.hpp"
-#include "util/simd_ops.hpp"
-
 // IntegrateVelocityOp wires SpatialAcceleration::Integrate (domain/spatial/
 // dual.hpp: `SpatialVelocity<T>(this->AsVector6() * dt)`) into a single
 // explicit-Euler velocity update: qd += qdd * dt. These tests confirm that
@@ -29,9 +23,13 @@
 // x_tree * x_joint's own local-frame convention in aba_ops.cpp) -- and one
 // test exists specifically to catch a regression back to naive vector
 // addition of the underlying coordinates, which silently gives the wrong
-// answer for any joint with more than one active rotational DOF (see this
-// file's own header comment history / aba_data.hpp's kJointPosition
-// comment for why).
+// answer for any joint with more than one active rotational DOF (see
+// aba_data.hpp's kJointPosition comment for why).
+#include <gtest/gtest.h>
+
+#include "algorithms/euler/euler_ops.hpp"
+#include "algorithms/sim_types.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::euler;

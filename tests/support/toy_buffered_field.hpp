@@ -1,3 +1,5 @@
+// A minimal double-buffered algorithm, for engine tests of buffering.
+
 #pragma once
 
 #include <array>

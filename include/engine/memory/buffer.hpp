@@ -4,10 +4,9 @@
 
 #include <cstddef>
 
-namespace achilles::util {
+namespace achilles::engine::memory {
 
-// Aligned RAII owner, promoted out of the hand-rolled versions in
-// engine_assembler.cpp / view_fixture.hpp. Alignment is a constructor
+// Aligned RAII owner. Alignment is a constructor
 // parameter, never a default: every SIMD block Arena carves needs
 // alignof(xsimd::batch<T>), which exceeds what plain new/delete guarantee --
 // hence ::operator new(bytes, align_val_t) rather than unique_ptr<std::byte[]>,
@@ -58,4 +57,4 @@ class Buffer {
   std::size_t alignment_ = 0;
 };
 
-}  // namespace achilles::util
+}  // namespace achilles::engine::memory

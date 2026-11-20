@@ -79,7 +79,7 @@ using SlotMap = std::unordered_map<const void*, SlotRecord>;
 
 // The parity a field's View reads: none for a single-buffered field, its
 // group's for a double-buffered one -- looked up by group in the parities
-// SimAllocator carved before any View (see pass::ParityTupleFor).
+// SimAllocator carved before any View (see context::ParityTupleFor).
 template <
     policy::buffering::BufferingPolicyLike Buffering,
     typename ParityTuple>

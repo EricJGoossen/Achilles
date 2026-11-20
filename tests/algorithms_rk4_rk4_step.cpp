@@ -1,3 +1,16 @@
+// BeginStep, AccumulateStep<Weight>, AdvanceStep<DtFraction> and CommitStep
+// wire RK4's Ops into a real RK4View via a real SimAllocator. What's under
+// test is the Step-level wiring -- which fields each Step reads and writes,
+// and the weight/dt each hands its Op (the template arguments are the
+// whole point of AccumulateStep/AdvanceStep) -- not the per-row math
+// (algorithms_rk4_rk4_ops.cpp) or the full four-stage tick with ABA
+// (algorithms_step_lists.cpp).
+//
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
+// independent single-joint roots, and values are written one per lane GROUP
+// (a batched Store writes a whole group at once). No archetype data is
+// loaded, so every pose a test depends on is stored explicitly rather than
+// left at the allocator's zero fill.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -23,20 +36,6 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
-
-// BeginStep, AccumulateStep<Weight>, AdvanceStep<DtFraction> and CommitStep
-// wire RK4's Ops into a real RK4View via a real SimAllocator. What's under
-// test is the Step-level wiring -- which fields each Step reads and writes,
-// and the weight/dt each hands its Op (the template arguments are the
-// whole point of AccumulateStep/AdvanceStep) -- not the per-row math
-// (algorithms_rk4_rk4_ops.cpp) or the full four-stage tick with ABA
-// (algorithms_step_lists.cpp).
-//
-// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
-// independent single-joint roots, and values are written one per lane GROUP
-// (a batched Store writes a whole group at once). No archetype data is
-// loaded, so every pose a test depends on is stored explicitly rather than
-// left at the allocator's zero fill.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::rk4;

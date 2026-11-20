@@ -124,7 +124,7 @@ using QuaternionAssembler = engine::assembly::
 static_assert(engine::assembly::BatchAssemblerLike<QuaternionAssembler<float>>);
 
 // `PairedT` is the plain scalar (e.g. algorithms::ScalarOperationT, never a
-// batch -- see e.g. spatial::TransformAssembler<ScalarOperationT>'s own
+// batch -- see e.g. algorithms::TransformAssembler<ScalarOperationT>'s own
 // pairing convention) this mask field travels alongside in the same
 // Algorithm; its own storage picks a same-width integer (via
 // util::MaskStorageFor) so this field's real batch lane count always

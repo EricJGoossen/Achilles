@@ -1,3 +1,4 @@
+// Tests for include/domain/layout/joint_layout.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>

@@ -14,9 +14,12 @@ every other layer, and nothing includes it.
 - Handles are looked up by name and instance before the loop. An unknown
   name throws.
 - Loaders are free functions. They validate everything entering the sim and
-  convert units to SI. Each loader has its own error type, derived from
-  `std::runtime_error`.
-- Failures throw, never return `bool` or `optional`.
+  convert units to SI. A loader whose input can't be used has its own error
+  type, derived from `std::runtime_error`.
+- A loader whose input has safe defaults (the sim config) falls back to
+  them instead, printing a warning naming what was wrong.
+- Every other failure throws, never prints, or returns `bool` or
+  `optional`.
 - Turning a user string into a value, like an integrator name into its enum,
   happens here.
 - Raw sim state is exposed through state handles: unsynchronized, for

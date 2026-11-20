@@ -1,3 +1,5 @@
+// A minimal two-field algorithm, for engine tests that need a real view.
+
 #pragma once
 
 #include <array>
@@ -59,9 +61,7 @@ using ToyView = achilles::engine::view::ViewFactory<ToyField, ToyFieldTraits>;
 static_assert(achilles::engine::spec::ViewLike<ToyView, ToyField>);
 
 // Never stepped -- exists purely so tests can drive a real
-// engine::allocation::SimAllocator to get a real, memory-backed ToyView,
-// instead of hand-rolling one (see the now-deleted
-// tests/support/view_fixture.hpp).
+// engine::allocation::SimAllocator to get a real, memory-backed ToyView.
 using ToyAlgorithm = achilles::engine::Algorithm<ToyField, ToyFieldTraits>;
 
 // `instance_count` standalone single-joint instances of one root archetype
@@ -74,9 +74,8 @@ using ToyAlgorithm = achilles::engine::Algorithm<ToyField, ToyFieldTraits>;
 // has exactly one local position, so row = 0 * padded_instance_count + i = i --
 // so a caller that wants `instance_count` distinct, individually
 // addressable real rows (row 0, 1, ..., instance_count - 1) via
-// View::Load/Store<Field, float> gets exactly that, the same guarantee
-// tests/support/view_fixture.hpp used to provide by construction instead of
-// by this file's own derivation from the real ordering policy.
+// View::Load/Store<Field, float> gets exactly that, derived from the real
+// ordering policy rather than built in by hand.
 inline domain::archetype::Archetype MakeToyArchetype(std::size_t instance_count
 ) {
   std::vector<std::size_t> tree_structure = {domain::layout::kNoParent};

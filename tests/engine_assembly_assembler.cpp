@@ -1,3 +1,4 @@
+// Tests for include/engine/assembly/assembler.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -129,7 +130,7 @@ TEST(AssemblerRoundTrip, BatchedLeafGroup) {
 // (InertiaAssembler = Assembler<Inertia, T, T, Vector3Assembler<T>,
 // RepeatTypes<6>>): a bare leaf (mass), a nested Assembler (h), and a
 // RepeatTypes block (the 6 inertia components) all in one tree -- proves
-// the flattening/recursion machinery (FlattenOne, ReadChild/WriteChild's
+// the flattening/recursion machinery (FlattenOne, ReadImpl/WriteImpl's
 // leaf-vs-nested dispatch) against a real, already-shipping composite
 // type instead of an invented one.
 TEST(AssemblerRoundTrip, CompositeAssemblerWithNestedAndRepeatedChildren) {
@@ -169,11 +170,10 @@ TEST(AssemblerZero, EveryLeafIsZeroScalarAndBatched) {
   }
 }
 
-// Regression test: Zero() used to build every Target from zero children,
-// which for Inertia meant its constructor's physical-validity assert firing
-// on an all-zero body -- any reduced Inertia output (View::LoadOutput at a
-// BroadcastIndex) would abort. A Target with its own Zero() now builds it
-// that way.
+// A Target with its own Zero() is built by it, not from zero children: for
+// Inertia, zero children would fire its constructor's physical-validity
+// assert on an all-zero body, aborting any reduced Inertia output
+// (View::LoadOutput at a BroadcastIndex).
 TEST(AssemblerZero, TargetWithAValidatingConstructorUsesItsOwnZero) {
   using A = InertiaAssembler<float>;
   Inertia<float> zero = A::Zero<float>();
@@ -232,7 +232,7 @@ TEST(AssemblerAccumulate, BatchSumsEveryLaneIntoTheOneInstance) {
                    .IsApprox(Vector3<float>(7.0F, 7.0F, 7.0F))));
 }
 
-// The nested-Assembler half of AccumulateChild's dispatch: every leaf of a
+// The nested-Assembler half of AccumulateImpl's dispatch: every leaf of a
 // composite, nested ones included, lands at its own field offset. Every
 // lane holds the stored body itself, so the result is that body scaled by
 // (1 + lanes) -- still physically valid for Inertia's constructor to read
@@ -409,7 +409,7 @@ TEST(AssemblerTemplatedMarker, RoundTrips) {
 }
 
 // The zero-children fallback with a leaf child, not only nested ones --
-// the leaf ZeroChild overload TwoVector3s never reaches -- scalar and
+// the leaf ZeroImpl overload TwoVector3s never reaches -- scalar and
 // batched alike.
 TEST(AssemblerZero, TargetWithoutItsOwnZeroZeroesLeafChildrenToo) {
   using A = LeafAndVectorAssembler;

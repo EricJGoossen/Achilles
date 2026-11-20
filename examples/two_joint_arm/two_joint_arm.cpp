@@ -18,7 +18,7 @@
 // (scripts/run-double-pendulum.sh passes this folder's files). Headless runs
 // print both angles once per simulated second instead, for N seconds
 // (default 20). --integrator picks another integrator to compare (see
-// algorithms/integrators.hpp for their names).
+// algorithms/step_lists.hpp for their names).
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
@@ -92,10 +92,9 @@ float AngleOf(
 
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      !sim.LoadConfigFile(args.config_path) || !sim.Init()) {
-    return 1;
-  }
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init();
   sim.SetIntegrator(args.integrator);
   const auto shoulder = sim.Sensor<truth::JointPosition>("shoulder_angle");
   const auto elbow = sim.Sensor<truth::JointPosition>("elbow_angle");
@@ -103,7 +102,7 @@ int Run(const Args& args) {
   float sim_time = 0.0F;
   float next_report = 0.0F;
   const auto tick = [&] {
-    const bool ok = sim.Step(kDt);
+    sim.Step(kDt);
     sim_time += kDt;
     if (args.headless && sim_time >= next_report) {
       std::cout << std::fixed << std::setprecision(3) << "t=" << std::setw(6)
@@ -112,7 +111,7 @@ int Run(const Args& args) {
                 << AngleOf(elbow) << " rad\n";
       next_report += 1.0F;
     }
-    return ok;
+    return true;
   };
 
   if (args.headless) {

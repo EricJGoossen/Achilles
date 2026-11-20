@@ -25,7 +25,7 @@ constexpr float kDt = 0.002F;
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
@@ -91,9 +91,9 @@ class LidarOverGround : public ::testing::Test {
         )
     );
     dir_.Write("config.yaml", kZUpConfig);
-    ASSERT_TRUE(sim.LoadArowFile((dir_.Path() / "scene.arow").string()));
-    ASSERT_TRUE(sim.LoadConfigFile((dir_.Path() / "config.yaml").string()));
-    ASSERT_TRUE(sim.Init(seed));
+    sim.LoadArowFile((dir_.Path() / "scene.arow").string());
+    sim.LoadConfigFile((dir_.Path() / "config.yaml").string());
+    sim.Init(seed);
     Steps(sim, 2);
   }
 

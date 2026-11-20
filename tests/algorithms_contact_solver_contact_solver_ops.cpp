@@ -1,3 +1,13 @@
+// Every contact solver Op, directly (contact_solver_ops.hpp). Expected
+// values are re-derived here, in double, from the MuJoCo formulas each Op's
+// own comment names -- solimp's sigmoid, mj_makeImpedance's R,
+// mj_referenceConstraint's aref, mju_makeFrame's tangents, Hager-Zhang's
+// beta -- rather than by calling back into the implementation. Inputs are
+// uniform across lanes unless a test is about a lane's own mask.
+//
+// How these Ops compose into a solve (the passes, their order, the
+// reductions between them) is algorithms_contact_solver_contact_solver_
+// step.cpp's to check.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -12,17 +22,6 @@
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
-
-// Every contact solver Op, directly (contact_solver_ops.hpp). Expected
-// values are re-derived here, in double, from the MuJoCo formulas each Op's
-// own comment names -- solimp's sigmoid, mj_makeImpedance's R,
-// mj_referenceConstraint's aref, mju_makeFrame's tangents, Hager-Zhang's
-// beta -- rather than by calling back into the implementation. Inputs are
-// uniform across lanes unless a test is about a lane's own mask.
-//
-// How these Ops compose into a solve (the passes, their order, the
-// reductions between them) is algorithms_contact_solver_contact_solver_
-// step.cpp's to check.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::contact_solver;
@@ -435,7 +434,7 @@ TEST(ApplyInertiaOps, ForwardAddsTheParentsAccelerationInTheChildFrame) {
 }
 
 // The backward half adds into the parent's force -- several children
-// share one parent row -- and never overwrites it (TESTING.md 9.2).
+// share one parent row -- and never overwrites it (testing.md 9.2).
 TEST(ApplyInertiaOps, BackwardAccumulatesIntoTheParentsForce) {
   Force f(V(0.0F, 0.0F, 1.0F), V(2.0F, 0.0F, 0.0F));
   Force f_parent(V(0.0F, 0.0F, 10.0F), Vector3::Zero());

@@ -19,7 +19,7 @@ namespace achilles::policy::ordering {
 // so nothing needs to be pushed out to a strictly later row than anything
 // else the way TopologicalOrdering pushes a child later than its parent.
 // Consolidate still applies (each archetype's block is placed back to back
-// and lane-padded), just fed identity LocalOrders instead of sorted ones.
+// and lane-padded), just fed identity local orders instead of sorted ones.
 //
 struct LinearOrdering : public BaseOrdering {
   static domain::topology::OrderingPlan Build(

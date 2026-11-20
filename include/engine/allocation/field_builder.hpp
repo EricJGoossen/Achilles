@@ -81,7 +81,7 @@ struct FieldBuilder {
 
   // How many elements this field's block holds for `row_count` rows
   // -- row_count itself for a row-indexed field, fewer or more for any
-  // other index space (see topology/indexing_policy.hpp). Every
+  // other index space (see policy/indexing/base_indexing.hpp). Every
   // byte-size/stride computation below is taken over this, never over
   // row_count directly.
   static constexpr std::size_t Elements(std::size_t row_count) {
@@ -95,9 +95,9 @@ struct FieldBuilder {
     );
   }
   // Every copy of the block this field's Buffering policy keeps (one for a
-  // single-buffered field, see memory/buffering_policy.hpp) -- what Carve
-  // actually allocates. SeedPadding/Populate only ever fill the first copy;
-  // Replicate fans it out to the rest.
+  // single-buffered field, see policy/buffering/base_buffering.hpp) -- what
+  // Carve actually allocates. SeedPadding/Populate only ever fill the first
+  // copy; Replicate fans it out to the rest.
   static std::size_t RegionBytes(
       std::size_t row_count, const std::vector<std::size_t>& segments
   ) {
@@ -223,10 +223,10 @@ struct FieldBuilder {
     }
   }
 
-  // Writes AssembledType::PaddingSeed() into every element of this field's
+  // Writes the Assembler's PaddingSeed() into every element of this field's
   // block that doesn't belong to a real (instance, joint) under its OWN
   // row order (RowsFor). *Which* elements those are is this field's own
-  // Indexing policy's call (topology/indexing_policy.hpp) -- for a row-
+  // Indexing policy's call (policy/indexing/base_indexing.hpp) -- for a row-
   // indexed field, every padding row up to that order's own BaseRowIndex(),
   // then the lane-rounding filler past it up to row_count. No
   // ordering-specific

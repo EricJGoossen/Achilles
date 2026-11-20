@@ -69,7 +69,7 @@ joints:
       joint_velocity: [0, 0, 0, 0, 0, 0]
       visual_extents: [0.15, 0.5, 0.15]
       # Collision shape: a sphere-swept box (see
-      # include/algorithms/collision/collision_data.hpp) -- every point within
+      # include/domain/geometry/swept_box.hpp) -- every point within
       # collision_radius of an inner box with half-extents collision_extents,
       # placed in the body frame by collision_pose. Zero extents make a
       # sphere, one nonzero extent a capsule, zero radius a plain box. Here a

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <concepts>
+#include <cstdint>
 #include <type_traits>
 
 namespace achilles::policy::scan {
@@ -22,6 +23,17 @@ struct BaseScan {
   static constexpr bool HasWork(const Rest&... /*rest*/) {
     return true;
   }
+};
+
+// What a pass over pairs knows about one lane group of them, handed to an Op
+// through its tuple's ArgIndex::kStructure slot (see kTraversalInputs,
+// engine/spec/op_contract.hpp): bit t of distinct_lanes is set when lane t
+// is a pair at all, not padding (see policy::ordering::PairOrdering for which
+// pairs are: a real row above the source, neither row the other's parent,
+// admitted by the ordering's filter). Whether the pair matters this tick is the
+// Op's own business.
+struct PairStructure {
+  std::uint64_t distinct_lanes;
 };
 
 }  // namespace achilles::policy::scan

@@ -31,6 +31,8 @@ includes:
   - ../shared/sensors/plate_rate.arow
   - ../shared/sensors/plate_pose.arow
   - ../shared/sensors/ball_pose.arow
+  - ../shared/actuators/gimbal_motor.arow
+  - ../shared/actuators/plate_motor.arow
   - ../shared/robots/plate_rig.arow
   - ../shared/robots/ball.arow
 joints:

@@ -10,7 +10,7 @@ rows, memory or traversals.
 
 - Constructed by `RunPass` in `algorithm_step.hpp`, once per pass, from the
   op and the algorithm's view.
-- Called by a traversal (`traversals.hpp`) with each (target, source) index
+- Called by a traversal (`policy/traversal/`) with each (target, source) index
   pair.
 - Reads the op's contract from `engine/spec/op_contract.hpp`; resolves each
   argument through its field's indexing policy via `View::FieldCursor`.

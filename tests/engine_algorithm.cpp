@@ -1,3 +1,4 @@
+// Tests for include/engine/algorithm.hpp.
 #include <gtest/gtest.h>
 
 #include "engine/algorithm.hpp"
@@ -17,7 +18,7 @@ using achilles::test_support::ToyView;
 // Kept as TESTs anyway (rather than bare file-scope static_asserts) so a
 // failure names which specific check broke in the test-runner output, and
 // so this file has runnable tests for gtest_discover_tests to find, per
-// TESTING.md.
+// testing.md.
 
 namespace {
 
@@ -25,8 +26,8 @@ namespace {
 // ToyField/ToyView (see support/toy_field.hpp), not an invented Enum/View
 // pair, so this only ever proves AlgorithmLike's own two-member shape,
 // never anything about a real FieldEnumLike/ViewLike's own contract (those
-// have their own concept archetypes -- see engine_field_contract.cpp and
-// engine_view_view_contract.cpp).
+// have their own concept archetypes -- see engine_spec_field_contract.cpp and
+// engine_spec_view_contract.cpp).
 struct AlgorithmArchetype {
   using Enum = ToyField;
   using View = ToyView;
@@ -61,7 +62,7 @@ struct WrongEnumType {
 static_assert(!AlgorithmLike<WrongEnumType>);
 
 // View exists but doesn't satisfy ViewLike<Enum> -- proves AlgorithmLike
-// actually checks view::ViewLike<View, Enum>, not just that the member
+// actually checks spec::ViewLike<View, Enum>, not just that the member
 // exists.
 struct NotAView {};
 struct WrongViewType {

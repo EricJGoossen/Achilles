@@ -1,11 +1,3 @@
-#include <gtest/gtest.h>
-
-#include <cmath>
-
-#include "algorithms/midpoint/midpoint_ops.hpp"
-#include "algorithms/sim_types.hpp"
-#include "util/simd_ops.hpp"
-
 // Implicit midpoint's four per-row updates, called directly:
 //   BeginStepOp          (q, qd)         -> (q_n, qd_n, qd_next = qd_n)
 //   MidpointTrialOp      (S, q_n, qd_n, qd_next) -> trial (q, qd)
@@ -21,6 +13,13 @@
 // Pose expectations use the closed form for a revolute-Z joint (rotation by
 // theta about Z is (cos(theta/2), 0, 0, sin(theta/2))) rather than
 // recomputing Transform::Exp.
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "algorithms/midpoint/midpoint_ops.hpp"
+#include "algorithms/sim_types.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::midpoint;

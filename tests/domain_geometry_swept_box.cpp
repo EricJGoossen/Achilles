@@ -1,3 +1,4 @@
+// Tests for include/domain/geometry/swept_box.hpp.
 #include <gtest/gtest.h>
 
 #include "domain/geometry/ray.hpp"

@@ -11,9 +11,6 @@ copies: 1
 attach:
   archetype: scene
   joint: world
-includes:
-  - ../actuators/gimbal_motor.arow
-  - ../actuators/plate_motor.arow
 joints:
   # The post: welded, purely visual (it collides with nothing), drawn from
   # the ground up to the pivot 0.5 above it.

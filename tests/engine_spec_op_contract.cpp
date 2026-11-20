@@ -1,3 +1,4 @@
+// Tests for include/engine/spec/op_contract.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -17,7 +18,7 @@ using achilles::test_support::ToyView;
 
 // OpLike/OpFitsViewLike are compile-time-only (concepts and consteval
 // helpers, no runtime component of their own) -- see
-// engine_field_contract.cpp for why these are TESTs with empty bodies
+// engine_spec_field_contract.cpp for why these are TESTs with empty bodies
 // rather than bare static_asserts.
 
 namespace {

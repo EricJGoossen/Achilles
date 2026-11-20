@@ -11,8 +11,10 @@ namespace achilles::interface {
 // Loads SimConfig from a flat YAML file -- unlike
 // interface::LoadArchetypes (ArchetypeLoadError's strict, recursive
 // `includes`-following loader), this never throws: a missing file,
-// unparsable YAML, or a malformed/absent individual field all just fall
-// back to SimConfig::Default(), field by field. Adding a new SimConfig
+// unparsable YAML, or a malformed or absent individual field all just fall
+// back to SimConfig::Default(), field by field. Anything given but unusable
+// (a missing or unreadable file, a malformed field) prints a warning naming
+// it; an absent field is simply optional. Adding a new SimConfig
 // field means adding one more `config.new_field = ParseX(...)` line in
 // the .cpp, nothing else -- the same "new field, not new plumbing" shape
 // SimConfig itself documents.

@@ -1,3 +1,4 @@
+// Tests for include/engine/memory/buffer.hpp.
 #include <gtest/gtest.h>
 
 #include <bit>
@@ -5,9 +6,9 @@
 #include <cstdint>
 #include <utility>
 
-#include "util/buffer.hpp"
+#include "engine/memory/buffer.hpp"
 
-using achilles::util::Buffer;
+using achilles::engine::memory::Buffer;
 
 namespace {
 

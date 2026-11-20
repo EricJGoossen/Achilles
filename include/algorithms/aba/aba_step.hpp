@@ -41,7 +41,7 @@ namespace achilles::algorithms::aba {
 // separate seed pass to keep in sync with them. `dt` is unused -- ABA
 // solves for acceleration, it doesn't integrate -- but still declared, the
 // same (SimContext, Config, dt) shape every Step::Step takes (see
-// engine/op_invoker/sim_step.hpp).
+// engine/spec/step_contract.hpp).
 //
 // A struct (rather than a bare free function) so it can be named in a step
 // list (see algorithms/registry.hpp).
@@ -54,20 +54,19 @@ namespace achilles::algorithms::aba {
 // (engine/context/sim_context.hpp) purely to check "is this actually a
 // SimContext<...>", not "does it structurally have ABA's own View/Policy" --
 // see SimContextLike's own comment on why the latter can't be probed
-// generically now that both ViewFor and TopologyFor are std::get on real
-// per-sim tuples. A SimStateT that doesn't actually carry ABA's View/
-// Topology still just fails to compile inside Step's own body, same as any
-// other mistyped member access; SimContextLike only catches the coarser
-// mistake of the wrong object entirely. SimConfig, by contrast, is one
-// concrete, whole-simulation-wide type (interface/sim_config.hpp) -- not
-// templated, since every Step in a given sim already agrees on its shape
-// (engine::pass itself stays generic over Config; ABA just always asks for
-// this one).
+// generically: ViewFor and TopologyFor are std::get on real per-sim tuples. A
+// SimStateT that doesn't actually carry ABA's View/ Topology still just fails
+// to compile inside Step's own body, same as any other mistyped member access;
+// SimContextLike only catches the coarser mistake of the wrong object entirely.
+// SimConfig, by contrast, is one concrete, whole-simulation-wide type
+// (interface/sim_config.hpp) -- not templated, since every Step in a given sim
+// already agrees on its shape (the engine itself stays generic over Config; ABA
+// just always asks for this one).
 //
 // All three passes here walk the tree, but nothing about
 // engine::op_invoker::Step (the Op-level one, run inside Step below) requires
-// that -- a future pass could name engine::LinearTraversal instead and still
-// take `topology` (via its Size()).
+// that -- a future pass could name policy::traversal::LinearTraversal instead
+// and still take `topology` (via its Size()).
 struct ABAStep {
   using FieldEnum = ABAField;
 

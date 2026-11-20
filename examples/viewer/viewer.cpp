@@ -167,11 +167,11 @@ std::size_t AttachDisplays(
 
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      (!args.config_path.empty() && !sim.LoadConfigFile(args.config_path)) ||
-      !sim.Init()) {
-    return 1;
+  sim.LoadArowFile(args.arow_path);
+  if (!args.config_path.empty()) {
+    sim.LoadConfigFile(args.config_path);
   }
+  sim.Init();
   sim.SetIntegrator(args.integrator);
 
   float sim_time = 0.0F;
@@ -186,7 +186,8 @@ int Run(const Args& args) {
       },
       [&] {
         sim_time += args.dt;
-        return sim.Step(args.dt);
+        sim.Step(args.dt);
+        return true;
       },
       [&] { return args.seconds > 0.0F && sim_time >= args.seconds; }
   );

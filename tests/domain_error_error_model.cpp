@@ -1,3 +1,4 @@
+// Tests for include/domain/error/error_model.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>

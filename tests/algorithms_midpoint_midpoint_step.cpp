@@ -1,3 +1,15 @@
+// BeginStep, TrialStep, UpdateStep and CommitStep wire implicit midpoint's
+// Ops into a real MidpointView via a real SimAllocator. What's under test is
+// the Step-level wiring -- which fields each Step reads and writes, and the
+// dt it hands its Op -- not the per-row math
+// (algorithms_midpoint_midpoint_ops.cpp) or the full fixed-point tick with
+// ABA (algorithms_step_lists.cpp).
+//
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
+// independent single-joint roots, and values are written one per lane GROUP
+// (a batched Store writes a whole group at once). No archetype data is
+// loaded, so every pose a test depends on is stored explicitly rather than
+// left at the allocator's zero fill.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -22,19 +34,6 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
-
-// BeginStep, TrialStep, UpdateStep and CommitStep wire implicit midpoint's
-// Ops into a real MidpointView via a real SimAllocator. What's under test is
-// the Step-level wiring -- which fields each Step reads and writes, and the
-// dt it hands its Op -- not the per-row math
-// (algorithms_midpoint_midpoint_ops.cpp) or the full fixed-point tick with
-// ABA (algorithms_step_lists.cpp).
-//
-// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
-// independent single-joint roots, and values are written one per lane GROUP
-// (a batched Store writes a whole group at once). No archetype data is
-// loaded, so every pose a test depends on is stored explicitly rather than
-// left at the allocator's zero fill.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::midpoint;

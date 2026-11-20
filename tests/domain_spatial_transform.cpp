@@ -1,3 +1,4 @@
+// Tests for include/domain/spatial/transform.hpp.
 #include <gtest/gtest.h>
 
 #include <numbers>

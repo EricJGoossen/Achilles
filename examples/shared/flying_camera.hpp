@@ -1,6 +1,7 @@
+// A camera's window the example programs share: its image, flown by hand.
+
 #pragma once
 
-// A camera's window the example programs share: its image, flown by hand.
 #include <cstddef>
 #include <stdexcept>
 #include <string>

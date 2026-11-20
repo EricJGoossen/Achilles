@@ -57,9 +57,7 @@ using domain::archetype::Archetype;
 namespace detail {
 
 // Recovers EnumT and the Traits template-template parameter from a concrete
-// Algorithm<EnumT, Traits> via partial-specialization pattern matching --
-// the same trick FixtureFor (tests/support/view_fixture.hpp) already
-// uses to pick a resolved View type's Assemblers... back apart.
+// Algorithm<EnumT, Traits> via partial-specialization pattern matching.
 template <typename AlgorithmT>
 struct AlgorithmBuilder;
 

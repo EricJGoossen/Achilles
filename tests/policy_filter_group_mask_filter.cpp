@@ -1,3 +1,4 @@
+// Tests for include/policy/filter/group_mask_filter.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>

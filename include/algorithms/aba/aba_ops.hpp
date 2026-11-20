@@ -29,7 +29,7 @@ namespace achilles::algorithms::aba {
 // PropagateAccelerationOp seeds kSpatialAcceleration (a_parent -- that's
 // where gravity enters, as a fictitious base acceleration). Each pass's
 // own Initialize runs once, at the base row, immediately before that
-// pass's own Apply -- see RunPass in engine/algorithm_step.hpp.
+// pass's own Apply -- see RunPass in engine/op_invoker/algorithm_step.hpp.
 //
 // Wired into Step for the single-root case only. Still open: JointTopology
 // has no notion of "how many reserved base rows" for a traversal to size

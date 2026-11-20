@@ -18,7 +18,7 @@
 namespace achilles::algorithms::midpoint {
 
 // Implicit midpoint's stages. One tick is the step list
-// algorithms::ImplicitMidpoint (registry.hpp): BeginStep, then a fixed
+// algorithms::ImplicitMidpoint (step_lists.hpp): BeginStep, then a fixed
 // number of (TrialStep, ABA, UpdateStep) fixed-point iterations, then
 // CommitStep.
 //

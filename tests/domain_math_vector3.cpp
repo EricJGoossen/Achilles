@@ -1,3 +1,4 @@
+// Tests for include/domain/math/vector3.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>

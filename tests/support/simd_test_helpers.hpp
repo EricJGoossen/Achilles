@@ -1,3 +1,5 @@
+// Builds xsimd batches lane by lane, for tests of lane-generic code.
+
 #pragma once
 
 #include <cstddef>

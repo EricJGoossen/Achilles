@@ -44,5 +44,6 @@ struct AdvanceClockOp {
   ScalarOperationT dt_;
 };
 static_assert(engine::spec::OpLike<AdvanceClockOp>);
+static_assert(engine::spec::OpFitsViewLike<AdvanceClockOp, ClockView>);
 
 }  // namespace achilles::algorithms::clock

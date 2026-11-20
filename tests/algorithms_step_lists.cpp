@@ -1,3 +1,21 @@
+// Covers algorithms/step_lists.hpp: the name/enum table, and -- through
+// each entry's IntegratorStepFn, exactly the way interface::Simulation calls
+// it -- that every integrator's step list adds up to the scheme it claims.
+//
+// Every physical check uses one revolute-Z joint loaded through the real
+// LoadArchetypes/SimAllocator path, in one of two scenes:
+//   - Constant acceleration: a constant torque on a diagonal inertia spun
+//     about its own principal axis has no bias force, so qdd = tau / Izz
+//     at every state. Verlet, implicit midpoint and RK4 are all exact for
+//     the resulting quadratic trajectory; semi-implicit Euler has its own,
+//     different, closed form.
+//   - A gravity pendulum, whose acceleration depends on position:
+//     qdd = k cos(theta). Constant acceleration can't tell a correct RK4
+//     from one with the wrong stage weights (any weights with the right
+//     average agree there), so each integrator is also checked tick by
+//     tick against the same scheme written out independently in double
+//     precision for this one ODE -- and the three lower-order schemes
+//     against their own order of convergence.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -35,25 +53,6 @@
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/tmp.hpp"
-
-// Covers algorithms/integrators.hpp: the name/enum table, and -- through
-// each entry's IntegratorStepFn, exactly the way interface::Simulation calls
-// it -- that every integrator's step list adds up to the scheme it claims.
-//
-// Every physical check uses one revolute-Z joint loaded through the real
-// LoadArchetypes/SimAllocator path, in one of two scenes:
-//   - Constant acceleration: a constant torque on a diagonal inertia spun
-//     about its own principal axis has no bias force, so qdd = tau / Izz
-//     at every state. Verlet, implicit midpoint and RK4 are all exact for
-//     the resulting quadratic trajectory; semi-implicit Euler has its own,
-//     different, closed form.
-//   - A gravity pendulum, whose acceleration depends on position:
-//     qdd = k cos(theta). Constant acceleration can't tell a correct RK4
-//     from one with the wrong stage weights (any weights with the right
-//     average agree there), so each integrator is also checked tick by
-//     tick against the same scheme written out independently in double
-//     precision for this one ODE -- and the three lower-order schemes
-//     against their own order of convergence.
 
 using achilles::algorithms::RegisteredAlgorithms;
 using achilles::algorithms::ScalarOperationT;

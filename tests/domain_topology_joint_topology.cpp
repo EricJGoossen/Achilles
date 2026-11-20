@@ -1,3 +1,4 @@
+// Tests for include/domain/topology/joint_topology.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -23,7 +24,7 @@ TEST(JointTopologyConstruction, SizeMatchesTheSpanItWasBuiltFrom) {
   EXPECT_EQ(topology.Size(), 4U);
 }
 
-// Every stored value here is out of range (>= size), so CheckBatchSafety
+// Every stored value here is out of range (>= size), so IsBatchSafe
 // skips all of them regardless of their relative values -- this isolates
 // indexing correctness from batch-safety, which the lane-width-independent
 // test below covers separately.
@@ -42,7 +43,7 @@ TEST(JointTopologyAccess, IndexingReturnsStoredParents) {
 
 // A lane-width-independent two-level tree: the first `lane` rows are roots
 // (their stored parent is `2*lane`, i.e. Size() -- out of range, the "no
-// parent" convention CheckBatchSafety's `parent >= size` skip relies on),
+// parent" convention IsBatchSafe's `parent >= size` skip relies on),
 // and the second `lane` rows each point back at the root `lane` positions
 // earlier. Root and child always land in different lane groups --
 // (root's index)/lane == 0, (child's index)/lane == 1 -- regardless of

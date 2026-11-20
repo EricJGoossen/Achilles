@@ -8,75 +8,132 @@
 // carries nothing but the camera, outright. Closing the windows ends the
 // run.
 //
-// Usage: pan_tilt <pan_tilt.arow> <sim_config.yaml>
-#include <algorithm>
-#include <chrono>
+// Usage: pan_tilt <pan_tilt.arow> <sim_config.yaml> [--headless]
+//                 [--seconds N]
+// Headless runs print how many frames the camera has captured, and their
+// size, once per simulated second instead, for N seconds (default 10).
 #include <cstddef>
+#include <cstdlib>
 #include <exception>
+#include <iomanip>
 #include <iostream>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "../shared/flying_camera.hpp"
-#include "display/renderer.hpp"
+#include "../shared/real_time.hpp"
 #include "display/views/camera/depth_view.hpp"
 #include "domain/sensing/camera.hpp"
 #include "interface/attachments.hpp"
 #include "interface/simulation.hpp"
 
-int main(int argc, char** argv) {
-  const std::span<char*> args(argv, static_cast<std::size_t>(argc));
-  if (args.size() < 3) {
-    std::cerr << "usage: pan_tilt <pan_tilt.arow> <sim_config.yaml>\n";
-    return 1;
-  }
-  achilles::interface::Simulation sim;
-  if (!sim.LoadArowFile(args[1]) || !sim.LoadConfigFile(args[2]) ||
-      !sim.Init()) {
-    return 1;
-  }
-  sim.SetIntegrator(achilles::interface::Simulation::Integrator::kRungeKutta4);
+namespace {
 
-  try {
-    using achilles::domain::sensing::Camera;
-    achilles::display::Renderer renderer("Achilles: pan-tilt camera");
-    achilles::examples::AttachFlyingCamera(
-        renderer, sim, "rig_camera", "Rig camera"
-    );
-    const auto camera = std::get<achilles::interface::NamedAttachments<Camera>>(
-                            sim.Attachments()
-    )
-                            .front();
-    renderer.Control(
-        renderer.Attach(
-            achilles::display::DepthView(camera.handle), "Rig camera depth"
-        ),
-        achilles::examples::FlyCameraFor(sim, camera)
-    );
+using achilles::domain::sensing::Camera;
+using achilles::interface::Simulation;
 
-    // Real time: each frame, as many fixed steps as the wall clock covers,
-    // clamped so a hitch doesn't turn into a burst.
-    constexpr float kDt = 0.002F;
-    constexpr float kMaxFrameTime = 0.25F;
-    float behind = 0.0F;
-    auto last = std::chrono::steady_clock::now();
-    bool running = true;
-    while (running) {
-      const auto now = std::chrono::steady_clock::now();
-      behind += std::min(
-          std::chrono::duration<float>(now - last).count(), kMaxFrameTime
-      );
-      last = now;
-      while (running && behind >= kDt) {
-        renderer.ApplyWrites();
-        running = sim.Step(kDt);
-        behind -= kDt;
-      }
-      running = running && renderer.Draw();
+constexpr float kDt = 0.002F;  // s per tick
+
+struct Args {
+  std::string arow_path;
+  std::string config_path;
+  bool headless = false;
+  float seconds = 0.0F;  // 0: run until stopped
+};
+
+bool ParseArgs(int argc, char** argv, Args& args) {
+  const std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
+  if (argv_span.size() < 3) {
+    return false;
+  }
+  args.arow_path = argv_span[1];
+  args.config_path = argv_span[2];
+  for (std::size_t i = 3; i < argv_span.size(); ++i) {
+    const std::string_view arg = argv_span[i];
+    if (arg == "--headless") {
+      args.headless = true;
+    } else if (arg == "--seconds" && i + 1 < argv_span.size()) {
+      args.seconds = std::strtof(argv_span[++i], nullptr);
+    } else {
+      return false;
     }
+  }
+  if (args.headless && args.seconds <= 0.0F) {
+    args.seconds = 10.0F;
+  }
+  return true;
+}
+
+int Run(const Args& args) {
+  Simulation sim;
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init();
+  sim.SetIntegrator(Simulation::Integrator::kRungeKutta4);
+  const auto camera =
+      std::get<achilles::interface::NamedAttachments<Camera>>(sim.Attachments())
+          .front();
+
+  float sim_time = 0.0F;
+  float next_report = 0.0F;
+  const auto tick = [&] {
+    sim.Step(kDt);
+    sim_time += kDt;
+    if (args.headless && sim_time >= next_report) {
+      const auto frame = camera.handle.Read();
+      std::cout << std::fixed << std::setprecision(1) << "t=" << std::setw(5)
+                << sim_time << "s  frames: " << frame.sequence
+                << "  size: " << frame.value.width << "x" << frame.value.height
+                << '\n';
+      next_report += 1.0F;
+    }
+    return true;
+  };
+
+  if (args.headless) {
+    while (sim_time < args.seconds) {
+      if (!tick()) {
+        return 1;
+      }
+    }
+    return 0;
+  }
+
+  // Real time, with the camera's color image and depth, each flying it.
+  achilles::examples::RunInRealTime(
+      "Achilles: pan-tilt camera",
+      kDt,
+      [&](achilles::display::Renderer& renderer) {
+        achilles::examples::AttachFlyingCamera(
+            renderer, sim, "rig_camera", "Rig camera"
+        );
+        renderer.Control(
+            renderer.Attach(
+                achilles::display::DepthView(camera.handle), "Rig camera depth"
+            ),
+            achilles::examples::FlyCameraFor(sim, camera)
+        );
+      },
+      tick,
+      [&] { return args.seconds > 0.0F && sim_time >= args.seconds; }
+  );
+  return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Args args;
+  if (!ParseArgs(argc, argv, args)) {
+    std::cerr << "usage: pan_tilt <pan_tilt.arow> <sim_config.yaml> "
+                 "[--headless] [--seconds N]\n";
+    return 1;
+  }
+  try {
+    return Run(args);
   } catch (const std::exception& e) {
     std::cerr << "pan_tilt: " << e.what() << '\n';
     return 1;
   }
-  return 0;
 }

@@ -21,9 +21,9 @@ concept GroupMaskFieldsLike = requires {
   { Fields::kMask } -> std::convertible_to<std::string_view>;
 };
 
-// A PairOrdering filter (orderings.hpp), Bullet-style: two rows pair
-// when each one's group intersects the other's mask. Every instance of an
-// archetype shares its joints' values, so instance 0's stand for all of
+// A PairOrdering filter (policy/ordering/pair_ordering.hpp), Bullet-style: two
+// rows pair when each one's group intersects the other's mask. Every instance
+// of an archetype shares its joints' values, so instance 0's stand for all of
 // them; a joint whose archetype gives no group pairs with nothing.
 template <GroupMaskFieldsLike Fields>
 struct GroupMaskFilter {

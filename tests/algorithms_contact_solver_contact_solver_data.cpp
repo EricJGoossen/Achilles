@@ -1,3 +1,14 @@
+// contact_solver_data.hpp's memory contract, through every hosted Algorithm
+// carved together (as interface::Simulation does):
+//   1. The per-body contact parameters and per-joint limit parameters load
+//      from .arow data by name, and read as zero when a body gives none
+//      (which the Ops take as MuJoCo's defaults --
+//      algorithms_contact_solver_contact_solver_ops.cpp).
+//   2. Every "(shared, read-only here)" field is the other algorithm's own
+//      block: ABA's factors and state (including the SharedAs slots ABA
+//      gained for this, kRigidBodyInertia through kDInvTerm) and the narrow
+//      phase's contacts. The joint-limit detector's rows are checked from
+//      its side, in algorithms_joint_limit_joint_limit_data.cpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -19,18 +30,6 @@
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
-
-// contact_solver_data.hpp's memory contract, through every hosted Algorithm
-// carved together (as interface::Simulation does):
-//   1. The per-body contact parameters and per-joint limit parameters load
-//      from .arow data by name, and read as zero when a body gives none
-//      (which the Ops take as MuJoCo's defaults --
-//      algorithms_contact_solver_contact_solver_ops.cpp).
-//   2. Every "(shared, read-only here)" field is the other algorithm's own
-//      block: ABA's factors and state (including the SharedAs slots ABA
-//      gained for this, kRigidBodyInertia through kDInvTerm) and the narrow
-//      phase's contacts. The joint-limit detector's rows are checked from
-//      its side, in algorithms_joint_limit_joint_limit_data.cpp.
 
 using namespace achilles::algorithms;
 using achilles::policy::ordering::TopologicalOrdering;

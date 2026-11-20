@@ -53,11 +53,11 @@ class Flying : public ::testing::Test {
   void SetUp() override {
     const std::string dir =
         std::string(ACHILLES_SOURCE_DIR) + "/examples/two_joint_arm/";
-    ASSERT_TRUE(sim_.LoadArowFile(dir + "two_joint_arm.arow"));
-    ASSERT_TRUE(sim_.LoadConfigFile(dir + "sim_config.yaml"));
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile(dir + "two_joint_arm.arow");
+    sim_.LoadConfigFile(dir + "sim_config.yaml");
+    sim_.Init(1);
     // Once, so the mount's world pose is worked out.
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
   }
 
   FlyCamera::Joint Mount() const {
@@ -175,7 +175,7 @@ TEST_F(Flying, AWeldedMountStaysWhereItsFlown) {
   flyer.ApplyWrites();
   const Pose flown = Mount().Read();
   for (int i = 0; i < 40; ++i) {
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
   }
   EXPECT_TRUE(Mount().Read().IsApprox(flown, 1e-5F));
 

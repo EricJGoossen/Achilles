@@ -5,7 +5,7 @@
 
 namespace achilles::algorithms {
 
-// Cross-algorithm shared-slot tags (see engine::binding::FieldHasSlot and
+// Cross-algorithm shared-slot tags (see engine::FieldHasSlot and
 // SimAllocator::Carve, engine/binding.hpp,
 // engine/allocation/sim_allocator.hpp): one tag per physical per-joint quantity
 // that more than one hosted Algorithm's own Field enum names its own copy of.
@@ -58,8 +58,8 @@ struct BoundsOverlapSlot;
 // (aba/aba_data.hpp) -- shared so the contact solver
 // (contact_solver/contact_solver_data.hpp) can apply M and M^-1 to its own
 // vectors with the same x_up, I, U and D^-1 ABA just computed, and read the
-// body velocities its contact rows are evaluated at, without refactoring
-// the mass matrix itself.
+// body velocities its contact rows are evaluated at, without forming the
+// mass matrix itself.
 struct RigidBodyInertiaSlot;
 struct ParentToBodyTransformSlot;
 struct SpatialVelocitySlot;

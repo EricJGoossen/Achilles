@@ -50,10 +50,9 @@ class Dominoes : public ::testing::Test {
     if constexpr (!achilles::kWithGpu) {
       GTEST_SKIP() << "the scene's camera renders only on the GPU";
     }
-    ASSERT_TRUE(sim_.LoadArowFile((kExampleDir / "dominoes.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((kExampleDir / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((kExampleDir / "dominoes.arow").string());
+    sim_.LoadConfigFile((kExampleDir / "sim_config.yaml").string());
+    sim_.Init(1);
     // The integrator with collision, as achilles runs it by default.
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
     for (std::size_t i = 0; i < kDominoes; ++i) {
@@ -76,7 +75,7 @@ TEST_F(Dominoes, EachKnocksOverTheNextUntilEveryOneIsDown) {
   fell_at.fill(-1.0F);
   const auto steps = static_cast<int>(kSeconds / kDt);
   for (int step = 1; step <= steps; ++step) {
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
     for (std::size_t i = 0; i < kDominoes; ++i) {
       if (fell_at[i] < 0.0F && Tilt(poses_[i]) > kFalling) {
         fell_at[i] = static_cast<float>(step) * kDt;

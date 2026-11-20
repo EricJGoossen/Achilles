@@ -26,8 +26,8 @@ namespace achilles::policy::layout {
 // and, through its leaf access below, everything an Assembler needs to
 // reach one leaf in it: the layout is the only thing that knows how a
 // value's leaves sit in memory (SoA here), an Assembler only what leaves a
-// value has. A future non-planar style (e.g. AoSLayout) is a sibling
-// struct with this same surface -- View itself has no notion of "the"
+// value has. A non-planar style (an array-of-structs layout, say) would be a
+// sibling struct with this same surface -- View itself has no notion of "the"
 // layout, only whatever policy each field's own binding names (see
 // engine/view/view.hpp).
 struct PlanarLayout : BaseLayout {

@@ -20,9 +20,9 @@ namespace achilles::engine {
 // list of Steps (see StepLike above), named separately.
 //
 // EnumT and TraitsT are recovered later via partial specialization (see
-// AlgorithmVisitor in sim_allocator.hpp) rather than stored as member
-// aliases, since Traits is a template, not a value the type system can hand
-// back out of an alias template.
+// AlgorithmBuilder in allocation/algorithm_builder.hpp) rather than stored as
+// member aliases, since Traits is a template, not a value the type system can
+// hand back out of an alias template.
 template <spec::FieldEnumLike EnumT, template <EnumT> class TraitsT>
 struct Algorithm {
   using Enum = EnumT;

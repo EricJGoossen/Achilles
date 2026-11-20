@@ -1,3 +1,4 @@
+// Tests for include/domain/spatial/dual.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -335,8 +336,11 @@ TEST(SpatialForceDot, DotsAgainstAcceleration) {
 template <typename Derived>
 class DualDerivedTypesSameTypeDotTest : public ::testing::Test {};
 using AllDualDerivedTypes = ::testing::Types<
-    SpatialPosition<float>, SpatialVelocity<float>, SpatialAcceleration<float>,
-    SpatialMomentum<float>, SpatialForce<float>>;
+    SpatialPosition<float>,
+    SpatialVelocity<float>,
+    SpatialAcceleration<float>,
+    SpatialMomentum<float>,
+    SpatialForce<float>>;
 TYPED_TEST_SUITE(DualDerivedTypesSameTypeDotTest, AllDualDerivedTypes);
 
 TYPED_TEST(DualDerivedTypesSameTypeDotTest, SameTypeDotStillResolves) {

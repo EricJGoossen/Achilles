@@ -1,7 +1,8 @@
 # File formats
 
 Both formats are YAML. All values are SI: meters, kilograms, seconds and
-radians. `interface` loads and validates them, and throws on bad input.
+radians. `interface` loads and validates them. A bad `.arow` throws; a bad
+`sim_config.yaml` setting falls back to its default with a warning.
 
 ## `.arow` files
 
@@ -63,5 +64,6 @@ base_acceleration: {angular: [0, 0, 0], linear: [0, 9.81, 0]}
 ```
 
 - Every key is optional and defaults to zero, or identity for the
-  transform.
+  transform. A key given but malformed, or a missing or unreadable file,
+  also falls back to its default, printing a warning.
 - `base_acceleration` is minus gravity: `[0, 9.81, 0]` is gravity along -y.

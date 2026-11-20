@@ -1,3 +1,15 @@
+// KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
+// into a real VerletView via a real SimAllocator, the same way
+// algorithms_euler_euler_step.cpp exercises VelocityStep. What's under test
+// here is the Step-level wiring -- which field each Step reads and writes, and
+// which dt it hands its Op (DtFraction * dt for a kick, the full dt for the
+// drift) -- not the per-row math, which algorithms_verlet_verlet_ops.cpp
+// covers. The full Verlet tick (these Steps interleaved with ABA) is
+// covered by algorithms_step_lists.cpp.
+//
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
+// independent single-joint roots, and values are written one per lane
+// GROUP (a batched Store writes a whole group at once).
 #include <gtest/gtest.h>
 
 #include <array>
@@ -23,19 +35,6 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
-
-// KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
-// into a real VerletView via a real SimAllocator, the same way
-// algorithms_euler_euler_step.cpp exercises VelocityStep. What's under test
-// here is the Step-level wiring -- which field each Step reads and writes, and
-// which dt it hands its Op (DtFraction * dt for a kick, the full dt for the
-// drift) -- not the per-row math, which algorithms_verlet_verlet_ops.cpp
-// covers. The full Verlet tick (these Steps interleaved with ABA) is
-// covered by algorithms_step_lists.cpp.
-//
-// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
-// independent single-joint roots, and values are written one per lane
-// GROUP (a batched Store writes a whole group at once).
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::verlet;

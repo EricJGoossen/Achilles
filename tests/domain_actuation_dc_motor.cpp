@@ -48,7 +48,7 @@ constexpr float kDt = 0.002F;
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
@@ -198,7 +198,7 @@ TEST(Motor, WithoutBackEmfThereIsNoFreeSpeed) {
 TEST(Motor, TheSimDrivesTheJoint) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   sim.Actuator<DcMotor>("shaft_motor").Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 10);
   EXPECT_GT(ShaftRate(sim), 0.0F);
@@ -208,7 +208,7 @@ TEST(Motor, TheSimDrivesTheJoint) {
 TEST(Motor, HoldsItsLastCommand) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   motor.Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 5);
@@ -220,7 +220,7 @@ TEST(Motor, HoldsItsLastCommand) {
 TEST(Motor, ItsErrorReachesTheJoint) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  bias: 1\n"));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  bias: 1\n");
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   motor.Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 1);
@@ -232,5 +232,5 @@ TEST(Motor, ItsErrorReachesTheJoint) {
 TEST(Motor, WithoutItsRequiredSettingsFailsInit) {
   TempDir dir;
   Simulation sim;
-  EXPECT_FALSE(LoadShaft(dir, sim, "dc_motor", ""));
+  EXPECT_THROW(LoadShaft(dir, sim, "dc_motor", ""), std::invalid_argument);
 }

@@ -1,3 +1,4 @@
+// Tests for include/policy/layout/base_layout.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>

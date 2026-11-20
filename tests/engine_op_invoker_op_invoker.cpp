@@ -1,3 +1,4 @@
+// Tests for include/engine/op_invoker/op_invoker.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -65,8 +66,8 @@ struct CombineOp {
 static_assert(OpLike<CombineOp>);
 static_assert(OpFitsViewLike<CombineOp, ToyView>);
 
-// Empty kInputs, one output -- a seed op's shape (aba_ops.hpp's SeedBaseOp,
-// carrying real gravity/base-velocity state).
+// Empty kInputs, one output -- the shape of an op that seeds a value from its
+// own configuration.
 struct SeedPositionOp {
   using FieldEnum = ToyField;
 
@@ -129,8 +130,8 @@ static_assert(OpLike<AccumulateAtTargetOp>);
 static_assert(OpFitsViewLike<AccumulateAtTargetOp, ToyView>);
 
 // The same `+=`-onto-the-view shape again, but through Initialize/
-// kInitOutputs -- OpInitInvoker builds its own output tuple, separate from
-// OpInvokerBase's, so it needs the same load-before-store contract (outputs
+// kInitOutputs -- OpInitializer builds its own output tuple, separate from
+// OpInvoker's, so it needs the same load-before-store contract (outputs
 // are always read/write, see op_invoker.hpp) and its own regression tests.
 struct AccumulateOnInitializeOp {
   using FieldEnum = ToyField;
@@ -286,12 +287,11 @@ TEST(OpInvoker, TargetAndParentSameIndexBothReadsHitTheSameRow) {
   )));
 }
 
-// Regression test for the bug where Invoke default-constructed (zeroed)
-// the output locals on every call instead of loading the view's current
-// value: two different targets (1 and 2) both write into parent index 0
-// via `+=`, and the parent's own pre-existing value must survive both
-// calls, with each contribution summed on top of it rather than the
-// second call's fresh zero overwriting the first call's result.
+// Invoke loads each output's current value from the view, rather than
+// handing the op a zeroed local: two different targets (1 and 2) both write
+// into parent index 0 via `+=`, and the parent's own pre-existing value must
+// survive both calls, with each contribution summed on top of it rather than
+// the second call's fresh zero overwriting the first call's result.
 TEST(OpInvoker, AccumulatesWhenMultipleCallsTargetTheSameParent) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -326,9 +326,9 @@ TEST(OpInvoker, TargetAsItsOwnSourceWritesOnlyThatIndex) {
   EXPECT_TRUE((view.Load<ToyField::kPosition, float>(3).IsZero()));
 }
 
-// Regression test for the same zero-init bug as
-// OpInvoker.AccumulatesWhenMultipleCallsTargetTheSameParent, but through
-// the target as its own source: two calls to the same
+// The same load-before-store as
+// OpInvoker.AccumulatesWhenMultipleCallsTargetTheSameParent, with the target
+// as its own source: two calls to the same
 // target index with a `+=` op must sum, not have the second call's fresh
 // zero clobber the first call's result.
 TEST(OpInvoker, AccumulatesAcrossMultipleCallsToTheSameTarget) {
@@ -348,7 +348,7 @@ TEST(OpInvoker, AccumulatesAcrossMultipleCallsToTheSameTarget) {
   )));
 }
 
-// Regression test for the same zero-init bug, through OpInvoker::Initialize:
+// The same load-before-store, through OpInvoker::Initialize:
 // the base row's stored value must reach Initialize as its output's
 // incoming value, not be replaced by a fresh default-constructed one --
 // two calls must sum onto it.

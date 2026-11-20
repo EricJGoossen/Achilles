@@ -1,3 +1,10 @@
+// JointLimitStep wires DetectJointLimitOp (algorithms_joint_limit_
+// joint_limit_ops.cpp covers its math) over a real JointLimitView: one
+// linear pass over every row of the TopologicalOrdering topology, reading
+// whatever pose ABA's (shared) kJointPosition holds now. What's under test
+// here is that wiring -- every joint's rows written, at its own row, from
+// this tick's pose. That it runs as part of the collision pipeline is
+// algorithms_step_lists.cpp's to check.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -19,14 +26,6 @@
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/tmp.hpp"
-
-// JointLimitStep wires DetectJointLimitOp (algorithms_joint_limit_
-// joint_limit_ops.cpp covers its math) over a real JointLimitView: one
-// linear pass over every row of the TopologicalOrdering topology, reading
-// whatever pose ABA's (shared) kJointPosition holds now. What's under test
-// here is that wiring -- every joint's rows written, at its own row, from
-// this tick's pose. That it runs as part of the collision pipeline is
-// algorithms_step_lists.cpp's to check.
 
 using namespace achilles::algorithms;
 using achilles::interface::SimConfig;

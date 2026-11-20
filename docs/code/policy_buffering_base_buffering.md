@@ -1,4 +1,4 @@
-# buffering_policy.hpp
+# base_buffering.hpp
 
 ## Role
 

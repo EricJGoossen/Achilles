@@ -1,3 +1,11 @@
+// Covers achilles::algorithms::base::EveryRowStep -- the optional base for a
+// Step that is one engine::op_invoker::Step over every row of its Algorithm's
+// View. Its promises: it names the Algorithm's FieldEnum (so the result is
+// StepLike), it hands MakeOps the caller's config and dt unchanged, it runs the
+// returned Ops over every row (size = view.Size()), and it runs multiple Passes
+// in the order MakeOps lists them. Built against ToyAlgorithm with scalar Ops
+// and a stride-1 LinearTraversal, so nothing here depends on a real algorithm's
+// math or lane width.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -17,15 +25,6 @@
 #include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
 #include "support/toy_field.hpp"
-
-// Covers achilles::algorithms::base::EveryRowStep -- the optional base for a
-// Step that is one engine::op_invoker::Step over every row of its Algorithm's
-// View. Its promises: it names the Algorithm's FieldEnum (so the result is
-// StepLike), it hands MakeOps the caller's config and dt unchanged, it runs the
-// returned Ops over every row (size = view.Size()), and it runs multiple Passes
-// in the order MakeOps lists them. Built against ToyAlgorithm with scalar Ops
-// and a stride-1 LinearTraversal, so nothing here depends on a real algorithm's
-// math or lane width.
 
 using achilles::algorithms::base::EveryRowStep;
 using achilles::domain::math::Vector3;

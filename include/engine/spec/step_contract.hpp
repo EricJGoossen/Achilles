@@ -15,7 +15,7 @@ namespace achilles::engine::spec {
 //   - FieldEnum names the Algorithm whose View it runs over, and that
 //     Algorithm must be hosted by the SimContext stepping it.
 //   - A static Step(sim_state, sim_config, dt) does the stage's work through
-//     Views (and JointTopologies) it looks up from sim_state.
+//     Views (and topologies) it looks up from sim_state.
 // By convention a Step is one engine::op_invoker::Step(Ops<...>{...}, view,
 // ...) call -- the Ops are the math, the Passes the order they run in -- and
 // achilles::algorithms::base::EveryRowStep (algorithms/base/every_row_step.hpp)

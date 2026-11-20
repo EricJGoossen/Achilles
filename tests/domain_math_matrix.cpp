@@ -1,3 +1,4 @@
+// Tests for include/domain/math/matrix.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -319,10 +320,11 @@ TEST(MatrixOperations, Determinant6x6OfDiagonalIsProductOfDiagonal) {
 // top-left 3x3 block to be invertible (see DiagonalMatrix's comment
 // above) -- true for the spatial-inertia-like matrices this type is
 // actually used for, but not for an arbitrary 6x6 matrix. Zeroing that
-// block out makes it singular; the precondition assert this used to
-// never actually run (it sat behind an #ifdef on a macro nothing ever
-// defined) must fire here instead of silently dividing by zero.
-TEST(MatrixOperationsValidation, Determinant6x6WithSingularTopLeftBlockAsserts) {
+// block out makes it singular; the precondition assert must fire here
+// instead of silently dividing by zero.
+TEST(
+    MatrixOperationsValidation, Determinant6x6WithSingularTopLeftBlockAsserts
+) {
   Matrix<float, 6, 6> m = Matrix<float, 6, 6>::Identity();
   m.SetSubmatrix(0, 0, Matrix<float, 3, 3>::Zero());
   EXPECT_DEATH(m.Determinant(), "top-left 3x3 block");
@@ -339,8 +341,7 @@ TEST(MatrixOperationsValidation, Inverse6x6WithSingularTopLeftBlockAsserts) {
 // (the top-left block, checked above). Zeroing only the bottom-right
 // block leaves P == Identity (nonsingular, passes the first check) while
 // the off-diagonal blocks stay zero, so the Schur complement reduces to
-// S itself -- singular. Without this test the second assert would be
-// exactly as unverified as the first one was before it was fixed.
+// S itself -- singular, which the second assert must catch.
 TEST(MatrixOperationsValidation, Inverse6x6WithSingularSchurComplementAsserts) {
   Matrix<float, 6, 6> m = Matrix<float, 6, 6>::Identity();
   m.SetSubmatrix(3, 3, Matrix<float, 3, 3>::Zero());

@@ -33,8 +33,9 @@ integrator.
 
 ## Pitfalls
 
-- The load functions, `Init` and `Step` catch exceptions and return `false`
-  after a warning, while handle lookups throw.
+- `LoadArowFile`, `Init`, `Step` and the handle lookups all throw. A
+  throwing `Init` leaves the sim uninitialized. `LoadConfigFile` never
+  throws: a bad config falls back to defaults with a warning.
 - `Context()` and `Archetypes()` bypass the handles; nothing keeps a raw
   write consistent.
 

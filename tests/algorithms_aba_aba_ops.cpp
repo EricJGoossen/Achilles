@@ -1,9 +1,3 @@
-#include <gtest/gtest.h>
-
-#include "algorithms/aba/aba_ops.hpp"
-#include "algorithms/sim_types.hpp"
-#include "util/simd_ops.hpp"
-
 // These tests confirm each Op correctly wires together primitives that
 // are already independently unit-tested elsewhere (Transform::Exp,
 // Transform::operator*/Inverse/Apply in domain_spatial_transform.cpp;
@@ -21,6 +15,11 @@
 // Values are broadcast uniformly across lanes and read back via lane 0;
 // per-lane independence is already covered generically for the
 // underlying math types (e.g. Vector3Batched, ActivationMaskBatched).
+#include <gtest/gtest.h>
+
+#include "algorithms/aba/aba_ops.hpp"
+#include "algorithms/sim_types.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::aba;
@@ -38,8 +37,7 @@ using B = MathematicalT;
 
 // Row 2 (yaw / angular-Z, per Dual's Roll/Pitch/Yaw/X/Y/Z row order) is
 // driven by generalized-coordinate slot 0 -- a single-DOF revolute joint
-// about Z, using DOF slot 0. Matches the convention the deleted
-// test_helpers.cpp used for the same joint shape.
+// about Z, using DOF slot 0.
 Matrix6x6 RevoluteZSubspace() {
   Matrix6x6 s = Matrix6x6::Zero();
   s(2, 0) = B(1.0F);

@@ -1,3 +1,8 @@
+// DetectJointLimitOp, directly: theta = S^T Log(q), and per DOF the
+// distance to the nearer end of [lower, upper], which end that is, and
+// whether the row is limited and within the margin (joint_limit_data.hpp).
+// Every value is at MathematicalT, the one shape the Op runs at; lanes are
+// uniform unless a test is about per-lane independence.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -10,12 +15,6 @@
 #include "algorithms/sim_types.hpp"
 #include "support/simd_test_helpers.hpp"
 #include "util/simd_ops.hpp"
-
-// DetectJointLimitOp, directly: theta = S^T Log(q), and per DOF the
-// distance to the nearer end of [lower, upper], which end that is, and
-// whether the row is limited and within the margin (joint_limit_data.hpp).
-// Every value is at MathematicalT, the one shape the Op runs at; lanes are
-// uniform unless a test is about per-lane independence.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::joint_limit;

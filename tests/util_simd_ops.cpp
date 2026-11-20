@@ -1,3 +1,6 @@
+// Covers util::SimdAccumulate: the lane reduction every BroadcastIndex
+// output (policy/indexing/base_indexing.hpp) bottoms out in, one leaf at a time
+// (Assembler::Accumulate, engine/assembly/assembler.hpp).
 #include <gtest/gtest.h>
 
 // Emulated batches give this file the 4-, 8- and 32-lane widths testing.md
@@ -10,10 +13,6 @@
 #include <xsimd/xsimd.hpp>
 
 #include "util/simd_ops.hpp"
-
-// Covers util::SimdAccumulate: the lane reduction every BroadcastIndex
-// output (topology/indexing_policy.hpp) bottoms out in, one leaf at a time
-// (Assembler::Accumulate, engine/assembly/assembler.hpp).
 
 using achilles::util::SimdAccumulate;
 
@@ -63,7 +62,7 @@ TEST(SimdAccumulate, ScalarAddsOntoTheStoredValue) {
   EXPECT_FLOAT_EQ(stored, 12.5F);
 }
 
-// The stored value survives: += onto it, never = (TESTING.md 9.2) -- a
+// The stored value survives: += onto it, never = (testing.md 9.2) -- a
 // reduction landing on a row an earlier pass already reduced into must add
 // on top of it.
 TEST(SimdAccumulate, BatchAddsItsLaneSumOntoTheStoredValue) {

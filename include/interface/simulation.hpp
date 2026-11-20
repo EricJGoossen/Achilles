@@ -40,7 +40,6 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/gl/gpu.hpp"
-#include "util/io.hpp"
 
 namespace achilles::interface {
 
@@ -75,31 +74,39 @@ class Simulation {
     integrator_step_ = StepFnFor(integrator);
   }
 
-  bool LoadConfigFile(const std::string& path) {
-    try {
-      config_ = LoadSimConfig(path);
-    } catch (const std::exception& e) {
-      return util::Warning("Failed to read config from file", e.what());
-    }
-    return true;
+  // Loads the sim config at `path`. Never fails: a missing or unreadable
+  // file, or a malformed setting, falls back to its default with a warning
+  // (LoadSimConfig).
+  //
+  // path: the sim_config.yaml file.
+  // Example: sim.LoadConfigFile("examples/maze/sim_config.yaml");
+  void LoadConfigFile(const std::string& path) {
+    config_ = LoadSimConfig(path);
   }
 
-  bool LoadArowFile(const std::string& path) {
-    try {
-      archetypes_ = domain::archetype::ArchetypeSet(LoadArchetypes(path));
-    } catch (const std::exception& e) {
-      return util::Warning("Failed to load world from file", e.what());
-    }
-    return true;
+  // Loads the scene at `path` and every file it includes, replacing any
+  // scene loaded before. Takes effect at the next Init().
+  //
+  // path: the scene's .arow file.
+  // Throws: ArchetypeLoadError for a missing, malformed or inconsistent file.
+  // Example: sim.LoadArowFile("examples/maze/maze.arow");
+  void LoadArowFile(const std::string& path) {
+    archetypes_ = domain::archetype::ArchetypeSet(LoadArchetypes(path));
   }
 
-  // Builds the sim from the loaded .arow and runs its Setup list. `seed`
-  // keys every sensor's noise -- the same seed gives the same readings, run
-  // after run; without one, a fresh seed is drawn (GenerateSeed) and can be
-  // read back with Seed() to reproduce the run.
-  bool Init(std::optional<std::uint64_t> seed = std::nullopt) {
+  // Builds the sim from the loaded .arow and runs its Setup list. Without a
+  // seed, a fresh one is drawn (GenerateSeed), read back with Seed() to
+  // reproduce the run. On a throw, the sim is left uninitialized.
+  //
+  // seed: keys every sensor's noise -- the same seed gives the same
+  //   readings, run after run.
+  // Throws: std::runtime_error before LoadArowFile();
+  //   std::invalid_argument for an attachment its kind rejects, or a camera
+  //   with no GPU to render it.
+  // Example: sim.Init(42);
+  void Init(std::optional<std::uint64_t> seed = std::nullopt) {
     if (archetypes_.All().empty()) {
-      return util::Warning(
+      throw std::runtime_error(
           "Simulation::Init() called before Simulation::LoadArowFile() -- no "
           "archetypes loaded."
       );
@@ -112,13 +119,13 @@ class Simulation {
         ThrowIfInvalid(util::gl::WhyUnavailable());
         ThrowIfInvalid(WhyTooManyMeshes());
       }
-    } catch (const std::exception& e) {
+      // Model constants derived from the initial state, and every sensor's
+      // and actuator's starting state (algorithms::Setup).
+      StepIntegrator<algorithms::Setup>(state_->context, config_, 0.0F);
+    } catch (...) {
       state_.reset();
-      return util::Warning("Simulation allocation failed", e.what());
+      throw;
     }
-    // Model constants derived from the initial state, and every sensor's
-    // and actuator's starting state (algorithms::Setup).
-    return RunStepList(&StepIntegrator<algorithms::Setup>, 0.0F);
   }
 
   // A seed drawn from the system's random source -- what Init() uses when
@@ -136,15 +143,16 @@ class Simulation {
   std::uint64_t StepCount() const { return Clock().tick; }
 
   // Advances the physics by one tick of the selected integrator (see
-  // SetIntegrator) over `dt`. Returns false (after warning) if the sim isn't
-  // initialized or the step throws.
-  //
-  // Every integrator starts by swapping actuator torque
+  // SetIntegrator). Every integrator starts by swapping actuator torque
   // (aba::SwapTorqueStep), so the tick reads exactly what actuators
   // Apply()ed since the previous Step() -- however many times its step list
   // evaluates ABA.
-  bool Step(algorithms::ScalarOperationT dt) {
-    return RunStepList(integrator_step_, dt);
+  //
+  // dt: the tick's length, in s.
+  // Throws: std::runtime_error before Init().
+  // Example: sim.Step(0.002F);
+  void Step(algorithms::ScalarOperationT dt) {
+    integrator_step_(Context("Step"), config_, dt);
   }
 
   // The built sim itself, and the archetypes it was built from -- for a
@@ -370,23 +378,6 @@ class Simulation {
       );
     }
     return state_->context;
-  }
-
-  // Runs one pass of a step list (`step`, an IntegratorStepFn) over this
-  // sim's state: a tick (Step) or the one-time Setup list (Init).
-  bool RunStepList(IntegratorStepFn step, algorithms::ScalarOperationT dt) {
-    if (!state_.has_value()) {
-      return util::Warning(
-          "Simulation step list run before Simulation::Init() -- "
-          "the sim is not yet initialized."
-      );
-    }
-    try {
-      step(state_->context, config_, dt);
-    } catch (const std::exception& e) {
-      return util::Warning("Simulation step failed", e.what());
-    }
-    return true;
   }
 
   SimConfig config_;

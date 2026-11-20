@@ -1,3 +1,6 @@
+// The concept archetype for domain::math::MaskLike, shared by the tests of
+// its generic consumers.
+
 #pragma once
 
 #include <algorithm>

@@ -1,3 +1,28 @@
+// VelocityStep::Step and PositionStep::Step wire IntegrateVelocityOp and
+// IntegratePositionOp into a real EulerView via a real SimAllocator, the same
+// way algorithms_aba_aba_step.cpp exercises ABAStep. Unlike ABA, Euler names no
+// JointTopology of its own -- ForwardBatched is a LinearTraversal driven by
+// view.Size() (see euler_step.hpp's header comment), so there's no parent/child
+// relationship for these tests to set up. Every archetype below is therefore a
+// flat set of independent, always-root, single-joint instances: what matters
+// for Euler is how many rows exist and how they're batched into lane groups,
+// not the tree shape.
+//
+// EulerFieldTraits still names TopologicalOrdering (shared with ABA, see
+// euler_data.hpp) purely so a sim hosting both algorithms only needs one
+// JointTopology; that's why MakeSim below still goes through the same
+// Archetype/root_parents machinery algorithms_aba_aba_step.cpp's own MakeSim
+// does, and why BatchGroup still resolves a joint to a lane group via the real
+// Layout rather than assuming a row layout by hand.
+//
+// A View's batched Store/Store<F, MathematicalT> always writes one whole
+// lane group at a time (see view.hpp's own comment on Load/Store), so two
+// joints that land in the same lane group can't independently hold two
+// different values through this API -- exactly the same constraint
+// algorithms_aba_aba_step.cpp works within by only ever giving one real joint's
+// data per group. The multi-group test below follows that same shape: it
+// assigns one value per distinct lane GROUP (not per joint), so a joint's
+// expected result only ever depends on which group it landed in.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -21,32 +46,6 @@
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
-
-// VelocityStep::Step and PositionStep::Step wire IntegrateVelocityOp and
-// IntegratePositionOp into a real EulerView via a real SimAllocator, the same
-// way algorithms_aba_aba_step.cpp exercises ABAStep. Unlike ABA, Euler names no
-// JointTopology of its own -- ForwardBatched is a LinearTraversal driven by
-// view.Size() (see euler_step.hpp's header comment), so there's no parent/child
-// relationship for these tests to set up. Every archetype below is therefore a
-// flat set of independent, always-root, single-joint instances: what matters
-// for Euler is how many rows exist and how they're batched into lane groups,
-// not the tree shape.
-//
-// EulerFieldTraits still names TopologicalOrdering (shared with ABA, see
-// euler_data.hpp) purely so a sim hosting both algorithms only needs one
-// JointTopology; that's why MakeSim below still goes through the same
-// Archetype/root_parents machinery aba_step.cpp's own MakeSim does, and why
-// BatchGroup still resolves a joint to a lane group via the real Layout
-// rather than assuming a row layout by hand.
-//
-// A View's batched Store/Store<F, MathematicalT> always writes one whole
-// lane group at a time (see view.hpp's own comment on Load/Store), so two
-// joints that land in the same lane group can't independently hold two
-// different values through this API -- exactly the same constraint
-// aba_step.cpp works within by only ever giving one real joint's data per
-// group. The multi-group test below follows that same shape: it assigns
-// one value per distinct lane GROUP (not per joint), so a joint's expected
-// result only ever depends on which group it landed in.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::euler;
@@ -76,7 +75,7 @@ std::size_t Lane() { return B::size; }
 // One archetype, `instance_count` independent single-joint instances, every
 // one its own root (Euler never reads a parent, so there's no tree to build
 // beyond satisfying TopologicalOrdering::Build's own single-root-per-
-// instance precondition -- see orderings.hpp's SortTree comment).
+// instance precondition -- see TopologicalOrdering::SortTree).
 SimAllocator<EulerAlgorithm> MakeSim(std::size_t instance_count) {
   std::vector<JointRef> root_parents(instance_count, JointRef{0, 0});
   std::array<Archetype, 1> archetypes = {Archetype(
@@ -167,7 +166,7 @@ TEST(EulerVelocityStep, SingleJointIntegratesConstantAcceleration) {
 
 // Zero acceleration must leave a nonzero pre-existing velocity untouched --
 // the Step-level counterpart to IntegrateVelocityOpTest.
-// ZeroAccelerationLeavesVelocityUnchanged, now through the real traversal
+// ZeroAccelerationLeavesVelocityUnchanged, here through the real traversal
 // and View rather than a direct operator() call.
 TEST(EulerVelocityStep, ZeroAccelerationLeavesVelocityAtInitialValue) {
   SimAllocator<EulerAlgorithm> sim = MakeSim(1);
@@ -290,7 +289,7 @@ TEST(EulerPositionStep, SingleJointIntegratesConstantVelocity) {
 
 // Zero velocity must leave a nonzero pre-existing pose untouched -- the
 // Step-level counterpart to IntegratePositionOpTest.
-// ZeroVelocityLeavesPositionUnchanged, now through the real traversal and
+// ZeroVelocityLeavesPositionUnchanged, here through the real traversal and
 // View rather than a direct operator() call.
 TEST(EulerPositionStep, ZeroVelocityLeavesPositionAtInitialValue) {
   SimAllocator<EulerAlgorithm> sim = MakeSim(1);

@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-#include "util/buffer.hpp"
+#include "engine/memory/buffer.hpp"
 
 namespace achilles::engine::memory {
 
@@ -35,15 +35,14 @@ class Arena {
   std::byte* Allocate(std::size_t bytes, std::size_t alignment);
 
   // Zero-fills a just-carved block. Called for every freshly carved block so
-  // an unwritten row reads deterministic zero rather than stale memory --
-  // matching what ViewFixture already guarantees today via memset.
+  // an unwritten row reads deterministic zero rather than stale memory.
   // NOTE: zero is not a universally safe value for every field (e.g. a zero
   // Quaternion is degenerate) -- see AssemblerLike's PaddingSeed
   // requirement and SimAllocator's padding-seed pass.
   void ZeroFill(std::byte* block, std::size_t bytes);
 
  private:
-  util::Buffer buffer_;
+  Buffer buffer_;
   std::size_t cursor_ = 0;
 };
 

@@ -1,3 +1,15 @@
+// Covers SimContext::Step<StepList> -- the one engine entry point every
+// integrator tick goes through (algorithms/step_lists.hpp) -- and that a
+// buffer swap (SimContext::FlipParity, policy/buffering/)
+// reaches every copy of the context. What Step
+// promises: every Step in the list runs exactly once per appearance, left to
+// right, each handed the same context, config and dt. The other half of its
+// contract -- a Step whose FieldEnum isn't hosted fails to compile -- is a
+// static_assert, so it has no runtime test here.
+//
+// The Steps below are instrumented fakes (testing.md 5): each records what it
+// saw into row 0 of a real ToyView, so the test can observe call order and
+// arguments without any real algorithm's math in the way.
 #include <gtest/gtest.h>
 
 #include "domain/math/vector3.hpp"
@@ -13,19 +25,6 @@
 #include "support/toy_buffered_field.hpp"
 #include "support/toy_field.hpp"
 #include "util/tmp.hpp"
-
-// Covers SimContext::Step<StepList> -- the one engine entry point every
-// integrator tick goes through (algorithms/integrators.hpp) -- and that a
-// buffer swap (SimContext::FlipParity, policy/buffering/)
-// reaches every copy of the context. What Step
-// promises: every Step in the list runs exactly once per appearance, left to
-// right, each handed the same context, config and dt. The other half of its
-// contract -- a Step whose FieldEnum isn't hosted fails to compile -- is a
-// static_assert, so it has no runtime test here.
-//
-// The Steps below are instrumented fakes (TESTING.md 5): each records what it
-// saw into row 0 of a real ToyView, so the test can observe call order and
-// arguments without any real algorithm's math in the way.
 
 using achilles::domain::math::Vector3;
 using achilles::engine::allocation::SimAllocator;
@@ -132,7 +131,7 @@ TEST(SimContextStep, RunsARepeatedStepEveryTimeItIsListed) {
   EXPECT_FLOAT_EQ(Digits(sim), 112.0F);
 }
 
-// The zero-length list (TESTING.md 9.2): must compile and leave state
+// The zero-length list (testing.md 9.2): must compile and leave state
 // untouched, rather than e.g. falling back to stepping everything hosted.
 TEST(SimContextStep, EmptyListLeavesStateUntouched) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(1);

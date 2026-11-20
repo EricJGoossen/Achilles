@@ -65,9 +65,9 @@ constexpr float kDt = 0.002F;
 void Load(Simulation& sim, const std::string& scene) {
   const std::string dir =
       std::string(ACHILLES_SOURCE_DIR) + "/examples/" + scene + "/";
-  ASSERT_TRUE(sim.LoadArowFile(dir + scene + ".arow"));
-  ASSERT_TRUE(sim.LoadConfigFile(dir + "sim_config.yaml"));
-  ASSERT_TRUE(sim.Init(1));
+  sim.LoadArowFile(dir + scene + ".arow");
+  sim.LoadConfigFile(dir + "sim_config.yaml");
+  sim.Init(1);
 }
 
 }  // namespace
@@ -98,7 +98,7 @@ TEST(LidarView, APointPerBeamThatHitInsideTheRings) {
   Simulation sim;
   Load(sim, "maze");
   for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   const auto lidar = sim.Sensor<Lidar>("lidar");
   const auto scan = lidar.Read().value;
@@ -125,7 +125,7 @@ TEST(LidarView, APointPerBeamThatHitInsideTheRings) {
 TEST(ReadingView, OnlyTheChannelsAskedFor) {
   Simulation sim;
   Load(sim, "waypoint_robot");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using View = ReadingView<achilles::interface::truth::WorldTransform>;
   const View view(
       sim.Sensor<achilles::interface::truth::WorldTransform>("chassis_pose"),
@@ -149,7 +149,7 @@ TEST(ReadingView, OnlyTheChannelsAskedFor) {
 TEST(ReadingView, SeveralAttachmentsShareAPlotPerChannel) {
   Simulation sim;
   Load(sim, "waypoint_robot");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using View = ReadingView<Torque, 4>;
   const View view(
       {sim.Actuator<Torque>("left_front_motor"),
@@ -184,7 +184,7 @@ TEST(CameraView, ColorAndDepthEachInTheirOwnView) {
   const auto camera = sim.Sensor<Camera>("rig_camera");
   // Pipelined: the first image arrives one sample after the first.
   for (int i = 0; i < 40; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   Frame color;
   CameraAxesView(camera).Draw(&color);
@@ -230,7 +230,7 @@ TEST(ReadingView, AnEncodersPositionAndVelocityAtTheirSampleTime) {
   Simulation sim;
   Load(sim, "maze");
   for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   const auto encoder = sim.Sensor<Encoder>("left_front_encoder");
   const auto reading = encoder.Read();
@@ -254,7 +254,7 @@ TEST(ReadingView, AnEncodersPositionAndVelocityAtTheirSampleTime) {
 TEST(ReadingView, APoseWhereItIsAndHowItsTurned) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using Pose = achilles::interface::truth::WorldTransform;
   const auto pose = sim.Sensor<Pose>("chassis_pose");
 
@@ -383,7 +383,7 @@ TEST(ReadingChannels, AnActuatorsEffortAndAMotorsCurrent) {
 TEST(ReadingView, EveryChannelByDefaultAndNoneWhenAskedForNone) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   const auto gyroscope = sim.Sensor<Gyroscope>("gyroscope");
 
   Frame all;
@@ -411,7 +411,7 @@ TEST(ReadingView, EveryChannelByDefaultAndNoneWhenAskedForNone) {
 TEST(ReadingView, PlotsInTheReadingsOrderWhateverOrderItsAskedIn) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   Frame frame;
   ReadingView<Encoder>(
       sim.Sensor<Encoder>("left_front_encoder"),

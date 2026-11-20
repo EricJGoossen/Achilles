@@ -42,7 +42,7 @@ inline constexpr size_t kTraversalInputCountV<T> = T::kTraversalInputs.size();
 // then one `const T&` per kTraversalInputs entry (if any), then one `P*`
 // per kOutputs entry (read/write -- loaded before the call and stored after
 // it, or a lane reduction when it resolves to a
-// policy::indexing::BroadcastIndex; see OpInvokerBase in
+// policy::indexing::BroadcastIndex; see OpInvoker in
 // engine/op_invoker/op_invoker.hpp).
 template <typename T>
 concept OpLike = requires(T a) {
@@ -64,7 +64,7 @@ concept OpLike = requires(T a) {
 };
 
 // An Op optionally carries a second, narrower contract: Initialize, called
-// once at the reserved base row (see TraversalLike::ApplyToBase) before a
+// once at the reserved base row (see TraversalLike::InitOp) before a
 // pass's real per-target Apply runs, to seed whatever that pass reads from
 // its own parent index on the first (root) iteration -- the world
 // transform/velocity a root joint's PropagateVelocityOp reads as
@@ -164,7 +164,7 @@ ArgTypesMatchViewImpl(std::index_sequence<InIs...>, std::index_sequence<OutIs...
 // instead of operator()/kInputs/kOutputs -- kept as their own functions
 // (rather than generalizing InputArgMatchesView/OutputArgMatchesView to
 // take "which member" and "which arrays" as extra parameters) to match
-// how OpInvokerBase/OpInitInvoker already keep the two paths separate in
+// how OpInvoker and OpInitializer keep the two paths separate in
 // op_invoker.hpp.
 template <typename Op, typename View, size_t I>
 consteval bool InitInputArgMatchesView() {

@@ -190,10 +190,9 @@ class BallBalanceScene : public ::testing::Test {
         "scene/ball_balance.arow", ReadFile(ExampleDir() / "ball_balance.arow")
     );
 
-    ASSERT_TRUE(sim_.LoadArowFile(arow.string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init());
+    sim_.LoadArowFile(arow.string());
+    sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string());
+    sim_.Init();
     // The integrator ball_balance.cpp runs with.
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
     for (std::size_t i = 0; i < kPlateCount; ++i) {
@@ -220,9 +219,7 @@ class BallBalanceScene : public ::testing::Test {
   bool Run(float seconds, ControlT control) {
     for (float t = 0.0F; t < seconds; t += kDt) {
       control();
-      if (!sim_.Step(kDt)) {
-        return false;
-      }
+      sim_.Step(kDt);
     }
     return true;
   }

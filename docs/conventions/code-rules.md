@@ -14,8 +14,8 @@
 
 ## Files and namespaces
 
-- Objects over free functions, except for operators, `util` and the
-  `interface` loaders.
+- Prefer objects over free functions. Operators, `util` and the `interface`
+  loaders are free functions.
 - One object per file, except data structs without behavior, groups of very
   small objects, and template metaprogramming.
 - A helper used by only one object lives inside it, as a static or private

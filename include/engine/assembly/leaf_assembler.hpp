@@ -21,8 +21,8 @@ namespace achilles::engine::assembly {
 // record. Every Assembler tree bottoms out in these -- an arithmetic child
 // listed in an Assembler's Children (float, RepeatTypes<3>, ...) is a
 // LeafAssembler<float> -- and one can also be a whole field on its own:
-// LeafAssembler<LidarConfig> is a field holding one LidarConfig per row,
-// which an Op takes directly as `const LidarConfig&` / `LidarConfig*`.
+// LeafAssembler<Lidar> is a field holding one Lidar per row,
+// which an Op takes directly as `const Lidar&` / `Lidar*`.
 //
 // With several record types, each row holds one of them: Rs' k-th type in
 // segment k of the field's ordering (see policy::layout::SegmentedLayout, the

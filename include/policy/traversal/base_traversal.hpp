@@ -46,14 +46,14 @@ struct TraversalProbe {
 
 // A traversal op's counterpart to OpLike: default-constructible, exposing
 // the same `kDirection` metadata every traversal op carries, and providing
-// static `Apply`/`ApplyToBase` entry points shaped like the traversals
+// static `Apply`/`InitOp` entry points shaped like the traversals
 // below -- Apply drives a callable over every (target, source) index pair
 // (forward or backward; source is a parent group, the target itself, or a
 // policy::indexing::BroadcastIndex row, depending on the traversal),
-// ApplyToBase calls the callable once, with just the single base-row index, for
+// InitOp calls the callable once, with just the single base-row index, for
 // whichever Op::Initialize a pass's OpInvoker exposes (see OpHasInit/OpInvoker
-// in engine/spec/op_contract.hpp and engine/op_invoker.hpp -- not every Op
-// has one, so RunPass in algorithm_step.hpp only calls ApplyToBase when it
+// in engine/spec/op_contract.hpp and engine/op_invoker/op_invoker.hpp -- not
+// every Op has one, so RunPass in algorithm_step.hpp only calls InitOp when it
 // does).
 template <typename T>
 concept TraversalLike =
@@ -92,10 +92,10 @@ concept TraversalLike =
 
 // A traversal, shaped like an Op: a stateless callable, default-constructed
 // fresh per use, invoked with the OpInvoker plus *everything* Step (see
-// engine/algorithm_step.hpp) was called with after `view` -- not just the
-// one argument this particular traversal cares about -- so one Step call
-// can mix passes whose traversals want different things (a JointTopology, a
-// bare count, ...) without every pass having to agree on a single shared
+// engine/op_invoker/algorithm_step.hpp) was called with after `view` -- not
+// just the one argument this particular traversal cares about -- so one Step
+// call can mix passes whose traversals want different things (a JointTopology,
+// a bare count, ...) without every pass having to agree on a single shared
 // argument list. `kDirection` mirrors an Op's own static metadata
 // (kInputs/kOutputs): it's how TraversalLike above tells a real traversal
 // apart from an arbitrary type, and it's queryable independent of Apply.
@@ -114,7 +114,7 @@ concept TraversalLike =
 // -- both rows of a Stride-sized batch group always resolve to the same
 // parent GROUP, since SimAllocator always pads every level's own per-
 // instance block out to a multiple of the widest Stride any hosted field
-// needs (see policy::ordering::OrderingPlan::ViewInstanceCount()), so a group
+// needs (see domain::topology::OrderingPlan::ViewInstanceCount()), so a group
 // never straddles two different tree positions. Stride=1 (every existing scalar
 // caller) makes every division here a no-op, so this is a strictly
 // backward-compatible extension.

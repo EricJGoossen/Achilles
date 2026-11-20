@@ -1,3 +1,4 @@
+// Tests for include/engine/binding.hpp.
 #include <gtest/gtest.h>
 
 #include <cstdint>

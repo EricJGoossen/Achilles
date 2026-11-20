@@ -77,7 +77,7 @@ struct ABAFieldTraits;
 // that could safely use the (looser, no-cross-batch-dependency) default.
 //
 // kName is a field's one name: what a .arow field is matched
-// against when loading (memory::SimAllocator's Populate pass), and what a
+// against when loading (allocation::SimAllocator's Populate pass), and what a
 // truth sensor of it is attached under (domain/sensing). The model
 // inputs and the state ABA computes (world pose, body velocity, the
 // accelerations) are named; ABA's internal scratch terms (articulated

@@ -18,18 +18,18 @@
 namespace achilles::engine::op_invoker {
 
 // Optional second half of an invoker: builds Initialize-specific cursors
-// (from kInitInputs/kInitOutputs, distinct from OpInvokerBase's own
+// (from kInitInputs/kInitOutputs, distinct from OpInvoker's own
 // kInputs/kOutputs cursors -- a field can appear in both arrays with
 // different ArgData::index values, e.g. PropagateInertiaOp's
 // kArticulatedInertia, and the two calls must still land on the index
 // their own ArgData says) and calls Op::Initialize the same
-// gather/call/scatter way OpInvokerBase::Invoke calls operator(), just
+// gather/call/scatter way OpInvoker::Invoke calls operator(), just
 // always at a single base index instead of a (target, parent) pair.
 //
-// Split out from OpInvokerBase (rather than folded into it) because
+// Kept apart from OpInvoker (OpInvoker derives from it) because
 // kInitInputs/kInitOutputs/Initialize don't exist on every Op -- OpHasInit,
 // not OpLike, gates them -- so this has to be conditionally present
-// without OpInvokerBase ever naming Op::kInitInputs for an Op that never
+// without OpInvoker ever naming Op::kInitInputs for an Op that never
 // declared it. The primary template (HasInit = false) is the empty case;
 // only the true specialization below does anything.
 template <typename Op, typename View, bool HasInit = spec::OpHasInit<Op>>

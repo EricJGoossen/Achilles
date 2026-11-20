@@ -30,10 +30,10 @@ namespace achilles::algorithms::attachment {
 struct DriveStep {
   using FieldEnum = AttachmentField;
 
-  template <engine::context::SimContextLike SimStateT, typename Config>
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const Config& /*sim_config*/,
+      const auto& /*sim_config*/,
       ScalarOperationT dt
   ) {
     engine::op_invoker::Step(
@@ -58,10 +58,10 @@ struct DriveStep {
 struct ReadStep {
   using FieldEnum = AttachmentField;
 
-  template <engine::context::SimContextLike SimStateT, typename Config>
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const Config& /*sim_config*/,
+      const auto& /*sim_config*/,
       ScalarOperationT dt
   ) {
     engine::op_invoker::Step(
@@ -91,10 +91,10 @@ struct ReadStep {
 struct InitStep {
   using FieldEnum = AttachmentField;
 
-  template <engine::context::SimContextLike SimStateT, typename Config>
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const Config& /*sim_config*/,
+      const auto& /*sim_config*/,
       ScalarOperationT /*dt*/
   ) {
     engine::op_invoker::Step(

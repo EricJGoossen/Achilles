@@ -336,8 +336,8 @@ class Gpu {
     const std::uint32_t width = readbacks.width[index];
     const std::uint32_t height = readbacks.height[index];
     const std::size_t pixels = std::size_t{width} * height;
-    // A camera whose image size changed since (SetSensorConfig) has no
-    // image of its new size yet.
+    // A camera whose image size changed since (AttachmentHandle::SetConfig) has
+    // no image of its new size yet.
     if (rgb.size() != pixels * 3 || depth.size() != pixels) {
       return false;
     }

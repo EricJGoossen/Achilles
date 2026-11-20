@@ -25,7 +25,7 @@ inline constexpr float kGravity = 9.81F;
 //   - mag: a magnetometer;
 //   - truth: a world_transform truth sensor.
 // Gravity is along -z.
-inline bool LoadSpinner(const TempDir& dir, interface::Simulation& sim) {
+inline void LoadSpinner(const TempDir& dir, interface::Simulation& sim) {
   SceneJoint world{.name = "world"};
   SceneJoint spinner{
       .name = "spinner",
@@ -89,9 +89,9 @@ inline bool LoadSpinner(const TempDir& dir, interface::Simulation& sim) {
       "truth.arow", SensorFile("truth", "world_transform", "scene", "spinner")
   );
   dir.Write("config.yaml", kZUpConfig);
-  return sim.LoadArowFile((dir.Path() / "scene.arow").string()) &&
-         sim.LoadConfigFile((dir.Path() / "config.yaml").string()) &&
-         sim.Init(1);
+  sim.LoadArowFile((dir.Path() / "scene.arow").string());
+  sim.LoadConfigFile((dir.Path() / "config.yaml").string());
+  sim.Init(1);
 }
 
 }  // namespace achilles::test_support

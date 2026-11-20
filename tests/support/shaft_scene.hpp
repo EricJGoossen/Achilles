@@ -26,8 +26,9 @@ inline constexpr float kShaftMotorOneAmpStall = 2.7F;
 // a motor's shaft, for the actuator model tests -- with a joint_velocity
 // truth sensor and a yaw actuator (shaft_motor) of `kind` on it, loaded and
 // initialized with `seed`. `settings` is the rest of its config: block, each
-// line indented and newline-terminated.
-inline bool LoadShaft(
+// line indented and newline-terminated. Throws whatever Simulation's load or
+// Init throws.
+inline void LoadShaft(
     const TempDir& dir,
     interface::Simulation& sim,
     const std::string& kind,
@@ -53,7 +54,8 @@ inline bool LoadShaft(
           {"shaft_rate.arow", "shaft_motor.arow"}
       )
   );
-  return sim.LoadArowFile(file.string()) && sim.Init(seed);
+  sim.LoadArowFile(file.string());
+  sim.Init(seed);
 }
 
 // The shaft's rate, from its truth sensor.

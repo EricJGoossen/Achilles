@@ -1,3 +1,4 @@
+// Tests for include/engine/allocation/sim_allocator.hpp.
 #include <gtest/gtest.h>
 
 #include <array>

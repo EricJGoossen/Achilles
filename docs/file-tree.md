@@ -11,7 +11,6 @@ adding, moving or deleting a file updates this tree in the same commit.
 
 ## `include/util/`
 
-- `buffer.hpp` `(.cpp)`: an aligned, owning byte buffer.
 - `io.hpp`: console output helpers.
 - `simd_ops.hpp`: helpers that treat scalars and SIMD batches alike: masks,
   lane counts, reductions.
@@ -150,10 +149,10 @@ policies share. A base class exists only where they share logic.
 ### `ordering/`
 
 - `base_ordering.hpp` `(.cpp)`: `OrderingPolicyLike`, `TopologyOfT`, and
-  `BaseOrdering` with the consolidation the tree orderings share; the `.cpp`
-  holds every ordering's definitions.
-- `topological_ordering.hpp`, `linear_ordering.hpp`, `list_ordering.hpp`,
-  `pair_ordering.hpp`: the orderings.
+  `BaseOrdering` with the consolidation and instance helpers the orderings
+  share.
+- `topological_ordering.hpp` `(.cpp)`, `linear_ordering.hpp` `(.cpp)`,
+  `list_ordering.hpp` `(.cpp)`, `pair_ordering.hpp`: the orderings.
 
 ### `source/`
 
@@ -169,7 +168,8 @@ policies share. A base class exists only where they share logic.
 
 ### `scan/`
 
-- `base_scan.hpp`: `ScanLike`, and `BaseScan` with the default `HasWork`.
+- `base_scan.hpp`: `ScanLike`, `BaseScan` with the default `HasWork`, and
+  `PairStructure`, what a pair pass knows about one lane group.
 - `no_scan.hpp`, `row_scan.hpp`, `pair_scan.hpp`: the scans.
 
 ### `traversal/`
@@ -196,6 +196,8 @@ policies share. A base class exists only where they share logic.
 ### `memory/`
 
 - `arena.hpp` `(.cpp)`: the one fixed, bump-allocated block.
+- `buffer.hpp` `(.cpp)`: an aligned, owning byte buffer, the arena's
+  storage.
 - `buffered_scalar.hpp`: a handle to one scalar of a write half.
 
 ### `spec/`

@@ -49,7 +49,7 @@ enum class ArgIndex : uint8_t {
 // field to read from (or write to) the View, and `index` selects which of
 // the traversal's indices to do so at. A field whose own Indexing policy
 // isn't per-row (e.g. policy::indexing::GlobalIndexing) may resolve from every
-// index regardless; see topology/indexing_policy.hpp.
+// index regardless; see policy/indexing/base_indexing.hpp.
 template <FieldEnumLike EnumT>
 struct ArgData {
   EnumT field;

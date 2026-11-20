@@ -1,3 +1,5 @@
+// A scratch directory removed on destruction, for tests that write files.
+
 #pragma once
 
 #include <unistd.h>
@@ -20,8 +22,8 @@ namespace achilles::test_support {
 // individual TEST() as its own process invocation (`<binary>
 // --gtest_filter=Suite.Case`), so a counter starting fresh at 0 in every
 // process is not unique across the concurrent processes `ctest -j` spins up
-// from the same binary -- two tests from one file used to collide on the
-// same directory name and corrupt each other's fixture files.
+// from the same binary: two tests from one file would collide on the same
+// directory name and corrupt each other's fixture files.
 class TempDir {
  public:
   TempDir() {

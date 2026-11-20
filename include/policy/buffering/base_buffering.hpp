@@ -17,7 +17,7 @@ namespace achilles::policy::buffering {
 
 // Which half of a group's buffer its read side addresses -- only ever 0 or
 // 1. Carved once per group in the Arena by SimAllocator (see
-// pass::BufferParitySlot), so every View and every BufferedScalar handle
+// context::BufferParitySlot), so every View and every BufferedScalar handle
 // pointing at it sees the same flip, no matter how many copies of a View or
 // SimContext are alive.
 struct BufferParity {

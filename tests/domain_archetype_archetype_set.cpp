@@ -1,3 +1,4 @@
+// Tests for include/domain/archetype/archetype_set.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>

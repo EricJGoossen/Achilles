@@ -1,3 +1,6 @@
+// The row a joint lives at in ABA's views, for tests checking what's
+// underneath the handles.
+
 #pragma once
 
 #include <cstddef>

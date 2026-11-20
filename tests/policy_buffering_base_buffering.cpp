@@ -1,3 +1,10 @@
+// Covers the buffering policies and BufferedScalar on raw memory -- the
+// offset arithmetic every double-buffered View read and every actuator write
+// is built on. The policies are exercised directly here, not through a
+// SimAllocator, so a wrong offset fails here by name rather than as a
+// mysteriously stale value several layers up (engine_view_view.cpp and
+// engine_context_sim_context.cpp cover the same policies through the real
+// allocator).
 #include <gtest/gtest.h>
 
 #include <array>
@@ -8,14 +15,6 @@
 #include "policy/buffering/base_buffering.hpp"
 #include "policy/buffering/double_buffering.hpp"
 #include "policy/buffering/single_buffering.hpp"
-
-// Covers the buffering policies and BufferedScalar on raw memory -- the
-// offset arithmetic every double-buffered View read and every actuator write
-// is built on. The policies are exercised directly here, not through a
-// SimAllocator, so a wrong offset fails here by name rather than as a
-// mysteriously stale value several layers up (engine_view_view.cpp and
-// engine_pass_sim_context.cpp cover the same policies through the real
-// allocator).
 
 using achilles::engine::memory::BufferedScalar;
 using achilles::policy::buffering::BufferingPolicyLike;

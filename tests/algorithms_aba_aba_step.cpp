@@ -1,3 +1,19 @@
+// aba::Step wires the three Propagate*Op passes (each seeding its own
+// base-row state) into a real ABAView, ABATopology and a real, multi-joint
+// engine::allocation::SimAllocator (policy::traversal::TreeTraversal takes a
+// Stride -- see aba_step.hpp). Every ABA Op is always
+// called with TargetScalar = MathematicalT = xsimd::batch<float>, so a
+// View index here is always a batch-GROUP index (Stride raw rows per
+// group), never a raw row -- every helper below that turns a real
+// JointLayout::ToSorted() row into a View index divides by `lane` for exactly
+// this reason.
+//
+// TopologicalOrdering (ABAFieldTraits' own choice for every ABA field, see
+// aba_data.hpp) guarantees no parent/child pair ever shares a lane group
+// (JointTopology::IsForwardSafe), which is what makes a real multi-joint tree
+// safe to batch at all -- that guarantee, plus Stride, is what a hand-fed
+// fixture had no way to provide, and why the multi-joint tests below were
+// blocked until both existed.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -21,23 +37,6 @@
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/aba_reference.hpp"
 #include "util/simd_ops.hpp"
-
-// aba::Step wires the three Propagate*Op passes (each seeding its own
-// base-row state) into a real ABAView, ABATopology and (now that
-// policy::traversal::TreeTraversal takes a Stride -- see aba_step.hpp) a real,
-// multi-joint-capable engine::allocation::SimAllocator. Every ABA Op is always
-// called with TargetScalar = MathematicalT = xsimd::batch<float>, so a
-// View index here is always a batch-GROUP index (Stride raw rows per
-// group), never a raw row -- every helper below that turns a real
-// JointLayout::ToSorted() row into a View index divides by `lane` for exactly
-// this reason.
-//
-// TopologicalOrdering (ABAFieldTraits' own choice for every ABA field, see
-// aba_data.hpp) guarantees no parent/child pair ever shares a lane group
-// (JointTopology::IsForwardSafe), which is what makes a real multi-joint tree
-// safe to batch at all -- that guarantee, plus Stride, is what a hand-fed
-// fixture had no way to provide, and why the multi-joint tests below were
-// blocked until both existed.
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::aba;
@@ -376,9 +375,8 @@ TEST(AbaStep, PropagatesThroughMultiLevelTree) {
 // seed their own base-row reads (see the header comment on aba_ops.hpp).
 // RunPass calls it once, unconditionally, at the base row before every
 // single Apply pass (engine/op_invoker/algorithm_step.hpp), so it runs on every
-// Step() call, not just the first -- resolving what used to be an open
-// question without needing aba::Step, the allocator, or the simulation
-// loop to take on that responsibility themselves.
+// Step() call, not just the first, without aba::Step, the allocator, or the
+// simulation loop taking on that responsibility themselves.
 TEST(AbaStep, RepeatedStepsProduceConsistentResults) {
   SimAllocator<ABAAlgorithm> sim = MakeSingleJointSim();
   ABAView view = sim.ViewFor<ABAAlgorithm>();

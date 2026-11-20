@@ -1,3 +1,4 @@
+// Tests for include/policy/traversal/row_traversal.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -65,9 +66,9 @@ struct SizeOnlyArchetype {
 };
 
 // InitOp calls `op.Initialize(...)` by name (see TreeTraversal::InitOp/
-// LinearTraversal::InitOp in engine/traversals.hpp) -- unlike Apply, which
-// takes any two/one-argument callable, InitOp specifically requires an
-// object with an Initialize method, so a bare lambda won't do here.
+// LinearTraversal::InitOp in policy/traversal/row_traversal.hpp) -- unlike
+// Apply, which takes any two/one-argument callable, InitOp specifically
+// requires an object with an Initialize method, so a bare lambda won't do here.
 struct RecordingInitOp {
   size_t* seen;
   void Initialize(size_t base_index) const { *seen = base_index; }
@@ -86,7 +87,7 @@ TEST(TraversalDirectionMetadata, KDirectionMatchesTheTemplateArgument) {
 // topology[target_index]) for every index, 0..Size()-1 forward or the
 // reverse order backward -- this is the two-argument shape
 // OpInvoker::operator()(target_index, parent_index) expects (see
-// engine_pass_algorithm_step.cpp for that pairing exercised for real).
+// engine_op_invoker_algorithm_step.cpp for that pairing exercised for real).
 TEST(TreeTraversalApply, ForwardVisitsEachIndexOnceInOrderWithItsParent) {
   TopologyArchetype topology{{10, 0, 1}};  // joint i's parent = parents[i]
   std::vector<std::pair<size_t, size_t>> calls;
@@ -170,7 +171,7 @@ TEST(TreeTraversalApply, EmptyTopologyMakesNoCalls) {
 // ("a parentless field... reads/writes itself either way") -- the shape
 // OpInvoker::operator()(target_index, parent_index) needs, since Pass
 // (algorithm_step.hpp) always pairs a Traversal with a real OpInvoker.
-// See engine_pass_algorithm_step.cpp for that pairing exercised for real.
+// See engine_op_invoker_algorithm_step.cpp for that pairing exercised for real.
 TEST(
     LinearTraversalApply, ForwardVisitsEachIndexOnceInOrderTargetEqualsParent
 ) {
@@ -195,11 +196,9 @@ TEST(LinearTraversalApply, BackwardVisitsEachIndexOnceInReverseOrder) {
   );
 }
 
-// Regression test: LinearTraversal::Apply's second parameter used to be
-// typed as a literal size_t, so a real JointTopology (Size() + operator[],
-// no operator size_t()) couldn't be passed to it at all despite the
-// surrounding docs promising "anything with a Size()" -- this only
-// compiles now that Apply dispatches on whether its argument has Size().
+// LinearTraversal::Apply takes anything with a Size(), such as a real
+// JointTopology (Size() + operator[], no operator size_t()), not only a
+// plain size_t: it dispatches on whether its argument has Size().
 TEST(LinearTraversalApply, AcceptsATopologyLikeSizeArgument) {
   std::vector<std::pair<size_t, size_t>> calls;
   ForwardLinearTraversal::Apply(
@@ -262,7 +261,7 @@ TEST(TraversalLikeConcept, AllFourTraversalsSatisfyIt) {
 // TreeTraversal/LinearTraversal themselves) -- where group == raw row --
 // these exercise Stride > 1 directly against TreeTraversal/LinearTraversal
 // in isolation, independent of any real View/SimAllocator, at every lane
-// size TESTING.md 9.4 requires (4, 8, 32).
+// size testing.md 9.4 requires (4, 8, 32).
 // ---------------------------------------------------------------------------
 
 static_assert(
@@ -407,7 +406,7 @@ TEST(LinearTraversalStride, ForwardDividesSizeIntoGroups) {
 // GlobalTraversal: one call at index 0, for an Op over GlobalIndexing
 // fields. It takes whatever the Step call's other traversals take and
 // ignores it, so it can sit in the same Ops list as tree/linear/pair passes.
-// Always Stride 1 -- there's only the one element -- so TESTING.md 9.4's
+// Always Stride 1 -- there's only the one element -- so testing.md 9.4's
 // lane sizes don't apply to it.
 // ---------------------------------------------------------------------------
 

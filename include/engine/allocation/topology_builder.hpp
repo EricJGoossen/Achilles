@@ -57,12 +57,11 @@ namespace detail {
 
 // Same shared-slot deduplicate Carve performs for real, but pure counting: no
 // Arena, no pointers, just how many bytes the real Carve pass will
-// actually consume -- an exact (not
-// upper-bound) budget, now that SimAllocator's Archetype-taking
-// constructor knows real instance counts up front rather than being handed
-// an arbitrary count by the caller. `counted` is shared across every
-// algorithm being measured, so a SharedAs tag two algorithms both name is
-// still only ever counted once, same as a real Carve pass would.
+// actually consume -- an exact budget, not an upper bound, since
+// SimAllocator knows the real instance counts from the archetypes up front.
+// `counted` is shared across every algorithm being measured, so a SharedAs tag
+// two algorithms both name is still only ever counted once, same as a real
+// Carve pass would.
 using MeasureSlotSet = std::unordered_set<const void*>;
 
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
@@ -125,7 +124,7 @@ struct BuildPlanMap<util::TypeList<Policies...>> {
 // Allocates one JointTopology and JointLayout per distinct ordering policy
 // in `List` (the same List BuildPlanMap above was built from), wrapped into
 // the exact tuple shape SimContext<Algorithms...> expects
-// (pass::TopologyTupleFor, engine/context/sim_context.hpp) rather than a
+// (context::TopologyTupleFor, engine/context/sim_context.hpp) rather than a
 // second, independently-shaped tuple this file would otherwise have to keep
 // hand-in-sync with it.
 template <typename List>

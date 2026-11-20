@@ -13,7 +13,7 @@
 namespace achilles::policy::indexing {
 
 // One element per row -- every field that existed before index spaces did,
-// and still the default (see memory::FieldIndexingT, binding.hpp). An
+// and still the default (see engine::FieldIndexingT, binding.hpp). An
 // argument reads whichever index its Slot names, unchanged: the target
 // group, a TreeTraversal's parent group, a LinearTraversal's own row again,
 // or a PairTraversal's BroadcastIndex.

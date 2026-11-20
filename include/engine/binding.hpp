@@ -32,10 +32,10 @@ namespace achilles::engine {
 // must say explicitly how it is laid out. Adding an algorithm stays "new
 // enum + new Traits + new Ops":
 //
-//   struct FixedJointTransformSlot;  // tag, lives in a shared header
+//   struct JointPositionSlot;  // tag, lives in a shared header
 //   template <> struct SomeFieldTraits<Field::kFixedJointTransform> {
-//     using Assembler = spatial::TransformAssembler<ScalarOperationT>;
-//     using SharedAs  = FixedJointTransformSlot;                     // opt
+//     using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
+//     using SharedAs  = JointPositionSlot;                     // opt
 //     using Ordering  = policy::ordering::TopologicalOrdering;               //
 //     opt using Indexing  = policy::indexing::RowIndexing; // opt using
 //     Buffering = policy::buffering::DoubleBuffering<Group, Side>;         //
@@ -44,9 +44,10 @@ namespace achilles::engine {
 //   };
 //
 // No SharedAs -> private to this field. No Ordering -> topology::
-// LinearOrdering (every instance stands alone -- see orderings.hpp).
-// No Indexing -> policy::indexing::RowIndexing (see indexing_policy.hpp).
-// No Buffering -> SingleBuffering (see buffering_policy.hpp).
+// LinearOrdering (every instance stands alone -- see
+// policy/ordering/linear_ordering.hpp). No Indexing ->
+// policy::indexing::RowIndexing (see policy/indexing/base_indexing.hpp). No
+// Buffering -> SingleBuffering (see policy/buffering/base_buffering.hpp).
 // Layout has no default -- omitting it is a compile error. None of these
 // require touching engine/.
 //
@@ -101,7 +102,8 @@ using FieldOrderingT = detail::CheckedOrdering<util::DetectedOrT<
 // Optional, like Ordering: no Indexing -> policy::indexing::RowIndexing (one
 // value per row, every field's shape before index spaces existed). A field that
 // holds one value per lane group (e.g. a broad phase's overlap bits) names
-// policy::indexing::GroupIndexing instead -- see indexing_policy.hpp.
+// policy::indexing::GroupIndexing instead -- see
+// policy/indexing/base_indexing.hpp.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldIndexingT = detail::CheckedIndexing<util::DetectedOrT<
     policy::indexing::RowIndexing,
@@ -110,7 +112,8 @@ using FieldIndexingT = detail::CheckedIndexing<util::DetectedOrT<
 
 // Optional, like Indexing: no Buffering -> SingleBuffering (one block, read in
 // place). A field one side writes while another reads the previous value
-// names DoubleBuffering<Group, Side> instead -- see buffering_policy.hpp.
+// names DoubleBuffering<Group, Side> instead -- see
+// policy/buffering/base_buffering.hpp.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldBufferingT = detail::CheckedBuffering<util::DetectedOrT<
     policy::buffering::SingleBuffering,

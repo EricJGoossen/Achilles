@@ -14,10 +14,10 @@ mean writing a new hand-rolled loop.
 ## Quick start
 
 ```bash
-scripts/run-double-pendulum.sh            # build, then run the demo arm in a window
+scripts/run-two-joint-arm.sh              # build, then run the demo arm in a window
 ```
 
-This builds the `achilles` target into `build/` and runs it against
+This builds the `two_joint_arm` program into `build-release/` and runs it against
 [examples/two_joint_arm/two_joint_arm.arow](examples/two_joint_arm/two_joint_arm.arow) with
 [examples/two_joint_arm/sim_config.yaml](examples/two_joint_arm/sim_config.yaml), opening a
 window for its camera; close it, or Ctrl-C, to stop. `--headless` runs the sim
@@ -29,6 +29,9 @@ scripts/run-dominoes.sh           # contact demo: a chain of growing dominoes
 scripts/run-waypoint-robot.sh          # actuator demo: a robot driving a loop
 scripts/run-ball-balance.sh       # control demo: balancing a ball on a plate
 scripts/run-maze.sh               # sensing demo: a robot finding its way out
+scripts/run-pan-tilt.sh           # camera demo: a camera on a pan-tilt rig
+scripts/run-three-joint-arm.sh    # a three-joint chain, in the viewer
+scripts/run-asymmetric-two-joint-arm.sh  # a non-planar two-joint arm, in the viewer
 ```
 
 The contact demo runs

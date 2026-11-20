@@ -75,7 +75,7 @@ constexpr SpatialAxis kSlideX = {0, 0, 0, 1, 0, 0};
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
@@ -91,9 +91,9 @@ Mount Angular(const std::string& axis) {
 Mount Linear(const std::string& axis) { return {"linear", {"axis: " + axis}}; }
 
 // Writes and loads a rig: one root body ("rig", joint "body") moving along
-// `columns`, carrying `mounts` as actuator_0, actuator_1, ... Fails as Init
+// `columns`, carrying `mounts` as actuator_0, actuator_1, ... Throws as Init
 // does for a bad actuator file.
-bool LoadRig(
+void LoadRig(
     const TempDir& dir,
     Simulation& sim,
     const std::vector<SpatialAxis>& columns,
@@ -114,7 +114,8 @@ bool LoadRig(
           "rig", {SceneJoint{.name = "body", .columns = columns}}, includes
       )
   );
-  return sim.LoadArowFile(file.string()) && sim.Init(1);
+  sim.LoadArowFile(file.string());
+  sim.Init(1);
 }
 
 // Entry `entry` of the rig's actuators, by name.
@@ -146,18 +147,19 @@ void ExpectEffortNear(const Effort& actual, const Effort& expected) {
   }
 }
 
-// What's printed when loading the rig fails: Init reports its error as a
-// warning rather than throwing it.
+// What loading the rig throws, which it must.
 std::string FailureMessage(
     const std::vector<SpatialAxis>& columns, const std::vector<Mount>& mounts
 ) {
   TempDir dir;
   Simulation sim;
-  ::testing::internal::CaptureStderr();
-  const bool loaded = LoadRig(dir, sim, columns, mounts);
-  const std::string printed = ::testing::internal::GetCapturedStderr();
-  EXPECT_FALSE(loaded);
-  return printed;
+  try {
+    LoadRig(dir, sim, columns, mounts);
+  } catch (const std::invalid_argument& e) {
+    return e.what();
+  }
+  ADD_FAILURE() << "loading the rig didn't throw";
+  return {};
 }
 
 // A copy of `handle`, as a caller keeping its own would make one: what a test
@@ -176,7 +178,7 @@ TEST(SensorHandle, EachCopyOfAnArchetypeReadsItsOwnInstance) {
   TempDir dir;
   WriteArms(dir);
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
   Steps(sim, 5);
   for (std::size_t copy = 0; copy < kArmCopies; ++copy) {
     const auto reading = sim.Sensor<Gyroscope>("gyro", copy).Read();
@@ -188,7 +190,7 @@ TEST(SensorHandle, EverySampleAdvancesTheSequence) {
   TempDir dir;
   WriteArms(dir);
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
   Steps(sim, 10);
   EXPECT_EQ(sim.Sensor<Gyroscope>("gyro").Read().sequence, 10U);
 }
@@ -197,7 +199,7 @@ TEST(SensorHandle, APeriodSamplesOnlyThatOften) {
   TempDir dir;
   WriteArms(dir, {"period: 0.01"});  // every 5 ticks of kDt
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
   const auto handle = sim.Sensor<Gyroscope>("gyro");
   Steps(sim, 1);
   const auto first = handle.Read();
@@ -212,7 +214,7 @@ TEST(SensorHandle, SetConfigReplacesASensorsSettings) {
   TempDir dir;
   WriteArms(dir, {"bias: [0, 0, 0.5]"});
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
   const auto handle = sim.Sensor<Gyroscope>("gyro", 1);
   Steps(sim, 2);
   EXPECT_NEAR(handle.Read().value.Z(), 1.5F, 1e-4F);
@@ -229,8 +231,8 @@ TEST(SensorHandle, TheSameSeedGivesTheSameNoise) {
   WriteArms(dir, {"noise_density: 0.01"});
   Simulation first;
   Simulation again;
-  ASSERT_TRUE(LoadArms(dir, first, 3));
-  ASSERT_TRUE(LoadArms(dir, again, 3));
+  LoadArms(dir, first, 3);
+  LoadArms(dir, again, 3);
   Steps(first, 3);
   Steps(again, 3);
   const auto a = first.Sensor<Gyroscope>("gyro", 2).Read().value;
@@ -250,7 +252,7 @@ TEST(SensorHandle, TheSameSeedGivesTheSameNoise) {
 TEST(ActuatorHandle, EffortLandsOnTheJointsCoordinateNextStep) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]")}));
+  LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]")});
   Torqued(sim).Apply(3.0F);
   ExpectEffortNear(LastEffort(sim), {});
   Steps(sim, 1);
@@ -261,7 +263,7 @@ TEST(ActuatorHandle, EffortLandsOnTheJointsCoordinateNextStep) {
 TEST(ActuatorHandle, NormalizesTheAxis) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 5]")}));
+  LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 5]")});
   Torqued(sim).Apply(3.0F);
   Steps(sim, 1);
   ExpectEffortNear(LastEffort(sim), {3.0F, 0, 0, 0, 0, 0});
@@ -272,12 +274,12 @@ TEST(ActuatorHandle, NormalizesTheAxis) {
 TEST(ActuatorHandle, ProjectsOntoATiltedJointAxis) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(
+  LoadRig(
       dir,
       sim,
       {{0, 0.6F, 0.8F, 0, 0, 0}},
       {Angular("[0, 3, 4]"), Angular("[0, 0, 1]")}
-  ));
+  );
   Torqued(sim, 0).Apply(1.0F);
   Torqued(sim, 1).Apply(10.0F);
   Steps(sim, 1);
@@ -289,7 +291,7 @@ TEST(ActuatorHandle, ProjectsOntoATiltedJointAxis) {
 TEST(ActuatorHandle, AppliesOnlyTheComponentAlongTheFreedom) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kYaw}, {Angular("[1, 0, 1]")}));
+  LoadRig(dir, sim, {kYaw}, {Angular("[1, 0, 1]")});
   Torqued(sim).Apply(2.0F);
   Steps(sim, 1);
   ExpectEffortNear(
@@ -302,7 +304,7 @@ TEST(ActuatorHandle, AppliesOnlyTheComponentAlongTheFreedom) {
 TEST(ActuatorHandle, SplitsAcrossEveryCoordinateTheAxisCouplesTo) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kRoll, kPitch, kYaw}, {Angular("[1, 1, 0]")}));
+  LoadRig(dir, sim, {kRoll, kPitch, kYaw}, {Angular("[1, 1, 0]")});
   Torqued(sim).Apply(2.0F);
   Steps(sim, 1);
   const float share = std::numbers::sqrt2_v<float>;
@@ -314,7 +316,7 @@ TEST(ActuatorHandle, SplitsAcrossEveryCoordinateTheAxisCouplesTo) {
 TEST(ActuatorHandle, LinearActuatorDrivesAPrismaticJoint) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kSlideX}, {Linear("[1, 0, 0]")}));
+  LoadRig(dir, sim, {kSlideX}, {Linear("[1, 0, 0]")});
   Forced(sim).Apply(4.0F);
   Steps(sim, 1);
   ExpectEffortNear(
@@ -326,7 +328,7 @@ TEST(ActuatorHandle, LinearActuatorDrivesAPrismaticJoint) {
 TEST(ActuatorHandle, AnEffortIsUsedUpByItsStep) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]")}));
+  LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]")});
   Torqued(sim).Apply(3.0F);
   Steps(sim, 1);
   ExpectEffortNear(LastEffort(sim), {3.0F, 0, 0, 0, 0, 0});
@@ -340,9 +342,7 @@ TEST(ActuatorHandle, AnEffortIsUsedUpByItsStep) {
 TEST(ActuatorHandle, EffortsAccumulateWithinAStep) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(
-      LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]"), Angular("[0, 0, 1]")})
-  );
+  LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 1]"), Angular("[0, 0, 1]")});
   AngularActuator first = Torqued(sim, 0);
   AngularActuator copy = CopyOf(first);
   AngularActuator second = Torqued(sim, 1);
@@ -377,8 +377,8 @@ TEST(ActuatorHandle, DrivesOnlyItsOwnInstance) {
       Archetype("world", {SceneJoint{.name = "world"}}, {"arm.arow"})
   );
   Simulation sim;
-  ASSERT_TRUE(sim.LoadArowFile(file.string()));
-  ASSERT_TRUE(sim.Init(1));
+  sim.LoadArowFile(file.string());
+  sim.Init(1);
 
   constexpr std::size_t kTarget = 1;
   sim.Actuator<truth::Torque>("push", kTarget).Apply(1.0F);
@@ -399,10 +399,15 @@ TEST(ActuatorHandle, DrivesOnlyItsOwnInstance) {
 TEST(ActuatorHandle, FailsInitWhenTheKindDoesNotMatchTheJoint) {
   TempDir linear_dir;
   Simulation linear;
-  EXPECT_FALSE(LoadRig(linear_dir, linear, {kYaw}, {Linear("[0, 0, 1]")}));
+  EXPECT_THROW(
+      LoadRig(linear_dir, linear, {kYaw}, {Linear("[0, 0, 1]")}),
+      std::invalid_argument
+  );
   TempDir angular_dir;
   Simulation angular;
-  EXPECT_FALSE(LoadRig(angular_dir, angular, {kSlideX}, {Angular("[1, 0, 0]")})
+  EXPECT_THROW(
+      LoadRig(angular_dir, angular, {kSlideX}, {Angular("[1, 0, 0]")}),
+      std::invalid_argument
   );
 }
 
@@ -411,23 +416,30 @@ TEST(ActuatorHandle, FailsInitWhenTheKindDoesNotMatchTheJoint) {
 TEST(ActuatorHandle, FailsInitOnAnAxisOrthogonalToEveryFreedom) {
   TempDir dir;
   Simulation sim;
-  EXPECT_FALSE(LoadRig(dir, sim, {kYaw}, {Angular("[1, 0, 0]")}));
+  EXPECT_THROW(
+      LoadRig(dir, sim, {kYaw}, {Angular("[1, 0, 0]")}), std::invalid_argument
+  );
 }
 
 // A zero axis has no direction to normalize to.
 TEST(ActuatorHandle, FailsInitOnAZeroAxis) {
   TempDir dir;
   Simulation sim;
-  EXPECT_FALSE(LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 0]")}));
+  EXPECT_THROW(
+      LoadRig(dir, sim, {kYaw}, {Angular("[0, 0, 0]")}), std::invalid_argument
+  );
 }
 
 // A truth actuator is exact, so it takes no error settings.
 TEST(ActuatorHandle, ATruthActuatorRejectsErrorSettings) {
   TempDir dir;
   Simulation sim;
-  EXPECT_FALSE(LoadRig(
-      dir, sim, {kYaw}, {Mount{"angular", {"axis: [0, 0, 1]", "bias: 1"}}}
-  ));
+  EXPECT_THROW(
+      LoadRig(
+          dir, sim, {kYaw}, {Mount{"angular", {"axis: [0, 0, 1]", "bias: 1"}}}
+      ),
+      std::invalid_argument
+  );
 }
 
 // What's reported for any bad actuator names it, whatever its kind rejected.
@@ -457,7 +469,7 @@ TEST(ActuatorHandle, ErrorsNameTheActuator) {
 TEST(ActuatorHandle, ReadIsEmptyUntilTheFirstStep) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   EXPECT_EQ(motor.Read().sequence, 0U);
   EXPECT_EQ(motor.Read().value.effort, 0.0F);
@@ -468,7 +480,7 @@ TEST(ActuatorHandle, ReadIsEmptyUntilTheFirstStep) {
 TEST(ActuatorHandle, ReadReportsTheEffortAndTheKindsOwnFeedback) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   motor.Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 1);
@@ -483,7 +495,7 @@ TEST(ActuatorHandle, ReadReportsTheEffortAndTheKindsOwnFeedback) {
 TEST(ActuatorHandle, UpdatesAreStampedWithTheSimClock) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   Steps(sim, 4);
   EXPECT_NEAR(motor.Read().sample_time, 3.0 * kDt, 1e-6);
@@ -496,8 +508,7 @@ TEST(ActuatorHandle, UpdatesAreStampedWithTheSimClock) {
 TEST(ActuatorHandle, APeriodHoldsTheEffortBetweenUpdates) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  period: 0.01\n")
-  );
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  period: 0.01\n");
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   motor.Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 1);
@@ -519,9 +530,7 @@ TEST(ActuatorHandle, TheSameSeedGivesTheSameNoise) {
   const auto noisy_effort = [](std::uint64_t seed) {
     TempDir dir;
     Simulation sim;
-    EXPECT_TRUE(LoadShaft(
-        dir, sim, "dc_motor", kShaftMotor + "  noise_sigma: 0.5\n", seed
-    ));
+    LoadShaft(dir, sim, "dc_motor", kShaftMotor + "  noise_sigma: 0.5\n", seed);
     Steps(sim, 3);
     return sim.Actuator<DcMotor>("shaft_motor").Read().value.effort;
   };
@@ -533,7 +542,7 @@ TEST(ActuatorHandle, TheSameSeedGivesTheSameNoise) {
 TEST(ActuatorHandle, SetConfigStartsAnActuatorOver) {
   TempDir dir;
   Simulation sim;
-  ASSERT_TRUE(LoadShaft(dir, sim, "dc_motor", kShaftMotor));
+  LoadShaft(dir, sim, "dc_motor", kShaftMotor);
   const auto motor = sim.Actuator<DcMotor>("shaft_motor");
   motor.Write(DcMotorCommand::Current(1.0F));
   Steps(sim, 3);

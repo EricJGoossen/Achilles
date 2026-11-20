@@ -56,9 +56,9 @@ std::optional<Renderer> OpenRenderer(const char* title) {
 
 void LoadMaze(Simulation& sim) {
   const std::string dir = std::string(ACHILLES_SOURCE_DIR) + "/examples/maze/";
-  ASSERT_TRUE(sim.LoadArowFile(dir + "maze.arow"));
-  ASSERT_TRUE(sim.LoadConfigFile(dir + "sim_config.yaml"));
-  ASSERT_TRUE(sim.Init(1));
+  sim.LoadArowFile(dir + "maze.arow");
+  sim.LoadConfigFile(dir + "sim_config.yaml");
+  sim.Init(1);
 }
 
 // A frame with something of everything a window draws.
@@ -210,7 +210,7 @@ TEST(Renderer, WindowsComeAndGoWhileTheSimRuns) {
   for (int frame = 0; frame < 10; ++frame) {
     for (int tick = 0; tick < 8; ++tick) {
       renderer->ApplyWrites();
-      ASSERT_TRUE(sim.Step(kDt));
+      sim.Step(kDt);
     }
     ASSERT_TRUE(renderer->Draw()) << "frame " << frame;
   }
@@ -220,13 +220,13 @@ TEST(Renderer, WindowsComeAndGoWhileTheSimRuns) {
   // Swapped mid-run: the gyro's window now shows the lidar too.
   renderer->Swap(gyro, LidarView(sim.Sensor<Lidar>("lidar")));
   EXPECT_NE(renderer->Find<LidarView>(gyro), nullptr);
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   EXPECT_TRUE(renderer->Draw());
 
   // Detached mid-run: the rest keep drawing.
   renderer->Detach(scanner);
   EXPECT_EQ(renderer->Find<LidarView>(scanner), nullptr);
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   EXPECT_TRUE(renderer->Draw());
 
   renderer->Detach(gyro);

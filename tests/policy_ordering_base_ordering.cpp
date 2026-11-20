@@ -1,3 +1,4 @@
+// Tests for include/policy/ordering/base_ordering.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -165,7 +166,7 @@ TEST(TopologicalOrderingSingleArchetype, PadsEveryJointPositionToLaneMultiple) {
 // Same shape as PadsEveryJointPositionToLaneMultiple above, but at a much
 // wider lane size (32, e.g. AVX-512 float lanes) than this build's actual
 // native xsimd::batch<float>::size -- Consolidate's padding math (RoundUp)
-// is generic over lane_size, and TESTING.md 9.4 requires lane sizes of (at
+// is generic over lane_size, and testing.md 9.4 requires lane sizes of (at
 // least) 4, 8, and 32 be exercised, not just whatever's native here.
 TEST(TopologicalOrderingSingleArchetype, PadsToLaneMultipleOfThirtyTwo) {
   std::vector<std::size_t> tree_structure = {kNoParent, 0};
@@ -259,7 +260,7 @@ TEST(
 // counts (5, 6, 10 against lane_size 8) and scattered, non-parallel
 // cross-archetype attachments -- close to a real hosted-archetype shape,
 // and specifically the case batch-safety (see JointTopology::
-// CheckBatchSafety, asserted inside plan.Topology() below) has to hold
+// IsBatchSafe, asserted inside plan.Topology() below) has to hold
 // for regardless of how the archetypes' block sizes interact.
 TEST(
     TopologicalOrderingMultipleArchetypes,
@@ -379,7 +380,7 @@ TEST(LinearOrderingSingleArchetype, StillPadsToLaneMultiple) {
 
 // Same as StillPadsToLaneMultiple above, at lane_size 32 -- see
 // TopologicalOrderingSingleArchetype.PadsToLaneMultipleOfThirtyTwo for why
-// (TESTING.md 9.4: lane sizes 4, 8, and 32 must all be exercised).
+// (testing.md 9.4: lane sizes 4, 8, and 32 must all be exercised).
 TEST(LinearOrderingSingleArchetype, PadsToLaneMultipleOfThirtyTwo) {
   std::vector<std::size_t> tree_structure = {kNoParent};
   std::vector<JointRef> root_parents(5, JointRef{kNoParent, kNoParent});
@@ -460,7 +461,7 @@ TEST(OrderingPlan, ToSortedInvertsToPhysical) {
 }
 
 // ---------------------------------------------------------------------------
-// Precondition death tests -- one per reachable assert (TESTING.md 9.1).
+// Precondition death tests -- one per reachable assert (testing.md 9.1).
 // Both Build entry points forward to the same shared Consolidate, so
 // lane_size gets one death test per entry point (9.2: distinct call
 // shapes); SortTree/ArchetypeDepths/the self-dependency check are only

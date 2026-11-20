@@ -27,14 +27,14 @@ constexpr float kDt = 0.002F;
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
 // The spinning body of support/spinner_scene.hpp, loaded.
 class Spinner : public ::testing::Test {
  protected:
-  void SetUp() override { ASSERT_TRUE(LoadSpinner(dir_, sim_)); }
+  void SetUp() override { LoadSpinner(dir_, sim_); }
 
   TempDir dir_;
   Simulation sim_;
@@ -70,9 +70,9 @@ class DroppedBox : public ::testing::Test {
         "accel.arow", SensorFile("accel", "accelerometer", "scene", "box")
     );
     dir_.Write("config.yaml", kZUpConfig);
-    ASSERT_TRUE(sim_.LoadArowFile((dir_.Path() / "scene.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((dir_.Path() / "config.yaml").string()));
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((dir_.Path() / "scene.arow").string());
+    sim_.LoadConfigFile((dir_.Path() / "config.yaml").string());
+    sim_.Init(1);
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
   }
 

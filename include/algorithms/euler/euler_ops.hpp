@@ -44,8 +44,8 @@ static_assert(
 // IntegrateVelocityOp, but composition (`*`) replaces addition because a
 // pose isn't a vector space the way a velocity is -- see
 // domain/spatial/transform.hpp's Exp and aba_ops.cpp's PropagateVelocityOp,
-// which now consumes kJointPosition directly as x_joint with no Exp step
-// of its own.
+// which consumes kJointPosition directly as x_joint with no Exp step of its
+// own.
 struct IntegratePositionOp {
   using FieldEnum = EulerField;
   using ArgData = engine::spec::ArgData<FieldEnum>;

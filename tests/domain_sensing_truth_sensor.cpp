@@ -30,14 +30,14 @@ constexpr float kDt = 0.002F;
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
 // The spinning body of support/spinner_scene.hpp, loaded.
 class Spinner : public ::testing::Test {
  protected:
-  void SetUp() override { ASSERT_TRUE(LoadSpinner(dir_, sim_)); }
+  void SetUp() override { LoadSpinner(dir_, sim_); }
 
   TempDir dir_;
   Simulation sim_;
@@ -72,8 +72,8 @@ TEST(TruthSensor, IsValidFromInit) {
       )
   );
   Simulation sim;
-  ASSERT_TRUE(sim.LoadArowFile(file.string()));
-  ASSERT_TRUE(sim.Init(1));
+  sim.LoadArowFile(file.string());
+  sim.Init(1);
   const auto reading =
       sim.Sensor<achilles::interface::truth::JointVelocity>("rate").Read();
   EXPECT_EQ(reading.sequence, 0U);

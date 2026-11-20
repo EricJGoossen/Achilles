@@ -50,8 +50,8 @@ struct BroadcastIndex {
 // The index-space seam: which instances a field holds one value per, and
 // how a traversal's (target, source) index pair resolves to the one element
 // a given argument reads/writes. A stateless policy type, mirroring
-// PlanarLayout (layout_policy.hpp) and the ordering policies
-// (orderings.hpp): a new index space is a new policy struct here, not
+// PlanarLayout (policy/layout/base_layout.hpp) and the ordering policies
+// (policy/ordering/): a new index space is a new policy struct here, not
 // a new branch inside View, OpInvoker, or SimAllocator.
 //
 //   - Count(rows): how many elements this field's block holds, given the

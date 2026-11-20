@@ -74,10 +74,9 @@ class PanTilt : public ::testing::Test {
       GTEST_SKIP() << "cameras render only on the GPU";
     }
     WriteDrivenCopy(dir_);
-    ASSERT_TRUE(sim_.LoadArowFile((dir_.Path() / "pan_tilt.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((dir_.Path() / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((dir_.Path() / "pan_tilt.arow").string());
+    sim_.LoadConfigFile((dir_.Path() / "sim_config.yaml").string());
+    sim_.Init(1);
   }
 
   // Steps `ticks` ticks, applying `torque` to `motor` before each (none
@@ -87,7 +86,7 @@ class PanTilt : public ::testing::Test {
       if (!motor.empty()) {
         sim_.Actuator<Torque>(motor).Apply(torque);
       }
-      ASSERT_TRUE(sim_.Step(kDt));
+      sim_.Step(kDt);
     }
   }
 

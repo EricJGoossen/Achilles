@@ -26,12 +26,11 @@
 // Deriving T (kinetic energy) and U (potential energy) in terms of
 // (phi, psi, phi', psi') and applying the Euler-Lagrange equations gives a
 // 2x2 linear system for (phi'', psi'') at any state -- see
-// ReferenceAngularAcceleration below for the closed form, and this file's
-// own derivation notes in the git history / PR description for the full
-// algebra. This independently reproduces the standard double-pendulum
-// kinetic-energy form T = (1/2)P phi'^2 + (1/2)Q psi_dot_abs^2 + R cos(psi)
-// phi' psi_dot_abs (with psi_dot_abs = phi'+psi'), which is a strong sign
-// the derivation itself is right, not just algebra that happens to compile.
+// ReferenceAngularAcceleration below for the closed form. This independently
+// reproduces the standard double-pendulum kinetic-energy form T = (1/2)P phi'^2
+// + (1/2)Q psi_dot_abs^2 + R cos(psi) phi' psi_dot_abs (with psi_dot_abs =
+// phi'+psi'), which is a strong sign the derivation itself is right, not just
+// algebra that happens to compile.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -104,7 +103,7 @@ constexpr ScalarOperationT kLinkLength =
 // Gravity along world Z, signed, as the reference model below wants it.
 // examples/two_joint_arm/sim_config.yaml's base_acceleration.linear.z is
 // +9.8, and ABA treats a fixed base's configured acceleration as *minus*
-// gravity (see algorithms/sim_config.hpp's own comment on
+// gravity (see interface/sim_config.hpp's own comment on
 // base_acceleration), so every body falls under -9.8 along world Z: down.
 constexpr ScalarOperationT kGravity = -9.8F;
 
@@ -167,9 +166,9 @@ Simulation MakeTwoJointArmSim(const TempDir& dir) {
       dir.Write("two_joint_arm.arow", TwoJointArmYaml());
   std::filesystem::path config = dir.Write("sim_config.yaml", SimConfigYaml());
   Simulation sim;
-  [[maybe_unused]] bool loaded_arow = sim.LoadArowFile(arow.string());
-  [[maybe_unused]] bool loaded_config = sim.LoadConfigFile(config.string());
-  [[maybe_unused]] bool initialized = sim.Init();
+  sim.LoadArowFile(arow.string());
+  sim.LoadConfigFile(config.string());
+  sim.Init();
   return sim;
 }
 
@@ -178,9 +177,7 @@ Simulation MakeTwoJointArmSim(const TempDir& dir) {
 // (row indices depend on the build's own SIMD lane width), so this looks
 // the real row up structurally instead of assuming row 1 is the elbow: the
 // one row whose own parent is the root row is the elbow, whatever its own
-// index happens to be. (An earlier debugging session got this exact thing
-// wrong by hand and mistook a padding row for the elbow -- see the PR
-// description.)
+// index happens to be -- a hand-picked row can just as easily be padding.
 struct JointRows {
   std::size_t shoulder;
   std::size_t elbow;
@@ -313,7 +310,7 @@ TEST(TwoJointArmReference, InitialAccelerationMatchesClosedFormAtRest) {
   ASSERT_NE(rows.shoulder, topology.Size());
   ASSERT_NE(rows.elbow, topology.Size());
 
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   auto view = sim.Context().ViewFor<ABAAlgorithm>();
   auto shoulder_qdd =
       view.Load<ABAField::kJointAcceleration, ScalarOperationT>(rows.shoulder);
@@ -324,9 +321,8 @@ TEST(TwoJointArmReference, InitialAccelerationMatchesClosedFormAtRest) {
 
   // A single closed-form evaluation compared against a single ABA solve,
   // both in float32, with no integration in between -- measured agreement
-  // is ~1e-6 (see this test file's own derivation notes / the PR
-  // description for the measured value), so 1e-3 is already a ~1000x
-  // margin, not a loosened-until-it-passes number.
+  // is ~1e-6, so 1e-3 is already a ~1000x margin, not a
+  // loosened-until-it-passes number.
   EXPECT_NEAR(shoulder_qdd.Angular().X(), expected.phi_dd, 1e-3F);
   EXPECT_NEAR(elbow_qdd.Angular().X(), expected.psi_dd, 1e-3F);
   // Every other spatial-acceleration component this joint's subspace
@@ -341,11 +337,10 @@ TEST(TwoJointArmReference, InitialAccelerationMatchesClosedFormAtRest) {
 // model with the identical discrete-time update rule for two full seconds
 // (240 ticks) and require the resulting angles to agree at every single
 // tick, not just initially. Two seconds is long enough for the shoulder to
-// swing through a full 180-degree arc (see the PR description's own traced
-// example) -- if the reference model's equations were subtly wrong (a sign
-// flip, a missing coupling term, a wrong coefficient), the two trajectories
-// would visibly diverge well before this window closes, even though both
-// use the same integrator.
+// swing through a full 180-degree arc -- if the reference model's equations
+// were subtly wrong (a sign flip, a missing coupling term, a wrong
+// coefficient), the two trajectories would visibly diverge well before this
+// window closes, even though both use the same integrator.
 TEST(TwoJointArmReference, TrajectoryMatchesIndependentModelOverTwoSeconds) {
   TempDir dir;
   Simulation sim = MakeTwoJointArmSim(dir);
@@ -359,7 +354,7 @@ TEST(TwoJointArmReference, TrajectoryMatchesIndependentModelOverTwoSeconds) {
 
   constexpr int kSteps = 240;  // 2 simulated seconds at kDt.
   for (int i = 0; i < kSteps; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
     reference.Step(kDt);
 
     auto view = sim.Context().ViewFor<ABAAlgorithm>();
@@ -377,14 +372,11 @@ TEST(TwoJointArmReference, TrajectoryMatchesIndependentModelOverTwoSeconds) {
     // Both sides recompute trig from scratch every tick (xsimd's cos/sin
     // inside the engine vs. std::cos/sin here), so float32 rounding
     // differences of a few ULPs per tick compound slightly over 240 ticks
-    // -- measured max drift over the full 2 seconds is ~2.5e-6 rad (see
-    // this test file's own derivation notes / the PR description), so
+    // -- measured max drift over the full 2 seconds is ~2.5e-6 rad, so
     // 1e-4 is a ~40x margin: comfortably above ScalarOperationT noise, but
     // nowhere near what an actually-wrong coefficient produces (multiple
     // degrees of divergence within the first few ticks, not a slow
-    // ScalarOperationT-noise creep -- see e.g. the exact 1:1 cancellation bug
-    // the PR description traces, which showed up as an *exact*, not
-    // approximate, mismatch).
+    // ScalarOperationT-noise creep).
     ASSERT_NEAR(engine_phi, reference.phi, 1e-4F)
         << "shoulder angle diverged at tick " << i;
     ASSERT_NEAR(engine_psi, reference.psi, 1e-4F)
@@ -392,16 +384,15 @@ TEST(TwoJointArmReference, TrajectoryMatchesIndependentModelOverTwoSeconds) {
   }
 }
 
-// NOT a conservation check -- measured directly (see the PR description),
-// this engine's total mechanical energy does NOT stay near its starting
-// value over a long run: it swings as high as +7 within the first 20
-// simulated seconds, then trends down and settles around -9.5 (close to
-// this system's minimum potential energy, both links hanging at rest) by
-// ~100s, and stays there. That's real numerical dissipation, not a bug in
-// this scene's own physics: Euler integrates generalized *velocity*
-// (qd += qdd*dt, then compose position from the new qd -- see
-// euler_ops.cpp), which is the "symplectic Euler" trick, but that scheme's
-// usual energy-boundedness guarantee is proven for integrating true
+// NOT a conservation check -- measured directly, this engine's total mechanical
+// energy does NOT stay near its starting value over a long run: it swings as
+// high as +7 within the first 20 simulated seconds, then trends down and
+// settles around -9.5 (close to this system's minimum potential energy, both
+// links hanging at rest) by ~100s, and stays there. That's real numerical
+// dissipation, not a bug in this scene's own physics: Euler integrates
+// generalized *velocity* (qd += qdd*dt, then compose position from the new qd
+// -- see euler_ops.cpp), which is the "symplectic Euler" trick, but that
+// scheme's usual energy-boundedness guarantee is proven for integrating true
 // *momentum* against a constant mass matrix. This system's own mass matrix
 // depends on the elbow's own angle psi (the R*cos(psi) coupling term in
 // the kinetic energy below), so there's no such guarantee here -- and
@@ -438,7 +429,7 @@ TEST(
   constexpr int kSteps = 120 * 30;  // 30 simulated seconds.
   ScalarOperationT max_abs_energy = 0.0F;
   for (int i = 0; i < kSteps; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
 
     auto view = sim.Context().ViewFor<ABAAlgorithm>();
     auto shoulder_q =
@@ -512,7 +503,7 @@ TEST(TwoJointArmReference, RungeKutta4DrasticallyOutperformsEulerOnEnergy) {
     constexpr int kSteps = 120 * 8;  // 8 simulated seconds.
     ScalarOperationT max_abs_energy = 0.0F;
     for (int i = 0; i < kSteps; ++i) {
-      EXPECT_TRUE(sim.Step(kDt));
+      sim.Step(kDt);
 
       auto view = sim.Context().ViewFor<ABAAlgorithm>();
       auto shoulder_q =
@@ -556,8 +547,8 @@ namespace {
 
 // Which integrator ACHILLES_LONG_HORIZON_INTEGRATOR names -- default rk4,
 // since that's the one this test exists to double-check. Watching the
-// engine run with semi-implicit Euler makes the energy dissipation from
-// earlier in this repo's own history obvious just by eye; watching it run
+// engine run with semi-implicit Euler makes its energy dissipation (see
+// above) obvious just by eye; watching it run
 // with RK4 doesn't show anything wrong. "Doesn't look wrong" is not the
 // same claim as "is correct" for a chaotic system -- a human eye has no
 // way to tell subtle numerical error apart from ordinary chaotic
@@ -653,26 +644,18 @@ double TrendSlope(const std::vector<double>& y) {
 //
 // THE ACCEPTANCE CRITERION IS SELF-REFERENTIAL, NOT A HARDCODED THRESHOLD --
 // and specifically not anchored to the trajectory's own starting window
-// either. Two earlier versions of this test got this wrong in two
-// different ways, both worth recording so a third attempt doesn't repeat
-// them:
-//   1. The first asserted the observed error stayed under fixed constants
-//      (5e-4 mean, 1e-2 worst-case) -- numbers arrived at by running the
-//      test once, reading off what came out, and picking something a bit
-//      above it. That is characterization, not verification: a regression
-//      in the underlying formula would have been baked into that same
-//      constant and silently passed forever after.
-//   2. The second computed a "trusted baseline" from the first two
-//      seconds of the run and compared the rest of the horizon against
-//      it -- which sounds self-referential and principled, but the first
-//      two seconds start from rest, where every velocity-dependent term
-//      in the dynamics is near zero and there is almost no floating-point
-//      cancellation for the closed form to suffer. That window is
-//      therefore *unrepresentatively* well-conditioned, not typical --
-//      comparing a fast, large-angle swing against it produces a large
-//      "regression" that is actually just ordinary, expected error growth
-//      from worse conditioning at higher speed, not a dynamics bug.
-// The fix is to never single out one window as ground truth. Instead,
+// either. Two tempting criteria both fail:
+//   1. A fixed constant read off one run (a mean, a worst case) is
+//      characterization, not verification: a regression in the underlying
+//      formula would be baked into that same constant and pass forever.
+//   2. A "trusted baseline" from the first seconds of the run starts from
+//      rest, where every velocity-dependent term in the dynamics is near
+//      zero and there is almost no floating-point cancellation for the
+//      closed form to suffer. That window is *unrepresentatively*
+//      well-conditioned -- comparing a fast, large-angle swing against it
+//      reports ordinary error growth from worse conditioning at higher
+//      speed as a regression.
+// So no one window is ground truth. Instead,
 // split the *entire* horizon into equal windows (all sampling the same
 // chaotic, swinging regime, so none is atypically well-conditioned),
 // compute each window's own mean error, and ask two scale-invariant
@@ -779,7 +762,7 @@ TEST(
 
     // Now advance, and read the new committed state for the next
     // iteration's comparison.
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
     auto next_view = sim.Context().ViewFor<ABAAlgorithm>();
     auto shoulder_q =
         next_view.Load<ABAField::kJointPosition, ScalarOperationT>(rows.shoulder

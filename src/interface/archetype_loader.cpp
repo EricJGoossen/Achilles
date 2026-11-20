@@ -49,7 +49,7 @@
 // Nothing here knows what shape any particular field "should" have; it's
 // on whoever writes the .arow file to give a field's leaves in the same
 // order its bound Assembler flattens to (see domain::JointField's
-// own comment, engine/topology/archetype.hpp) -- the loader stays generic on
+// own comment, domain/archetype/archetype.hpp) -- the loader stays generic on
 // purpose, so a brand new field needs no change here.
 //
 // A .arow file can instead declare one sensor, attached to a joint the same
@@ -86,7 +86,7 @@
 // interface/attachments.hpp).
 //
 // A field must be given on either every joint of an archetype or none of
-// them (no partial coverage -- see BuildField below), and every instance
+// them (no partial coverage -- see BuildFields below), and every instance
 // of an archetype shares the exact same per-joint field values; `copies`
 // only repeats the shape, it never varies the data.
 //
@@ -103,7 +103,7 @@ namespace {
 // One field's raw per-leaf values for a single instance of one joint, in
 // the order they were parsed -- broadcast across every instance of the
 // owning archetype when the real domain::JointField is built (see
-// BuildField).
+// BuildFields).
 struct ParsedJoint {
   std::string name;
   std::string parent_name;  // empty => this joint is its archetype's root

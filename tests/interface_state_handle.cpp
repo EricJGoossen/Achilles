@@ -79,14 +79,14 @@ class Arms : public ::testing::Test {
             )
     );
     dir_.Write("config.yaml", kZUpConfig);
-    ASSERT_TRUE(sim_.LoadArowFile((dir_.Path() / "world.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((dir_.Path() / "config.yaml").string()));
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((dir_.Path() / "world.arow").string());
+    sim_.LoadConfigFile((dir_.Path() / "config.yaml").string());
+    sim_.Init(1);
   }
 
   void Steps(int count) {
     for (int i = 0; i < count; ++i) {
-      ASSERT_TRUE(sim_.Step(kDt));
+      sim_.Step(kDt);
     }
   }
 
@@ -240,9 +240,9 @@ class Shapes : public ::testing::Test {
         )
     );
     dir_.Write("config.yaml", kZUpConfig);
-    ASSERT_TRUE(sim_.LoadArowFile((dir_.Path() / "shape.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((dir_.Path() / "config.yaml").string()));
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((dir_.Path() / "shape.arow").string());
+    sim_.LoadConfigFile((dir_.Path() / "config.yaml").string());
+    sim_.Init(1);
   }
 
   static JointAddress Body() { return {.archetype = "shape", .joint = "body"}; }
@@ -256,7 +256,7 @@ class Shapes : public ::testing::Test {
 // Every listed quantity reads back what the scene gave it, or what the sim
 // worked out from that.
 TEST_F(Shapes, EveryListedQuantityReads) {
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   const auto extents =
       sim_.State<const quantity::CollisionExtents>(Body()).Read();
   EXPECT_FLOAT_EQ(extents.X(), 0.1F);
@@ -306,7 +306,7 @@ TEST_F(Shapes, EachWritableVisualQuantityReadsBackWhatWasWritten) {
   EXPECT_FLOAT_EQ(pose.Read().Translation().Z(), 3.0F);
 
   // And the sim keeps them through a step: nothing works them out again.
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(extents.Read().X(), 0.4F);
   EXPECT_FLOAT_EQ(shape.Read().Value(), 2.0F);
   EXPECT_FLOAT_EQ(pose.Read().Translation().X(), 1.0F);

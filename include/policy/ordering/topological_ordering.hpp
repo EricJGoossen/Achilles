@@ -27,6 +27,22 @@ struct TopologicalOrdering : public BaseOrdering {
   );
 
  private:
+  // One tree's children, CSR-style: node p's children are
+  // children[offsets[p]] .. children[offsets[p + 1] - 1].
+  struct ChildrenCsr {
+    std::vector<std::size_t> offsets;   // n + 1 prefix sums
+    std::vector<std::size_t> children;  // every non-root node, by parent
+  };
+
+  // CSR-style children lists for a tree given as one parent-per-node array:
+  // two passes over one count array rather than `n` individually-allocated
+  // per-node vectors. Kept out of SortTree so its own cognitive complexity
+  // stays under the project's threshold.
+  // Requires: every parent in tree_structure is a node of it, or kNoParent.
+  static ChildrenCsr BuildChildrenCsr(
+      std::span<const std::size_t> tree_structure
+  );
+
   // Takes one archetype's own instance shape (a single tree: tree_structure
   // has exactly one kNoParent root -- that instance's own root joint) and
   // creates a mapping from local joint index to sorted local position
@@ -52,8 +68,8 @@ struct TopologicalOrdering : public BaseOrdering {
   // one block, so they can't also disagree about which one comes first.
   // That case reports back as kNoParent instead of a depth. Build should
   // assert no entry is kNoParent before using this to order archetype
-  // blocks -- unsupported for now, so it's a precondition violation, not
-  // something to silently work around here.
+  // blocks -- unsupported, so it's a precondition violation, not something
+  // to silently work around here.
   static std::vector<std::size_t> ArchetypeDepths(
       std::span<const Archetype> tree
   );

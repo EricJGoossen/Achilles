@@ -385,10 +385,9 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 // The whole demo; throws on a bad scene (a missing joint, say).
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      !sim.LoadConfigFile(args.config_path) || !sim.Init()) {
-    return 1;
-  }
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init();
   // Semi-implicit Euler: the integrator with collision.
   sim.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
 
@@ -431,9 +430,9 @@ int Run(const Args& args) {
                 << std::setw(6) << kRadToDeg * tilts[1] << '\n';
       next_report += 0.5F;
     }
-    bool ok = sim.Step(kDt);
+    sim.Step(kDt);
     sim_time += kDt;
-    return ok;
+    return true;
   };
 
   if (args.headless) {

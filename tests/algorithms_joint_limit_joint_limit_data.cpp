@@ -1,3 +1,11 @@
+// joint_limit_data.hpp's memory contract, through every hosted Algorithm
+// carved together (as interface::Simulation does):
+//   1. The four limit fields load from .arow data by name.
+//   2. A joint that gives none reads the zero-fill: nothing limited.
+//   3. kJointSubspace/kJointPosition are ABA's own blocks, and the
+//      detector's outputs and margin are the contact solver's -- the
+//      SharedAs slots that let ABA's pose reach the detector and its rows
+//      reach the solver without a copy.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -21,15 +29,6 @@
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
-
-// joint_limit_data.hpp's memory contract, through every hosted Algorithm
-// carved together (as interface::Simulation does):
-//   1. The four limit fields load from .arow data by name.
-//   2. A joint that gives none reads the zero-fill: nothing limited.
-//   3. kJointSubspace/kJointPosition are ABA's own blocks, and the
-//      detector's outputs and margin are the contact solver's -- the
-//      SharedAs slots that let ABA's pose reach the detector and its rows
-//      reach the solver without a copy.
 
 using namespace achilles::algorithms;
 using achilles::policy::ordering::TopologicalOrdering;

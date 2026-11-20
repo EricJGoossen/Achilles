@@ -36,7 +36,7 @@ constexpr float kDt = 0.002F;
 
 void Steps(Simulation& sim, int count) {
   for (int i = 0; i < count; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
 }
 
@@ -49,7 +49,7 @@ TEST(Attachments, ListsEachOnceByKindWithItsNameAndInstance) {
   dir.Write("enc.arow", SensorFile("enc", "encoder", "arm", "link"));
   WriteArms(dir, {}, {"enc.arow"});
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
 
   const AttachmentLists lists = sim.Attachments();
   const auto described = [](const auto& list) {
@@ -87,7 +87,7 @@ TEST(Attachments, HandsOutTheHandlesSensorFinds) {
   TempDir dir;
   WriteArms(dir);
   Simulation sim;
-  ASSERT_TRUE(LoadArms(dir, sim));
+  LoadArms(dir, sim);
   // Each copy samples at its own period, so after a few ticks each has made
   // a different number of updates, and a handle on the wrong row shows.
   for (std::size_t copy = 0; copy < kArmCopies; ++copy) {

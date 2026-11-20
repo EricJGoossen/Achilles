@@ -1,3 +1,8 @@
+// Covers policy::indexing::GlobalIndexing: one element for the whole field,
+// read plainly by a scalar load and as a BroadcastIndex by a batched one -- the
+// split that decides, at compile time, whether an argument is a whole-sim
+// value a GlobalTraversal Op updates or a reduction a batched pass adds
+// into.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -12,12 +17,6 @@
 #include "policy/indexing/global_indexing.hpp"
 #include "policy/indexing/group_indexing.hpp"
 #include "policy/indexing/row_indexing.hpp"
-
-// Covers policy::indexing::GlobalIndexing: one element for the whole field,
-// read plainly by a scalar load and as a BroadcastIndex by a batched one -- the
-// split that decides, at compile time, whether an argument is a whole-sim
-// value a GlobalTraversal Op updates or a reduction a batched pass adds
-// into.
 
 using achilles::policy::indexing::BroadcastIndex;
 using achilles::policy::indexing::GlobalIndexing;
@@ -81,7 +80,7 @@ TEST(GlobalIndexingResolve, ScalarLoadResolvesToPlainIndexZero) {
 }
 
 // A batched load resolves to BroadcastIndex{0} -- splatted as an input, a
-// lane reduction as an output -- at every lane width (TESTING.md 9.4).
+// lane reduction as an output -- at every lane width (testing.md 9.4).
 TEST(GlobalIndexingResolve, BatchedLoadResolvesToBroadcastZeroAtFourLanes) {
   ExpectBatchedResolvesToBroadcastZero<4>();
 }

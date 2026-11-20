@@ -1,3 +1,5 @@
+// A minimal algorithm with a global field, for engine tests of reductions.
+
 #pragma once
 
 #include <array>

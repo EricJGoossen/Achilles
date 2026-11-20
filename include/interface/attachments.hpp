@@ -67,7 +67,7 @@ bool WithKindNamed(
 
 // Configures every attachment of `archetypes`, each with its own random
 // stream drawn from `seed`. Run once the sim is allocated and before its Setup
-// list (whose InitSteps seed each attachment's state from its configuration).
+// list (whose InitStep seeds each attachment's state from its configuration).
 // Throws std::invalid_argument for an attachment of no registered kind, and
 // whatever its own Configure throws.
 template <engine::context::SimContextLike SimStateT, typename Archetypes>

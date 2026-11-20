@@ -74,10 +74,9 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      !sim.LoadConfigFile(args.config_path) || !sim.Init()) {
-    return 1;
-  }
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init();
   // Semi-implicit Euler: the integrator with collision.
   sim.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
   // Every domino's pose, domino_1_pose on: an array, as one display shows
@@ -91,7 +90,7 @@ int Run(const Args& args) {
   float sim_time = 0.0F;
   float next_report = 0.0F;
   const auto tick = [&] {
-    const bool ok = sim.Step(kDt);
+    sim.Step(kDt);
     sim_time += kDt;
     if (args.headless && sim_time >= next_report) {
       std::cout << std::fixed << std::setprecision(1) << "t=" << std::setw(5)
@@ -104,7 +103,7 @@ int Run(const Args& args) {
       std::cout << '\n';
       next_report += 1.0F;
     }
-    return ok;
+    return true;
   };
 
   if (args.headless) {

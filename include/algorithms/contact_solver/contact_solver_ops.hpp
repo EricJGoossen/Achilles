@@ -83,6 +83,7 @@ struct ComputeInverseInertiaOp : SolverOp {
 static_assert(engine::spec::OpLike<ComputeInverseInertiaOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<ComputeInverseInertiaOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<ComputeInverseInertiaOp>);
 
 // ---------------------------------------------------------------------------
 // Mass-matrix operators (zero velocity, no gravity: the base doesn't move)
@@ -132,6 +133,8 @@ static_assert(engine::spec::OpLike<
 static_assert(engine::spec::OpFitsViewLike<
               ApplyInertiaForwardOp<ContactSolverField::kSearch>,
               ContactSolverView>);
+static_assert(engine::spec::OpHasInit<
+              ApplyInertiaForwardOp<ContactSolverField::kSearch>>);
 
 // M x, backward half: (M x)_i = S^T f_i, f_i being body i's own I a plus
 // everything its children passed up, which it passes on to its parent in
@@ -168,6 +171,7 @@ struct ApplyInertiaBackwardOp : SolverOp {
 static_assert(engine::spec::OpLike<ApplyInertiaBackwardOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<ApplyInertiaBackwardOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<ApplyInertiaBackwardOp>);
 
 // M^-1 grad, backward half (ABA's PropagateInertiaOp at zero velocity):
 // u = grad - S^T p, and the parent's bias p += x_up (p + U D^-1 u), p
@@ -211,6 +215,7 @@ struct InverseInertiaBackwardOp : SolverOp {
 static_assert(engine::spec::OpLike<InverseInertiaBackwardOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<InverseInertiaBackwardOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<InverseInertiaBackwardOp>);
 
 // M^-1 grad, forward half (ABA's PropagateAccelerationOp at zero
 // velocity): Mgrad = D^-1 (u - U^T a_pre), a = a_pre + S Mgrad.
@@ -254,6 +259,7 @@ struct InverseInertiaForwardOp : SolverOp {
 static_assert(engine::spec::OpLike<InverseInertiaForwardOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<InverseInertiaForwardOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<InverseInertiaForwardOp>);
 
 // J^T f, backward: each body's own contact wrench (both sides of every
 // pair it's in, summed in world by ContactForceOp) moved into its own
@@ -299,6 +305,7 @@ struct ConstraintForceOp : SolverOp {
 static_assert(engine::spec::OpLike<ConstraintForceOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<ConstraintForceOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<ConstraintForceOp>);
 
 // ---------------------------------------------------------------------------
 // Contact rows
@@ -485,6 +492,7 @@ struct WarmstartCostOp : SolverOp {
 };
 static_assert(engine::spec::OpLike<WarmstartCostOp>);
 static_assert(engine::spec::OpFitsViewLike<WarmstartCostOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<WarmstartCostOp>);
 
 // The rows' slope and curvature of the cost along the search direction at
 // the current alpha, PrimalEval's: sum over rows with
@@ -523,6 +531,7 @@ struct LineSearchRowsOp : SolverOp {
 static_assert(engine::spec::OpLike<LineSearchRowsOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<LineSearchRowsOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<LineSearchRowsOp>);
 
 // ---------------------------------------------------------------------------
 // Joint-limit rows
@@ -841,6 +850,7 @@ struct GaussTermsOp : SolverOp {
 };
 static_assert(engine::spec::OpLike<GaussTermsOp>);
 static_assert(engine::spec::OpFitsViewLike<GaussTermsOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<GaussTermsOp>);
 
 // The dot products Hager-Zhang's beta is built from (mj_solPrimal's CG
 // update), d being the search direction about to be replaced.
@@ -902,6 +912,7 @@ struct ConjugacyTermsOp : SolverOp {
 static_assert(engine::spec::OpLike<ConjugacyTermsOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<ConjugacyTermsOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<ConjugacyTermsOp>);
 
 // search = -Mgrad + beta search.
 struct UpdateSearchOp : SolverOp {

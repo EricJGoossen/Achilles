@@ -52,7 +52,7 @@ namespace achilles::engine::op_invoker {
 // reduction, handed in as zero and stored as row += (sum of its lanes)
 // (see policy::indexing::BroadcastIndex). Its store reads the row at store
 // time, so list it after any group output that might cover the same memory.
-// Initialize (OpInitInvoker below) follows the same contract.
+// Initialize (OpInitializer, op_initializer.hpp) follows the same contract.
 //
 // Op is borrowed, not copied: operator() is const, so the invoker never
 // needs its own copy to call through -- it just binds a reference to

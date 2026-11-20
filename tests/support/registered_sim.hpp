@@ -1,3 +1,6 @@
+// Every hosted algorithm, built from real .arow scenes, for tests that run
+// whole ticks.
+
 #pragma once
 
 #include <array>

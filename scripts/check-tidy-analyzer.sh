@@ -117,7 +117,7 @@ trap 'rm -rf "$RESULT_DIR"' EXIT
 
 mapfile -t SRC_FILES < <(find "$ROOT_DIR/src" -name '*.cpp' | sort)
 # Non-recursive, mirroring tests/CMakeLists.txt's own glob (see
-# TESTING.md §1): tests/support/ holds shared headers only, never its own
+# testing.md §1): tests/support/ holds shared headers only, never its own
 # test executables.
 mapfile -t TEST_FILES < <(find "$ROOT_DIR/tests" -maxdepth 1 -name '*.cpp' | sort)
 ALL_UNITS=("${SRC_FILES[@]}" "${TEST_FILES[@]}")

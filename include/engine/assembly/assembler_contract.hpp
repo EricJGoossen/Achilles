@@ -35,9 +35,9 @@ concept SeedableLike = requires {
 // instantiate Write's *body* -- and value.ToTuple() is read only inside
 // that body, several calls deep through WriteImpl. A ToTuple()
 // with the wrong shape (wrong arity, or wrapping/unwrapping a member
-// incorrectly) compiled clean under the old check and only failed the
-// first time something actually called Write for real, which could be a
-// completely different translation unit. Checking the shape directly here
+// incorrectly) would pass a call check and only fail the first time
+// something actually called Write, which could be a completely different
+// translation unit. Checking the shape directly here
 // catches that at the type's own static_assert instead.
 template <typename A>
 concept AssemblableLike = requires(
@@ -101,7 +101,7 @@ concept BatchAssemblerLike = AssemblerLike<A> && requires {
 
 // A reads and writes one instance through Layout: Read gives back its
 // Value, and Write takes it. The pairing a field binding makes (see
-// view::FieldBinding), and so where it's checked.
+// spec::FieldBinding), and so where it's checked.
 template <typename A, typename Layout>
 concept AssemblerFitsLayoutLike =
     AssemblerLike<A> &&

@@ -1,3 +1,4 @@
+// Tests for include/engine/memory/arena.hpp.
 #include <gtest/gtest.h>
 
 #include <bit>
@@ -32,7 +33,7 @@ TEST(ArenaAllocate, BumpsCursorByExactlyTheRequestedBytes) {
 TEST(ArenaAllocate, RoundsCursorUpToRequestedAlignment) {
   Arena arena(128, 32);
 
-  std::byte* first = arena.Allocate(3, 1);  // cursor now at 3, unaligned
+  std::byte* first = arena.Allocate(3, 1);   // cursor now at 3, unaligned
   std::byte* second = arena.Allocate(8, 8);  // must round 3 up to 8
 
   EXPECT_EQ(second - first, 8);
@@ -65,7 +66,9 @@ TEST(ArenaZeroFill, WritesZeroToEveryByteOfTheGivenBlock) {
 TEST(ArenaAllocatePrecondition, DiesWhenAlignmentExceedsBaseAlignment) {
   Arena arena(128, 8);
 
-  EXPECT_DEATH(arena.Allocate(16, 16), "not constructed with enough base alignment");
+  EXPECT_DEATH(
+      arena.Allocate(16, 16), "not constructed with enough base alignment"
+  );
 }
 
 TEST(ArenaAllocatePrecondition, DiesOnNonPowerOfTwoAlignment) {

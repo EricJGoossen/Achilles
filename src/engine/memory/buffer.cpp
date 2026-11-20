@@ -1,6 +1,6 @@
-// Definitions for util/buffer.hpp.
+// Definitions for engine/memory/buffer.hpp.
 
-#include "util/buffer.hpp"
+#include "engine/memory/buffer.hpp"
 
 #include <bit>
 #include <cassert>
@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <new>
 
-namespace achilles::util {
+namespace achilles::engine::memory {
 
 std::size_t Buffer::CheckedAlignment(std::size_t alignment) {
   assert(
@@ -58,4 +58,4 @@ bool Buffer::IsAlignedTo(std::size_t alignment) const {
   return (std::bit_cast<std::uintptr_t>(data_) & (alignment - 1)) == 0;
 }
 
-}  // namespace achilles::util
+}  // namespace achilles::engine::memory

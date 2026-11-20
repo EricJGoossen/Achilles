@@ -1,3 +1,4 @@
+// Tests for include/domain/math/quaternion.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -85,10 +86,10 @@ TEST(QuaternionStaticConstructors, ExpOfQuarterTurnAboutZ) {
 
 // theta == 0 is a removable singularity in Exp's own formula
 // (k = sin(theta/2)/theta), not an undefined input: the correct limit is
-// the identity rotation. Exp used to assert here instead -- since every
-// joint at its q=0 rest configuration, and any prismatic joint at any q,
-// produces exactly this input via Transform::Exp in the ABA pipeline,
-// that made the most natural starting configuration crash. Checked at
+// the identity rotation. Every joint at its q=0 rest configuration, and any
+// prismatic joint at any q, produces exactly this input via Transform::Exp
+// in the ABA pipeline, so asserting here would crash the most natural
+// starting configuration. Checked at
 // exactly zero and at a magnitude well under the 1e-8 threshold, to
 // confirm the branchless mask (not just the exact-zero case) takes hold.
 TEST(QuaternionStaticConstructors, ExpOfZeroVectorIsIdentity) {
@@ -294,9 +295,7 @@ namespace {
 
 // 0.3 x - 0.6 y + 0.2 z: an arbitrary axis, angle 0.7 -- well inside
 // (0, pi), so Log(Exp(v)) must give v back exactly.
-Vector3<float> ArbitraryRotationVector() {
-  return {0.3F, -0.6F, 0.2F};
-}
+Vector3<float> ArbitraryRotationVector() { return {0.3F, -0.6F, 0.2F}; }
 
 }  // namespace
 
@@ -332,9 +331,9 @@ TEST(QuaternionLog, NegatedQuaternionLogsToTheSameVector) {
 TEST(QuaternionLog, PastHalfATurnWrapsToTheShortWayRound) {
   Quaternion<float> q =
       Quaternion<float>::Exp(Vector3<float>(0.0F, 0.0F, 3.5F));
-  EXPECT_TRUE(q.Log().IsApprox(
-      Vector3<float>(0.0F, 0.0F, 3.5F - (2.0F * kPi)), 1e-4F
-  ));
+  EXPECT_TRUE(
+      q.Log().IsApprox(Vector3<float>(0.0F, 0.0F, 3.5F - (2.0F * kPi)), 1e-4F)
+  );
 }
 
 // The |v| -> 0 removable singularity: a tiny rotation logs to (very nearly)

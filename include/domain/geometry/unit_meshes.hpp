@@ -194,8 +194,8 @@ CylinderGeometry() {
   return {std::move(vertices), std::move(indices)};
 }
 
-// CylinderStripe's quads. kStripeHalfWidth is in the unit cylinder's own
-// radii, and kStripeLift how far outside the surface the marking sits --
+// CylinderStripeGeometry's quads. kStripeHalfWidth is in the unit cylinder's
+// own radii, and kStripeLift how far outside the surface the marking sits --
 // scaled with the cylinder like everything else, so both stay proportional
 // to the wheel whatever its size.
 inline std::pair<std::vector<float>, std::vector<std::uint32_t>>

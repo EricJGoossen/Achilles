@@ -39,12 +39,11 @@ class Maze : public ::testing::Test {
     if constexpr (!achilles::kWithGpu) {
       GTEST_SKIP() << "cameras render only on the GPU";
     }
-    ASSERT_TRUE(sim_.LoadArowFile((ExampleDir() / "maze.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((ExampleDir() / "maze.arow").string());
+    sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string());
+    sim_.Init(1);
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
   }
 
   // The range of the beam nearest `azimuth` (radians, counterclockwise
@@ -93,7 +92,7 @@ TEST_F(Maze, TheOverheadCameraSeesTheRobotFromAbove) {
   // Its first image arrives a sample late, pipelined: two samples at 30 a
   // second.
   for (int i = 0; i < 20; ++i) {
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
   }
   const auto camera = sim_.Sensor<Camera>("overhead_camera");
   const auto frame = camera.Read().value;

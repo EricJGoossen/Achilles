@@ -11,11 +11,12 @@ indexing, buffering). Used polymorphically by the engine at compile time.
   includes only `util`, `domain`, itself and lower layers, never higher ones
   or peers in the same layer.
 - Every policy type has a concept. It lives in `base_<type>.hpp`
-  (`base_traversal.hpp`), with any logic or types the type's policies share
-  (like `Direction`), whether in a base class or not.
-- A policy type has a base class only when its policies share logic, and
-  then every policy of that type derives from it. Nothing is ever used
-  polymorphically through a base.
+  (`base_traversal.hpp`).
+- Anything shared beyond one policy's own file lives in its type's
+  `base_<type>.hpp`: concepts, free functions, data classes and shared
+  logic (like `Direction`), whether or not the type has a base class.
+  Something only one policy uses stays in that policy's file.
+- A base class, where there is one, is never used polymorphically.
 - Every policy is named `<Kind><Type>` (`RowTraversal`, `AllRange`,
   `DoubleBuffering`) and has its own file named the same way
   (`row_traversal.hpp`).

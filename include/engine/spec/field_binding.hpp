@@ -45,7 +45,7 @@ namespace achilles::engine::spec {
 // one by hand. IndexingT defaults to policy::indexing::RowIndexing, BufferingT
 // to policy::buffering::SingleBuffering and OrderingT to
 // policy::ordering::LinearOrdering, the same defaults
-// memory::FieldIndexingT/FieldBufferingT/FieldOrderingT resolve a Traits<F>
+// engine::FieldIndexingT/FieldBufferingT/FieldOrderingT resolve a Traits<F>
 // naming none of them to. OrderingT says which row count the field's block is
 // sized by (see View's row counts).
 template <

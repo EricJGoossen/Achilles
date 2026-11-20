@@ -33,10 +33,10 @@ namespace achilles::algorithms::clock {
 struct TickStep {
   using FieldEnum = ClockField;
 
-  template <engine::context::SimContextLike SimStateT, typename Config>
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
-      const Config& /*sim_config*/,
+      const auto& /*sim_config*/,
       ScalarOperationT dt
   ) {
     engine::op_invoker::Step(

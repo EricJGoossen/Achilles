@@ -149,23 +149,18 @@ using TopologyTupleFor = util::ToTupleT<
 
 // The allocator-built half of what a Step function needs: every hosted
 // Algorithm's own View, plus one JointTopology per distinct ordering policy.
-// Holds its own copies of both -- a tuple of TopologySlots plus a tuple of
-// lightweight View handles into Arena memory, both cheap to copy since
+// Holds its own copies of both -- a tuple of TopologySlot entries plus a tuple
+// of lightweight View handles into Arena memory, both cheap to copy since
 // neither owns the memory it points/refers into -- rather than borrowing
 // SimAllocator's own storage, so a SimContext legitimately outlives the
 // SimAllocator that built it (see SimAllocator::State()/Extract()); the only
 // thing it actually depends on staying alive is the Arena backing the Views
 // and JointTopology instances it holds.
 //
-// Lives in engine::pass (not engine::memory, where it's built, or domain,
-// which stays a dependency-free value-type layer) so it can sit next to
-// Step, its one real consumer. Still templated on the same Algorithms...
-// pack as whichever SimAllocator built it, so both ViewFor<ViewT>() and
-// TopologyFor<Policy>() have a real tuple to std::get out of -- both keyed
-// by std::get at compile time now, rather than TopologyFor being the odd
-// one out on a runtime std::unordered_map: naming a Policy or a View type
-// the host sim doesn't actually carry fails to compile here, not at
-// runtime, for either one.
+// Templated on the same Algorithms... pack as the SimAllocator that built
+// it, so ViewFor<ViewT>() and TopologyFor<Policy>() each std::get out of a
+// real tuple at compile time: naming a Policy or a View type the host sim
+// doesn't carry fails to compile here, not at runtime.
 template <engine::AlgorithmLike... Algorithms>
 class SimContext {
  public:
@@ -235,7 +230,7 @@ class SimContext {
   // along this same context, `config` -- whatever caller-supplied,
   // whole-simulation config value a real Step actually reads (see
   // interface::SimConfig), left as a template parameter here so
-  // engine::pass never has to name a concrete config type -- and `dt`, the
+  // the engine never has to name a concrete config type -- and `dt`, the
   // tick's own timestep. One shared shape (SimContext, Config, dt) for every
   // Step::Step, regardless of whether it uses all of it: state only some
   // Steps would receive is exactly the kind of ambient global that's easy to
@@ -272,28 +267,19 @@ class SimContext {
 };
 
 // Nominal (not duck-typed) check that SimStateT is actually some
-// SimContext<Algorithms...>. This concept used to duck-type-probe
-// TopologyFor with a stand-in Policy the same way TraversalLike probes
-// Apply/InitOp -- that worked only because TopologyFor was, at the time, a
-// runtime std::unordered_map lookup that type-checked for any Policy at
-// all. Now that both TopologyFor and ViewFor are std::get on real tuples,
-// no single stand-in Policy/ViewT compiles against every possible
-// SimContext<...> instantiation (not even SimContext<> itself, whose
-// tuples are empty), so that style of probe is gone for good -- see the
-// git history on this file if the old approach is ever worth revisiting.
+// SimContext<Algorithms...>. It can't be probed structurally: TopologyFor
+// and ViewFor are std::get on real tuples, so no single stand-in Policy or
+// ViewT compiles against every SimContext<...> (not even SimContext<>,
+// whose tuples are empty).
 //
-// This still doesn't require a Step function to name the Algorithms...
-// pack (it matches any pack via the partial specialization below), so it
-// keeps the original decoupling ABAStep's own comment describes. It just
-// checks something coarser: is this literally a SimContext, not merely
-// something shaped like one. That still catches the class of mistake the
-// old check would have -- the wrong object entirely (a typo, sim_config
-// where sim.SimContext() was meant, ...) -- with a clean "constraint not
-// satisfied" error at Step's own template parameter, rather than a deep
-// cascading error from inside Step's body. It can't tell you *which*
-// View/Policy is missing, though -- that's still only ever caught where
-// ViewFor/TopologyFor are actually called, same as any other unconstrained
-// member access.
+// It doesn't require a Step function to name the Algorithms... pack (it
+// matches any pack, via the partial specialization below), so a step stays
+// decoupled from the rest of the sim, as ABAStep's comment describes. It
+// catches the wrong object entirely (sim_config where sim.SimContext() was
+// meant) with a clean "constraint not satisfied" error at Step's own
+// template parameter, rather than a cascade from inside Step's body. Which
+// View or Policy is missing is only caught where ViewFor or TopologyFor is
+// called.
 template <typename T>
 struct IsSimContext : std::false_type {};
 
@@ -305,7 +291,7 @@ concept SimContextLike = IsSimContext<T>::value;
 
 // Builds SimContext<Algorithms...> from a util::TypeList<Algorithms...>
 // instead of a caller restating the pack -- same shape as, and for the same
-// reason as, memory::SimAllocatorFor (engine/allocation/sim_allocator.hpp):
+// reason as, allocation::SimAllocatorFor (engine/allocation/sim_allocator.hpp):
 // registries like algorithms::RegisteredAlgorithms hand out a TypeList, and
 // a caller storing a SimContext (e.g. interface::Simulation, past
 // SimAllocator::State()) needs to name its type the same

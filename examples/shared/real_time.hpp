@@ -1,6 +1,7 @@
+// The real-time loop the example programs share, with their displays.
+
 #pragma once
 
-// The real-time loop the example programs share, with their displays.
 #include <algorithm>
 #include <chrono>
 #include <exception>

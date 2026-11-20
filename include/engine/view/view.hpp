@@ -149,14 +149,14 @@ class View {
   template <EnumT F>
   using FieldLayout = typename Binding<F>::Layout;
 
-  // Field F's own index space (see topology/indexing_policy.hpp): how many
+  // Field F's own index space (see policy/indexing/base_indexing.hpp): how many
   // elements its block holds per View row count, and how a traversal's
   // (target, source) pair resolves to one of them.
   template <EnumT F>
   using FieldIndexing = typename Binding<F>::Indexing;
 
-  // Field F's own buffering policy (see memory/buffering_policy.hpp): how
-  // many copies of its block exist and which one Load/Store/Field reach.
+  // Field F's own buffering policy (see policy/buffering/base_buffering.hpp):
+  // how many copies of its block exist and which one Load/Store/Field reach.
   template <EnumT F>
   using FieldBuffering = typename Binding<F>::Buffering;
 
@@ -226,7 +226,7 @@ class View {
     // the traversal handed (`indices`, a tuple ordered the way
     // engine::spec::ArgIndex numbers them) and which of them the argument
     // names (Slot) -- entirely field F's own Indexing policy's call (see
-    // topology/indexing_policy.hpp), resolved at compile time. Returns
+    // policy/indexing/base_indexing.hpp), resolved at compile time. Returns
     // either a group index or, for a row-indexed source argument under a
     // PairTraversal (or a batched GlobalIndexing one anywhere), a
     // BroadcastIndex -- broadcast when loaded, a lane reduction when

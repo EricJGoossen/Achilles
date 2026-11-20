@@ -34,11 +34,8 @@ template <typename Derived, engine::AlgorithmLike AlgorithmT>
 struct EveryRowStep {
   using FieldEnum = typename AlgorithmT::Enum;
 
-  template <
-      engine::context::SimContextLike SimStateT,
-      typename Config,
-      std::floating_point DtT>
-  static void Step(const SimStateT& sim_state, const Config& config, DtT dt) {
+  template <engine::context::SimContextLike SimStateT, std::floating_point DtT>
+  static void Step(const SimStateT& sim_state, const auto& config, DtT dt) {
     const auto view = sim_state.template ViewFor<AlgorithmT>();
     engine::op_invoker::Step(Derived::MakeOps(config, dt), view, view.Size());
   }

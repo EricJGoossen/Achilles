@@ -1,3 +1,5 @@
+// Hand-derived ABA reference cases, for checking the real ABA against.
+
 #pragma once
 
 #include "algorithms/aba/aba_ops.hpp"
@@ -17,7 +19,7 @@ namespace achilles::test_support {
 // View directly (algorithms_aba_aba_step.cpp) or through a real .arow file
 // (interface_simulation.cpp). Kept in one place so a test comparing a real
 // multi-joint SimAllocator/Simulation result against a hand-computed
-// reference (see the Compute*/AccumulateInertia helpers below) always
+// reference (see the Compute*/AccumulateAbaInertia helpers below) always
 // means the same physical joint on both sides.
 inline algorithms::Matrix6x6 RevoluteZSubspace() {
   algorithms::Matrix6x6 s = algorithms::Matrix6x6::Zero();
@@ -77,7 +79,7 @@ inline AbaVelocityOutputs ComputeAbaVelocity(
       algorithms::Transform::Identity(), algorithms::Velocity::Zero()
   );
   AbaVelocityOutputs out;
-  // kJointPosition is now the joint's own pose (x_joint), not raw
+  // kJointPosition is the joint's own pose (x_joint), not raw
   // generalized coordinates -- build it here the same way
   // IntegratePositionOp (euler_ops.hpp) does: lift the generalized coordinate
   // through the subspace into a real twist, then exponentiate it.

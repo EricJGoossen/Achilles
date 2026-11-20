@@ -1,4 +1,4 @@
-# traversals.hpp
+# base_traversal.hpp
 
 ## Role
 
@@ -26,7 +26,7 @@ time, so each costs the same as a hand-written loop.
   orderings guarantee.
 - A forward tree pass relies on every parent coming before its child
   (`IsForwardSafe`).
-- `ApplyToBase` runs an op's `Initialize` once, at the base row, before its
+- `InitOp` runs an op's `Initialize` once, at the base row, before its
   pass.
 
 ## Pitfalls

@@ -581,10 +581,9 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 // The whole demo; throws on a bad scene (a missing joint, say).
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      !sim.LoadConfigFile(args.config_path) || !sim.Init(args.seed)) {
-    return 1;
-  }
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init(args.seed);
   // Semi-implicit Euler: the integrator with collision.
   sim.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
 
@@ -598,7 +597,7 @@ int Run(const Args& args) {
   float next_report = 0.0F;
   auto tick = [&] {
     navigator.Tick(sim_time, kDt);
-    bool ok = sim.Step(kDt);
+    sim.Step(kDt);
     sim_time += kDt;
     if (args.headless && sim_time >= next_report) {
       Pose truth = TruePose(chassis);
@@ -615,7 +614,7 @@ int Run(const Args& args) {
                 << " m  path=" << navigator.Path().size() << " cells\n";
       next_report += 1.0F;
     }
-    return ok;
+    return true;
   };
 
   if (args.headless) {

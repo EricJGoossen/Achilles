@@ -1,3 +1,4 @@
+// Tests for include/domain/layout/joint_records.hpp.
 #include <gtest/gtest.h>
 
 #include "domain/layout/joint_records.hpp"

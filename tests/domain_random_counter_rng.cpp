@@ -1,3 +1,4 @@
+// Tests for include/domain/random/counter_rng.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>

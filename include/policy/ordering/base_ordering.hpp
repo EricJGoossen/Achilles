@@ -38,8 +38,8 @@ struct LocalOrder {
 
 // The per-field sequencing/padding strategy -- how a field's instances get
 // numbered into sorted rows and padded out to a lane multiple. A stateless
-// policy type, mirroring PlanarLayout (layout_policy.hpp): the kind that
-// knows what "unordered" or "topological" MEANS is also the kind that
+// policy type, mirroring PlanarLayout (policy/layout/base_layout.hpp): the kind
+// that knows what "unordered" or "topological" MEANS is also the kind that
 // implements it, so a new ordering is a new policy struct here, not a new
 // branch inside one central builder.
 template <typename P>
@@ -52,6 +52,43 @@ concept OrderingPolicyLike =
     };
 
 class BaseOrdering {
+ public:
+  // `count` rounded up to a whole number of `lane_size`-row lane groups.
+  static constexpr std::size_t RoundUpToLane(
+      std::size_t count, std::size_t lane_size
+  ) {
+    return (count + lane_size - 1) / lane_size * lane_size;
+  }
+
+  // Prefix sums of each archetype's own instance count (root_parents.size()),
+  // in the same order as `archetypes` -- offsets[a] is the first global
+  // instance index belonging to archetype a, offsets.back() is the total
+  // instance count: what decodes a domain::layout::JointRef::instance_index
+  // back into which archetype (and which of its instances) it names.
+  template <typename T>
+  static std::vector<std::size_t> InstanceOffsets(std::span<const T> archetypes
+  ) {
+    std::vector<std::size_t> offsets(archetypes.size() + 1, 0);
+    for (std::size_t a = 0; a < archetypes.size(); ++a) {
+      offsets[a + 1] = offsets[a] + archetypes[a].root_parents.size();
+    }
+    return offsets;
+  }
+
+  // A global instance, as its archetype and its instance within that
+  // archetype.
+  struct DecodedInstance {
+    std::size_t archetype;       // index into the archetypes
+    std::size_t local_instance;  // instance within that archetype
+  };
+
+  // Which archetype global instance `global_instance` belongs to, under
+  // `instance_offsets` (InstanceOffsets).
+  // Requires: global_instance < instance_offsets.back().
+  static DecodedInstance DecodeInstance(
+      std::span<const std::size_t> instance_offsets, std::size_t global_instance
+  );
+
  protected:
   struct ConsolidatedOrder {
     // Indexed by original archetype index, then by physical instance-major
@@ -60,7 +97,7 @@ class BaseOrdering {
     std::vector<std::vector<std::size_t>> physical_to_sorted;
     // Indexed by original archetype index, then by instance: the absolute
     // row of that instance's resolved external parent, or
-    // domain::kNoParent for a root archetype's instances
+    // domain::layout::kNoParent for a root archetype's instances
     // (substituting that sentinel with the reserved base row is Build's
     // job, not this one's).
     std::vector<std::vector<std::size_t>> root_parent_rows;

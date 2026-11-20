@@ -7,9 +7,11 @@
 #include <array>
 #include <cstddef>
 #include <filesystem>
+#include <string>
 
 #include "algorithms/sim_types.hpp"
 #include "interface/sim_config.hpp"
+#include "util/io.hpp"
 #include "util/yaml.hpp"
 
 namespace achilles::interface {
@@ -49,17 +51,36 @@ bool TryParseFloats(const YAML::Node& node, std::array<float, N>& out) {
   return true;
 }
 
-Vector3 ParseVector3(const YAML::Node& node, const Vector3& fallback) {
+// Warns that setting `key` was given but malformed, so its default stands.
+void WarnMalformed(const std::string& key, const char* expected) {
+  util::Warning(("sim config: '" + key + "' isn't " + expected +
+                 "; using its default")
+                    .c_str());
+}
+
+Vector3 ParseVector3(
+    const YAML::Node& node, const Vector3& fallback, const std::string& key
+) {
   std::array<float, 3> v{};
+  if (!node.IsDefined()) {
+    return fallback;
+  }
   if (!TryParseFloats(node, v)) {
+    WarnMalformed(key, "three numbers");
     return fallback;
   }
   return {BatchOperationT(v[0]), BatchOperationT(v[1]), BatchOperationT(v[2])};
 }
 
-Quaternion ParseQuaternion(const YAML::Node& node, const Quaternion& fallback) {
+Quaternion ParseQuaternion(
+    const YAML::Node& node, const Quaternion& fallback, const std::string& key
+) {
   std::array<float, 4> q{};
+  if (!node.IsDefined()) {
+    return fallback;
+  }
   if (!TryParseFloats(node, q)) {
+    WarnMalformed(key, "four numbers");
     return fallback;
   }
   return {
@@ -76,35 +97,53 @@ Quaternion ParseQuaternion(const YAML::Node& node, const Quaternion& fallback) {
 // already invalid (e.g. world_base_transform absent entirely, so `node`
 // itself came from a failed lookup one level up) throws immediately at the
 // `[]` call, before TryParseFloats ever gets a chance to say no.
-Transform ParseTransform(const YAML::Node& node, const Transform& fallback) {
-  if (!node.IsDefined()) {
-    return fallback;
-  }
-  return {
-      ParseVector3(node["translation"], fallback.Translation()),
-      ParseQuaternion(node["rotation"], fallback.Rotation())
-  };
-}
-
-Velocity ParseVelocity(const YAML::Node& node, const Velocity& fallback) {
-  if (!node.IsDefined()) {
-    return fallback;
-  }
-  return {
-      ParseVector3(node["angular"], fallback.Angular()),
-      ParseVector3(node["linear"], fallback.Linear())
-  };
-}
-
-Acceleration ParseAcceleration(
-    const YAML::Node& node, const Acceleration& fallback
+Transform ParseTransform(
+    const YAML::Node& node, const Transform& fallback, const std::string& key
 ) {
   if (!node.IsDefined()) {
     return fallback;
   }
+  if (!node.IsMap()) {
+    WarnMalformed(key, "a map of translation and rotation");
+    return fallback;
+  }
   return {
-      ParseVector3(node["angular"], fallback.Angular()),
-      ParseVector3(node["linear"], fallback.Linear())
+      ParseVector3(
+          node["translation"], fallback.Translation(), key + ".translation"
+      ),
+      ParseQuaternion(node["rotation"], fallback.Rotation(), key + ".rotation")
+  };
+}
+
+Velocity ParseVelocity(
+    const YAML::Node& node, const Velocity& fallback, const std::string& key
+) {
+  if (!node.IsDefined()) {
+    return fallback;
+  }
+  if (!node.IsMap()) {
+    WarnMalformed(key, "a map of angular and linear");
+    return fallback;
+  }
+  return {
+      ParseVector3(node["angular"], fallback.Angular(), key + ".angular"),
+      ParseVector3(node["linear"], fallback.Linear(), key + ".linear")
+  };
+}
+
+Acceleration ParseAcceleration(
+    const YAML::Node& node, const Acceleration& fallback, const std::string& key
+) {
+  if (!node.IsDefined()) {
+    return fallback;
+  }
+  if (!node.IsMap()) {
+    WarnMalformed(key, "a map of angular and linear");
+    return fallback;
+  }
+  return {
+      ParseVector3(node["angular"], fallback.Angular(), key + ".angular"),
+      ParseVector3(node["linear"], fallback.Linear(), key + ".linear")
   };
 }
 
@@ -117,16 +156,28 @@ SimConfig LoadSimConfig(const std::filesystem::path& path) {
   try {
     root = YAML::LoadFile(path.string());
     if (!root.IsMap()) {
+      util::Warning(("sim config: " + path.string() +
+                     " isn't a map of settings; using the defaults")
+                        .c_str());
       return SimConfig::Default();
     }
     config.world_base_transform = ParseTransform(
-        root["world_base_transform"], config.world_base_transform
+        root["world_base_transform"],
+        config.world_base_transform,
+        "world_base_transform"
     );
-    config.base_velocity =
-        ParseVelocity(root["base_velocity"], config.base_velocity);
-    config.base_acceleration =
-        ParseAcceleration(root["base_acceleration"], config.base_acceleration);
-  } catch (const YAML::Exception&) {
+    config.base_velocity = ParseVelocity(
+        root["base_velocity"], config.base_velocity, "base_velocity"
+    );
+    config.base_acceleration = ParseAcceleration(
+        root["base_acceleration"], config.base_acceleration, "base_acceleration"
+    );
+  } catch (const YAML::Exception& e) {
+    util::Warning(
+        ("sim config: couldn't read " + path.string() + "; using the defaults")
+            .c_str(),
+        e.what()
+    );
     return SimConfig::Default();
   }
 

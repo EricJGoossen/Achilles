@@ -25,6 +25,10 @@ A branch that significantly changes the sim adds an example showing it.
 - Talks to the sim only through `Simulation` and the `interface` handles.
 - All control logic, such as controllers and waypoint following, lives in
   the program. The sim only receives commands through actuators.
+- Controllers read the sim only through sensors: modeled sensors
+  preferably, truth sensors if they must. Never through state handles or
+  raw sim state. State handles are for debugging, logging and display
+  controls, such as flying a camera.
 - Starts with a comment saying what the example shows, and a usage line.
 - Runs in real time through the shared real-time loop.
 - Supports `--headless` and `--seconds N`. A headless run prints state

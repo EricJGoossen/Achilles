@@ -1,3 +1,4 @@
+// Tests for include/domain/spatial/inertia.hpp.
 #include <gtest/gtest.h>
 
 #include <xsimd/xsimd.hpp>
@@ -105,17 +106,14 @@ TEST(InertiaConstruction, RejectsTriangleInequalityViolation) {
   );
 }
 
-// The (mass, h, Matrix3x3) constructor's symmetry assert was, until now,
-// only ever exercised by a matrix that happened to already be symmetric
-// (FromSymmetricMatrix3x3MatchesEightComponentForm above) -- it had never
-// actually been proven to fire on a genuinely asymmetric matrix.
+// The (mass, h, Matrix3x3) constructor's symmetry assert fires on a
+// genuinely asymmetric matrix, not only passes a symmetric one
+// (FromSymmetricMatrix3x3MatchesEightComponentForm above).
 TEST(InertiaConstruction, RejectsNonSymmetricMatrix3x3) {
   Matrix3x3<float> asymmetric(
       2.0F, 5.0F, 0.0F, 0.0F, 3.0F, 0.0F, 0.0F, 0.0F, 4.0F
   );  // (0,1) = 5 but (1,0) = 0
-  EXPECT_DEATH(
-      Inertia<float>(2.0F, Vector3<float>::Zero(), asymmetric), ""
-  );
+  EXPECT_DEATH(Inertia<float>(2.0F, Vector3<float>::Zero(), asymmetric), "");
 }
 
 TEST(InertiaStaticConstructors, ZeroAndSetZero) {
@@ -334,8 +332,14 @@ TEST(InertiaBatched, ScalarAlgebraAndInverseMatchScalarPerLane) {
   using B = xsimd::batch<float>;
   Inertia<float> scalar_body = ValidInertia();
   Inertia<B> body(
-      B(scalar_body.Mass()), Vector3<B>::Zero(), B(scalar_body.Ixx()),
-      B(scalar_body.Iyy()), B(scalar_body.Izz()), B(0.0F), B(0.0F), B(0.0F)
+      B(scalar_body.Mass()),
+      Vector3<B>::Zero(),
+      B(scalar_body.Ixx()),
+      B(scalar_body.Iyy()),
+      B(scalar_body.Izz()),
+      B(0.0F),
+      B(0.0F),
+      B(0.0F)
   );
 
   Inertia<B> scaled = body * B(2.0F);
@@ -415,9 +419,8 @@ TEST(InertiaOperatorAsSparse, RoundTripsThroughAsArticulated) {
   EXPECT_TRUE(shifted.AsArticulated().AsSparse().IsApprox(shifted, 1e-3F));
 }
 
-// AsSparse()'s own precondition (IsSparseRepresentable) was, until now,
-// only ever exercised by matrices that already had the right block
-// structure -- never proven to actually reject one that doesn't. Breaking
+// AsSparse()'s own precondition (IsSparseRepresentable) rejects a matrix
+// without the right block structure, not only accepts one with it. Breaking
 // the top-left block's symmetry (a plain Identity would trivially satisfy
 // every check) is enough to violate it.
 TEST(InertiaOperatorAsSparse, RejectsNonSparseRepresentableStructure) {

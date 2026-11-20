@@ -1,3 +1,4 @@
+// Tests for include/domain/archetype/archetype.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -51,7 +52,7 @@ TEST(ArchetypeAccessors, BasicShape) {
 }
 
 // The archetype must hold exactly what the archetype was built from
-// -- SimAllocator's PickLayout borrows this straight into Ordering::Build.
+// -- SimAllocator hands it straight to Ordering::Build.
 TEST(ArchetypeAccessors, TreeStructureBorrowsOwnStorage) {
   Archetype archetype = MakeTwoJointArchetype();
   const Archetype& tree = archetype;

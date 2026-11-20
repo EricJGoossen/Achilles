@@ -1,3 +1,4 @@
+// Tests for include/engine/op_invoker/algorithm_step.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -108,8 +109,8 @@ struct SeededPropagateOp {
 static_assert(OpHasInit<SeededPropagateOp>);
 
 // velocity[target] = 2 * position[target] -- doesn't read any parent row,
-// so it's agnostic to target == parent (what LinearTraversal now feeds
-// it, see below).
+// so it's agnostic to target == parent (what LinearTraversal feeds it, see
+// below).
 struct DoubleOp {
   using FieldEnum = ToyField;
   static constexpr std::array<ArgData<FieldEnum>, 1> kInputs = {
@@ -132,7 +133,7 @@ static_assert(OpWalkLike<PropagatePass>);
 static_assert(OpWalkLike<SeededPropagatePass>);
 static_assert(OpWalkLike<DoublePass>);
 
-// Something missing OpType/TraversalType entirely must fail PassLike --
+// Something missing OpType/TraversalType entirely must fail OpWalkLike --
 // it's the shape check the whole rest of algorithm_step.hpp is built on.
 struct NotAPass {};
 static_assert(!OpWalkLike<NotAPass>);
@@ -200,8 +201,8 @@ TEST(RunPassTest, PropagatesAlongATreeInForwardOrder) {
   )));
 }
 
-// Regression test for the bug where OpInvoker handed a fresh, zeroed
-// local to an accumulating op instead of the view's real current value:
+// An accumulating op is handed the view's real current value, not a fresh,
+// zeroed local:
 // joints 1 and 2 both parent off joint 0 (same topology as the test
 // above), and each contributes to joint 0's kVelocity via `+=`. Joint 0's
 // own pre-existing value must survive, with both children's contributions
@@ -284,12 +285,10 @@ TEST(RunPassTest, InSequenceInitSeedIsSilentlyClobberedWhenBaseRowIsInRange) {
   )));
 }
 
-// Regression test: TreeTraversal::InitOp used to unconditionally index
-// topology[0] before RunPass got to Apply, out of range for a topology
-// with no real joints in it (TopologyLike doesn't require non-empty, and
-// a real JointTopology accepts empty input). RunPass over an empty
-// topology must now do nothing at all -- neither Initialize nor Apply
-// touches any row -- rather than indexing into an empty topology.
+// TreeTraversal::InitOp must not index topology[0] for a topology with no
+// real joints in it (TopologyLike doesn't require non-empty, and a real
+// JointTopology accepts empty input). RunPass over an empty topology does
+// nothing at all -- neither Initialize nor Apply touches any row.
 TEST(RunPassTest, EmptyTopologySkipsInitializeAndApply) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -302,10 +301,8 @@ TEST(RunPassTest, EmptyTopologySkipsInitializeAndApply) {
   EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(3).IsZero()));
 }
 
-// Same regression, through LinearTraversal::InitOp instead: it used to
-// ignore the traversal's size entirely and always call Initialize(0), so
-// a zero-length linear pass wrote to index 0 even though Apply itself
-// would run zero iterations.
+// The same, through LinearTraversal::InitOp: a zero-length linear pass must
+// not call Initialize(0) when Apply itself runs zero iterations.
 TEST(RunPassTest, EmptyLinearPassSkipsInitializeAndApply) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -318,11 +315,9 @@ TEST(RunPassTest, EmptyLinearPassSkipsInitializeAndApply) {
   EXPECT_TRUE((view.Load<ToyField::kVelocity, float>(0).IsZero()));
 }
 
-// LinearTraversal paired with a real OpInvoker via RunPass -- until
-// engine/traversals.hpp's LinearTraversal::Apply was fixed to call its
-// callable with (j, j) instead of just (j), this failed to compile
-// outright (OpInvoker::operator() requires exactly two arguments; see the
-// fix and its accompanying note). DoubleOp only ever reads with
+// LinearTraversal paired with a real OpInvoker via RunPass: LinearTraversal::
+// Apply must call its callable with (j, j), since OpInvoker::operator()
+// takes exactly a target and a source. DoubleOp only ever reads with
 // ArgIndex::kTarget, so it never notices target==parent, but the pairing
 // itself compiling and running at all is the thing being proven here.
 TEST(RunPassTest, LinearTraversalPairsWithRealOpInvoker) {

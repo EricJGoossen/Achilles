@@ -110,9 +110,7 @@ bool Drive(
     for (const AngularActuator& wheel : wheels.right) {
       wheel.Apply(right);
     }
-    if (!sim.Step(kDt)) {
-      return false;
-    }
+    sim.Step(kDt);
   }
   return true;
 }
@@ -124,10 +122,9 @@ class WaypointRobotScene : public ::testing::Test {
     if constexpr (!achilles::kWithGpu) {
       GTEST_SKIP() << "the scene's camera renders only on the GPU";
     }
-    ASSERT_TRUE(sim_.LoadArowFile(ArowPath()));
-    ASSERT_TRUE(sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init());
+    sim_.LoadArowFile(ArowPath());
+    sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string());
+    sim_.Init();
     // The integrator waypoint_robot.cpp runs with.
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
     chassis_ = JointRow(sim_, {"wheeled_robot", "chassis"});

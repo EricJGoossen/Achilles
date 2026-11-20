@@ -30,6 +30,11 @@
 - **Reading**: an attachment's last output, with its sample time and
   sequence number.
 - **Command**: what the user sends an actuator.
+- **Params / settings**: a kind's `Params` struct, filled from its `.arow`
+  `config:` by the settings it lists in `kSettings`.
+- **Validity method**: `WhyInvalid(...)`, returning what's wrong with an
+  object or its inputs, or nothing. The object asserts it; `interface`
+  throws on it.
 - **Handle**: the user's value for one attachment: a view and a row. Reads
   a sensor or commands an actuator.
 - **State handle**: the user's raw, unsynchronized view of one sim quantity
@@ -88,8 +93,8 @@
 - **Op**: math on one row group, declaring the fields it reads and writes.
 - **Target / parent**: which row an op argument reads: the row being
   processed, or its parent.
-- **Pass**: an op paired with a traversal.
-- **Step**: one stage of an algorithm, running its passes. Named in step
+- **OpWalk** (pass): an op paired with the traversal that walks it.
+- **Step**: one stage of an algorithm, running its op walks. Named in step
   lists.
 - **Step list**: an ordered list of steps.
 - **Tick**: one `Simulation::Step` call, advancing the sim by `dt`.

@@ -1,3 +1,4 @@
+// Tests for include/engine/view/view.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -70,7 +71,7 @@ std::size_t ExpectedViewSize(const SimAllocator<ToyAlgorithm>& sim) {
 // count passes through unchanged: a real View always carries the ordering
 // policy's own lane padding plus one reserved base row on top of whatever
 // instance count was asked for (see
-// policy::ordering::OrderingPlan::ViewInstanceCount()).
+// domain::topology::OrderingPlan::ViewInstanceCount()).
 
 TEST(ViewSize, SizeAndLaneSize) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(8);
@@ -363,7 +364,7 @@ TEST(ViewDoubleBuffered, SingleBufferedFieldIsUnaffectedBySwaps) {
   );
 }
 
-// One representative bounds check for WriteSlot (TESTING.md 9.1): a handle
+// One representative bounds check for WriteSlot (testing.md 9.1): a handle
 // past the field's last row would write into a neighbouring block.
 TEST(ViewDoubleBuffered, DiesOnAWriteSlotPastTheLastRow) {
   auto sim = MakeToyBufferedSim(1);
