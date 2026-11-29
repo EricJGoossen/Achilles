@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 #include <gtest/gtest.h>
 
 // Emulated batches give this file the 4-, 8- and 32-lane widths TESTING.md

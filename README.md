@@ -222,4 +222,15 @@ available memory allow (2 GB each); set `CHECK_TIDY_JOBS` to override.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Copyright (c) 2026 Eric J. Goossen.
+
+Achilles is licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). You may use, modify, and
+share it for noncommercial purposes such as personal projects, research,
+and education.
+
+**Commercial use requires a separate paid license.** For commercial
+licensing, contact Eric J. Goossen via <https://ericjgoossen.com>.
+
+Versions published before this change were released under the Apache
+License 2.0; this license applies to this version and all later versions.

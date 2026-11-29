@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # Fails if any src/, include/, or examples/ file is not clang-format clean.
 # Usage: scripts/check-format.sh
 set -euo pipefail

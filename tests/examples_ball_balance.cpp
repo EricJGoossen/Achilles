@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Validates examples/ball_balance/ -- the scene scripts/run-ball-balance.sh
 // drives -- end to end: actuators on two pivots of each of several copies
 // of one archetype, a free ball rolling on a moving plate, and contact

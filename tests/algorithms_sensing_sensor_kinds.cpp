@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Every library sensor kind, read through a real Simulation against motion
 // whose answer is known in closed form: a body spinning freely about the
 // vertical (the encoders, the IMU parts, the truth sensors), a box falling

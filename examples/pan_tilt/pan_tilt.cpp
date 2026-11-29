@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The pan-tilt example: the two-joint arm swinging under gravity, watched
 // by a camera on a pan-tilt rig (rig.arow): the camera sensor's own demo, so
 // both of what it outputs, each in its own window -- its color image

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The domino demo: a row of ten dominoes, each 1.25 times the size of the
 # one before, the first knocking over the second and so on down to the
 # biggest -- contact carrying momentum down a chain (examples/dominoes). Its
