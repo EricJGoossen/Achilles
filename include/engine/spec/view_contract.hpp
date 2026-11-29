@@ -13,11 +13,11 @@
 
 namespace achilles::engine::spec {
 
-// A view supports field F at shape T (T is F's own scalar type for one
-// plain instance, or an xsimd::batch of it for several lanes at once) if
-// it exposes a matching Value<F, T> and a FieldCursor<F> whose Load<T>/
-// Store<T> can gather/scatter by index. This is the exact per-shape
-// surface OpInvoker relies on.
+// Guarantees a view supports field F at shape T (T is F's own scalar type for
+// one plain instance, or an xsimd::batch of it for several lanes at once) if it
+// exposes a matching Value<F, T> and a FieldCursor<F> whose Load<T>/ Store<T>
+// can gather/scatter by index. This is the exact per-shape surface OpInvoker
+// relies on.
 //
 // Load/Store are checked through a *const* FieldCursor&, not a mutable one:
 // OpInvoker::Invoke is itself const, so it reaches its cursors as const
@@ -41,7 +41,8 @@ concept ViewFieldForLike =
       } -> std::same_as<void>;
     };
 
-// A view supports field F if it exposes F's own scalar type and supports F
+// Guarantees a view supports field F: it exposes F's own scalar type and
+// supports F
 // at both that scalar shape and the matching batched shape.
 // Every field reads/writes at its own scalar; a field whose Assembler also
 // batches (BatchAssemblerLike, not merely AssemblerLike -- see
@@ -57,12 +58,19 @@ concept ViewFieldLike =
          F,
          xsimd::batch<typename View::template Scalar<F>>>);
 
+// Whether View supports every field 0 .. kCount - 1.
+//
+// View: the view.
+// EnumT: its field enum.
+// Is: every field's index.
+// Returns: whether ViewFieldLike holds for all of them.
+// Example: AllFieldsViewLike<View, E>(std::make_index_sequence<kCount>{})
 template <typename View, typename EnumT, size_t... Is>
 consteval bool AllFieldsViewLike(std::index_sequence<Is...>) {
   return (ViewFieldLike<View, EnumT, static_cast<EnumT>(Is)> && ...);
 }
 
-// Satisfied when View supports every field of EnumT (0 up to
+// Guarantees View supports every field of EnumT (0 up to
 // EnumT::kCount), per ViewFieldLike. This is the full surface OpInvoker
 // needs from a view. FieldEnumLike is checked first so a missing/mistyped
 // kCount fails there, by name, rather than inside the index_sequence

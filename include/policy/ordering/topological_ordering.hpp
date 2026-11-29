@@ -16,12 +16,21 @@
 
 namespace achilles::policy::ordering {
 
-// The single-tree topological sort: dependency-level order (BFS from the
-// roots), each level padded to a lane multiple so no parent/child pair ever
-// shares a lane group, plus the reserved base row.
-//
+// The tree ordering: dependency-level order (breadth-first from the roots),
+// each level padded to a lane multiple so no parent and child share a lane
+// group, plus the reserved base row. What every per-joint pass over a tree
+// uses.
+// Example: using Ordering = TopologicalOrdering;
 struct TopologicalOrdering : public BaseOrdering {
  public:
+  // Plans every archetype's joints in dependency order, archetype blocks by
+  // depth.
+  //
+  // tree: every archetype.
+  // lane_size: the lane width.
+  // Returns: the plan.
+  // Requires: no archetype depends on itself.
+  // Example: OrderingPlan plan = TopologicalOrdering::Build(archetypes, 8);
   static domain::topology::OrderingPlan Build(
       std::span<const Archetype> tree, std::size_t lane_size
   );
@@ -43,33 +52,24 @@ struct TopologicalOrdering : public BaseOrdering {
       std::span<const std::size_t> tree_structure
   );
 
-  // Takes one archetype's own instance shape (a single tree: tree_structure
-  // has exactly one kNoParent root -- that instance's own root joint) and
-  // creates a mapping from local joint index to sorted local position
-  // (dense over [0, tree_structure.size())) in dependency order, while
-  // preserving the original span. Every instance of this archetype shares
-  // this exact ordering -- SortTree runs once per archetype, not once per
-  // instance -- so interleaving different instances together is entirely
-  // Consolidate's job, not this one's.
+  // One archetype's tree in dependency order: each local joint's sorted local
+  // position. Runs once per archetype, since every instance shares it.
+  //
+  // tree_structure: each joint's parent, one kNoParent root.
+  // Returns: local joint -> sorted position, dense over [0, n).
+  // Example: auto order = SortTree(archetype.tree_structure);
   static std::vector<std::size_t> SortTree(
       std::span<const std::size_t> tree_structure
   );
 
-  // Computes each archetype's dependency depth: the one archetype flagged
-  // is_root_archetype is depth 0; every other archetype is one more than
-  // the deepest archetype any of its instances attaches into (decoding
-  // root_parents' instance_index against every archetype's instance count,
-  // in `tree` order). This is what Build sorts archetype blocks by.
+  // Each archetype's dependency depth: the root archetype 0, every other one
+  // more than the deepest archetype any of its instances attaches into. An
+  // archetype that depends on itself has no depth, reported as kNoParent, which
+  // Build asserts against.
   //
-  // A depth is only well-defined if every instance of one archetype can
-  // agree on it, which fails if the archetype (in)directly depends on
-  // itself -- e.g. one instance attaching to another instance of that same
-  // archetype, which Consolidate has no way to place: both instances share
-  // one block, so they can't also disagree about which one comes first.
-  // That case reports back as kNoParent instead of a depth. Build should
-  // assert no entry is kNoParent before using this to order archetype
-  // blocks -- unsupported, so it's a precondition violation, not something
-  // to silently work around here.
+  // tree: every archetype.
+  // Returns: each archetype's depth, or kNoParent.
+  // Example: auto depths = ArchetypeDepths(tree);
   static std::vector<std::size_t> ArchetypeDepths(
       std::span<const Archetype> tree
   );

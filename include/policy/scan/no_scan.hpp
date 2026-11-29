@@ -9,17 +9,19 @@
 
 namespace achilles::policy::scan {
 
-// What a RowTraversal does at each row group it visits: call once with
-// (group, source) -- NoScan -- or, RowScan, pair the group with every real
-// row of the JointLayout a Step was given second (its padding rows, which
-// hold no real entry, skipped), calling once per pair with that row as a
-// third index (ArgIndex::kScene). Scanning is for an Op relating each entry
-// of one list to every row of another -- a lidar against every body's
-// shape, say -- that still reads the entry's own source (its link). Given
-// no second argument, a scan has nothing to pair against and does nothing.
+// A RowTraversal's plain visit: one call per row group, with its source.
+// Example: using Scan = NoScan;
 struct NoScan : BaseScan {
-  static constexpr bool kBatchable = true;
+  static constexpr bool kBatchable = true;  // runs a lane group at a time
 
+  // Calls once with the group and its source.
+  //
+  // Stride: rows per group.
+  // Callable: callable as callable(group, source).
+  // callable: what's called.
+  // group: the group visited.
+  // source: its source index.
+  // Example: NoScan::Visit<8>(invoke, rows, group, source);
   template <
       size_t Stride,
       typename Callable,

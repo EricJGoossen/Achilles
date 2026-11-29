@@ -55,8 +55,9 @@ using domain::archetype::Archetype;
 
 namespace detail {
 
-// Per-field operations, parameterized directly on EnumT/Traits/F (no
-// deduction needed -- the caller already knows all three).
+// Sizes, carves, seeds, fills and replicates one field's block, from the
+// field's own policies.
+// Example: FieldBuilder<E, T, E::kPose>::Carve(arena, slots, rows, segments);
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 struct FieldBuilder {
   using FieldTraits = Traits<F>;
@@ -72,21 +73,32 @@ struct FieldBuilder {
   static constexpr std::size_t Alignment() {
     return FieldLayout::template Alignment<FieldAssembler>();
   }
-  // How many rows this field's block is sized by: its own ordering's
-  // (OrderingPlan::ViewInstanceCount) -- every field sharing that ordering
-  // has the same count, and a View holds one per ordering its fields use.
+  // Rows this field's block is sized by: its ordering's
+  // (OrderingPlan::ViewInstanceCount), shared by every field of that ordering.
+  //
+  // plans: every ordering's plan.
+  // Returns: the row count.
+  // Example: auto rows = FieldBuilder<E, T, F>::RowCountFor(plans);
   static std::size_t RowCountFor(const PlanMap& plans) {
     return plans.at(engine::SlotId<FieldOrdering>()).ViewInstanceCount();
   }
 
-  // How many elements this field's block holds for `row_count` rows
-  // -- row_count itself for a row-indexed field, fewer or more for any
-  // other index space (see policy/indexing/base_indexing.hpp). Every
-  // byte-size/stride computation below is taken over this, never over
-  // row_count directly.
+  // Elements this field's block holds for `row_count` rows: row_count for a
+  // row-indexed field, otherwise its indexing's count. Every size below is
+  // taken over this.
+  //
+  // row_count: the rows.
+  // Returns: the element count.
+  // Example: Elements(64)
   static constexpr std::size_t Elements(std::size_t row_count) {
     return FieldIndexing::Count(row_count);
   }
+  // Bytes one copy of this field's block takes.
+  //
+  // row_count: the rows.
+  // segments: the segment table, or empty.
+  // Returns: the byte count.
+  // Example: BlockBytes(rows, segments)
   static std::size_t BlockBytes(
       std::size_t row_count, const std::vector<std::size_t>& segments
   ) {
@@ -94,10 +106,14 @@ struct FieldBuilder {
         Elements(row_count), RowTableOf(segments)
     );
   }
-  // Every copy of the block this field's Buffering policy keeps (one for a
-  // single-buffered field, see policy/buffering/base_buffering.hpp) -- what
-  // Carve actually allocates. SeedPadding/Populate only ever fill the first
-  // copy; Replicate fans it out to the rest.
+  // Bytes Carve allocates: every copy the field's buffering keeps (one if
+  // single-buffered). SeedPadding and Populate fill the first; Replicate copies
+  // it to the rest.
+  //
+  // row_count: the rows.
+  // segments: the segment table, or empty.
+  // Returns: the byte count.
+  // Example: RegionBytes(rows, segments)
   static std::size_t RegionBytes(
       std::size_t row_count, const std::vector<std::size_t>& segments
   ) {
@@ -106,17 +122,31 @@ struct FieldBuilder {
 
   // The RowTable a View over this field holds: a segmented field's segment
   // table, nothing for a planar one.
+  //
+  // segments: the segment table, or empty.
+  // Returns: the table.
+  // Example: RowTableOf(segments)
   static auto RowTableOf(const std::vector<std::size_t>& segments) {
     return FieldLayout::template RowTableOf<FieldAssembler>(segments);
   }
 
-  // This field's slot in a View's RowTables (view::detail::RowTableSlot),
-  // field index I.
+  // This field's entry in a View's RowTables (view::detail::RowTableSlot).
+  //
+  // I: the field's index.
+  // segments: the segment table, or empty.
+  // Returns: the entry.
+  // Example: RowSlot<0>(segments)
   template <std::size_t I>
   static auto RowSlot(const std::vector<std::size_t>& segments) {
     using Table = decltype(RowTableOf(segments));
     return RowSlot<I, Table>(segments);
   }
+  // An empty table's entry.
+  //
+  // I: the field's index.
+  // Table: the table type.
+  // Returns: the entry.
+  // Example: RowSlot<0, NoRowTable>(segments)
   template <std::size_t I, typename Table>
     requires std::is_empty_v<Table>
   static view::detail::RowTableSlot<I, Table> RowSlot(
@@ -124,6 +154,13 @@ struct FieldBuilder {
   ) {
     return {};
   }
+  // A real table's entry.
+  //
+  // I: the field's index.
+  // Table: the table type.
+  // segments: the segment table.
+  // Returns: the entry.
+  // Example: RowSlot<0, SegmentTable>(segments)
   template <std::size_t I, typename Table>
     requires(!std::is_empty_v<Table>)
   static view::detail::RowTableSlot<I, Table> RowSlot(
@@ -132,27 +169,36 @@ struct FieldBuilder {
     return {RowTableOf(segments)};
   }
 
-  // This field's own row order -- planned once per distinct policy by
-  // SimAllocator (see PlanMap above), looked up here by the policy type
-  // Traits<F>::Ordering itself resolves to. Every field sharing that same
-  // policy type shares this exact row order; two fields with different
-  // policies never do, even within the same algorithm.
+  // This field's row order: its ordering's plan, so every field of that
+  // ordering shares it, and fields of different orderings never do.
+  //
+  // plans: every ordering's plan.
+  // Returns: the order.
+  // Example: auto rows = RowsFor(plans);
   static domain::layout::JointLayout RowsFor(const PlanMap& plans) {
     return plans.at(engine::SlotId<FieldOrdering>()).Layout();
   }
 
-  // The table this field's Layout places rows from, built from its own
-  // plan's segment boundaries (policy::layout::SegmentedLayout) -- empty for
-  // every other layout.
+  // The table this field's layout places rows from, cut at its plan's instance
+  // offsets (policy::layout::SegmentedLayout); empty for any other layout.
+  //
+  // plans: every ordering's plan.
+  // Returns: the table.
+  // Example: auto segments = SegmentsFor(plans);
   static std::vector<std::size_t> SegmentsFor(const PlanMap& plans) {
     return FieldLayout::template Segments<FieldAssembler>(
         plans.at(engine::SlotId<FieldOrdering>()).Layout().InstanceOffsets()
     );
   }
 
-  // A zeroed block, or null for an empty one (a segmented field whose
-  // ordering has no rows) -- the Arena never hands out zero bytes, and
-  // nothing addresses a block with no rows.
+  // A zeroed block, or null for an empty one (a segmented field with no rows):
+  // the arena never hands out zero bytes.
+  //
+  // arena: the arena.
+  // bytes: the size, in bytes.
+  // alignment: the alignment, in bytes.
+  // Returns: the block, or nullptr.
+  // Example: AllocateZeroed(arena, bytes, 64)
   static std::byte* AllocateZeroed(
       memory::Arena& arena, std::size_t bytes, std::size_t alignment
   ) {
@@ -164,11 +210,16 @@ struct FieldBuilder {
     return base;
   }
 
-  // Carves (or, for a shared field already carved by an earlier algorithm,
-  // reuses) this field's block. A reused slot is checked for an exact match
-  // on shape -- two algorithms naming the same SharedAs tag with
-  // incompatible field shapes is unsound and must fail loudly, not
-  // silently alias mismatched memory.
+  // Carves this field's block, or reuses a shared slot an earlier Algorithm
+  // carved. A reused slot must match exactly in shape and policies.
+  //
+  // arena: the arena.
+  // slots: (out) every shared slot carved; this field's is added.
+  // row_count: the rows.
+  // segments: the segment table, or empty.
+  // Returns: the block.
+  // Requires: a reused slot matches this field's shape and policies.
+  // Example: auto* base = Carve(arena, slots, rows, segments);
   static std::byte* Carve(
       memory::Arena& arena,
       SlotMap& slots,
@@ -223,16 +274,15 @@ struct FieldBuilder {
     }
   }
 
-  // Writes the Assembler's PaddingSeed() into every element of this field's
-  // block that doesn't belong to a real (instance, joint) under its OWN
-  // row order (RowsFor). *Which* elements those are is this field's own
-  // Indexing policy's call (policy/indexing/base_indexing.hpp) -- for a row-
-  // indexed field, every padding row up to that order's own BaseRowIndex(),
-  // then the lane-rounding filler past it up to row_count. No
-  // ordering-specific
-  // branch here: every ordering policy can produce padding rows (even
-  // LinearOrdering, from lane-rounding an archetype's own instance count), so
-  // every field gets seeded the same way regardless of which policy it named.
+  // Writes the Assembler's PaddingSeed() into every element of the block not
+  // belonging to a real (instance, joint) under this field's row order. Which
+  // those are is the indexing's call; every ordering can produce padding rows,
+  // so every field is seeded.
+  //
+  // base: the block.
+  // row_count: the rows.
+  // rows: this field's row order.
+  // Example: SeedPadding(base, row_count, RowsFor(plans));
   static void SeedPadding(
       std::byte* base,
       std::size_t row_count,
@@ -258,8 +308,9 @@ struct FieldBuilder {
     FieldIndexing::SeedPadding(write_element, rows, row_count);
   }
 
-  // A segmented field's padding rows sit in no segment and take no space
-  // (see policy::layout::SegmentedLayout): nothing to seed.
+  // A segmented field's padding rows take no space: nothing to seed.
+  //
+  // Example: SeedPadding(base, row_count, rows);
   static void SeedPadding(
       std::byte* /*base*/,
       std::size_t /*row_count*/,
@@ -268,23 +319,17 @@ struct FieldBuilder {
     requires policy::layout::SegmentedLayoutLike<FieldLayout>
   {}
 
-  // Copies this field's data out of whichever of `archetypes` declares a
-  // field named Traits<F>::kName, into the sorted rows this field's own
-  // row order (RowsFor) assigned that archetype's instances -- a field
-  // with no kName (an algorithm-internal scratch or output field, e.g.
-  // ABA's kJointAcceleration) is never user-supplied, so this is a no-op
-  // for it: Carve's own ZeroFill already leaves it deterministically zero,
-  // and Op::Initialize/a real pass own filling it in at runtime.
+  // Copies the archetypes' field named Traits<F>::kName into this field's rows;
+  // a no-op for a field with no kName. Writes each leaf straight to
+  // FieldLayout::LeafAt, since JointField gives leaves in the Assembler's
+  // order, and no domain value can be built generically from them.
   //
-  // Writes raw scalars directly, one leaf at a time, rather than routing
-  // through FieldAssembler::Write: doing so would require materializing a
-  // real domain value (Transform, Inertia, ...) from the archetype's flat
-  // per-leaf doubles first, and there's no generic way to do that -- a
-  // domain type's own constructor shape varies per type.
-  // domain::JointField's own contract (see archetype.hpp) is that
-  // its leaves are already given in the bound field's Assembler's own
-  // flattening order, which is exactly what makes writing each one straight to
-  // the leaf the field's Layout puts it at (FieldLayout::LeafAt) correct.
+  // base: the block.
+  // row_count: the rows.
+  // rows: this field's row order.
+  // archetypes: the loaded archetypes.
+  // Requires: each archetype field has the Assembler's leaf count.
+  // Example: Populate(base, row_count, rows, archetypes);
   static void Populate(
       std::byte* base,
       std::size_t row_count,
@@ -339,8 +384,13 @@ struct FieldBuilder {
     }
   }
 
-  // Copies the seeded+populated first block into every other copy this
-  // field's Buffering policy keeps -- a no-op for a single-buffered field.
+  // Copies the seeded and filled first copy into every other copy the field's
+  // buffering keeps; a no-op for a single-buffered field.
+  //
+  // base: the block.
+  // row_count: the rows.
+  // segments: the segment table, or empty.
+  // Example: Replicate(base, row_count, segments);
   static void Replicate(
       std::byte* base,
       std::size_t row_count,

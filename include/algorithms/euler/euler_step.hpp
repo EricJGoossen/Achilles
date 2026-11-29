@@ -16,15 +16,20 @@
 
 namespace achilles::algorithms::euler {
 
-// Runs one velocity-integration step over every row of EulerView (see
-// base::EveryRowStep). Unlike ABA, the kick has no JointTopology to look up --
-// IntegrateVelocityOp reads/writes each row independently, so
-// ForwardBatched below is a LinearTraversal driven by view.Size() rather
-// than a TreeTraversal driven by a topology.
+// Integrates every row's velocity by its acceleration (base::EveryRowStep).
+// Each row is independent, so the walk is a LinearTraversal over view.Size(),
+// not a tree.
+// Example: context.Step<util::TypeList<..., euler::VelocityStep>>(dt, config);
 struct VelocityStep : base::EveryRowStep<VelocityStep, EulerAlgorithm> {
+  // Every row, forward, kLanes at a time.
   using ForwardBatched = policy::traversal::
       LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding IntegrateVelocityOp.
+  // Example: auto ops = VelocityStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<IntegrateVelocityOp, ForwardBatched>>{
@@ -33,16 +38,20 @@ struct VelocityStep : base::EveryRowStep<VelocityStep, EulerAlgorithm> {
   }
 };
 
-// Runs one position-integration step over every row of EulerView (see
-// base::EveryRowStep). Like the kick, the position update has no JointTopology
-// of its own -- IntegratePositionOp reads/writes each row independently
-// (composing each joint's own pose forward by its own velocity, with no
-// parent/child dependency), so ForwardBatched below is a LinearTraversal driven
-// by view.Size() rather than a TreeTraversal driven by a topology.
+// Composes every row's pose forward by its velocity (base::EveryRowStep). No
+// row depends on its parent, so the walk is a LinearTraversal over
+// view.Size(), not a tree.
+// Example: context.Step<util::TypeList<..., euler::PositionStep>>(dt, config);
 struct PositionStep : base::EveryRowStep<PositionStep, EulerAlgorithm> {
+  // Every row, forward, kLanes at a time.
   using ForwardBatched = policy::traversal::
       LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding IntegratePositionOp.
+  // Example: auto ops = PositionStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<IntegratePositionOp, ForwardBatched>>{

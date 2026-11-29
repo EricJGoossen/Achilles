@@ -11,10 +11,11 @@
 
 namespace achilles::domain::geometry {
 
-// The points within `radius` of the box with half-extents `extents`, in the
-// shape's own frame -- the collision shape every body carries
+// The points within `radius` of a box with half-extents `extents`, in the
+// shape's own frame: the collision shape every body carries
 // (algorithms/broad_phase/broad_phase_data.hpp). Scalar only, like Ray: its
 // cast branches on each ray's own data.
+// Example: SweptBox<float> shape(Vector3<float>(0.1F, 0.1F, 0.1F), 0.01F);
 template <std::floating_point T>
 class SweptBox {
   using Vector3 = math::Vector3<T>;
@@ -22,6 +23,11 @@ class SweptBox {
  public:
   using ScalarType = T;
 
+  // A swept box from its inner box and radius.
+  //
+  // extents: the inner box's half-extents, in m.
+  // radius: how far it's swept out, in m.
+  // Example: SweptBox<float> sphere(Vector3<float>::Zero(), 0.5F);
   constexpr SweptBox(const Vector3& extents, T radius)
       : extents_(extents), radius_(radius) {}
 
@@ -29,9 +35,11 @@ class SweptBox {
   constexpr const Vector3& Extents() const { return extents_; }
   constexpr T Radius() const { return radius_; }
 
-  // Geometry
-  // Signed distance from `p` (shape coordinates) to the surface: negative
-  // inside.
+  // The signed distance from `p` to the surface.
+  //
+  // p: the point, in shape coordinates.
+  // Returns: the distance, in m, negative inside.
+  // Example: float d = shape.Distance(p);
   T Distance(const Vector3& p) const {
     const Vector3 q = p.Abs() - extents_;
     const Vector3 outside = q.Max(Vector3::Zero());
@@ -39,14 +47,16 @@ class SweptBox {
     return outside.Norm() + inside - radius_;
   }
 
-  // Casts `ray` (shape coordinates) over t in [min_range, max_range]. A ray
-  // that starts inside the shape -- a sensor inside its own body's collision
-  // shape -- doesn't see it at all.
+  // Casts a ray at the shape. A bounding sphere culls almost every miss with
+  // one quadratic; the rest is sphere-traced on Distance, which needs no case
+  // split over faces, edges and corners. A ray starting inside doesn't see it.
   //
-  // The shape's bounding sphere culls almost every miss with one quadratic;
-  // what's left is sphere-traced on Distance, which needs no case analysis
-  // over faces, edges and corners and is exact to `tolerance` -- the same
-  // trace would work for any shape with a distance function.
+  // ray: the ray, in shape coordinates.
+  // min_range: the nearest distance searched, in m.
+  // max_range: the furthest distance searched, in m.
+  // tolerance: how close the trace counts as a hit, in m.
+  // Returns: the first hit, or max_range and no hit.
+  // Example: RayHit<float> hit = shape.Cast(beam, 0.05F, 10.0F);
   RayHit<T> Cast(
       const Ray<T>& ray, T min_range, T max_range, T tolerance = T{1e-4}
   ) const {
@@ -86,8 +96,8 @@ class SweptBox {
   }
 
  private:
-  Vector3 extents_;
-  T radius_;
+  Vector3 extents_;  // the inner box's half-extents, m
+  T radius_;         // how far it's swept out, m
 };
 
 }  // namespace achilles::domain::geometry

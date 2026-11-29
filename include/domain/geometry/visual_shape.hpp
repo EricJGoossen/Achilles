@@ -15,13 +15,17 @@ namespace achilles::domain::geometry {
 // is never seen; one with no `visual_shape` is a box, and one with no
 // `visual_pose` sits on its joint's frame.
 enum class VisualShape : std::uint8_t {
-  kBox = 0,
-  kSphere = 1,
-  kCylinder = 2,
+  kBox = 0,       // the default
+  kSphere = 1,    // radius extents.x
+  kCylinder = 2,  // along its own y, radius x, half-length y
 };
 
 // The shape a `visual_shape` code names, rounding to the nearest; anything
 // unrecognized is a box.
+//
+// code: the .arow code, as the field stores it.
+// Returns: the shape.
+// Example: VisualShape shape = ShapeOf(reading.shape);
 inline VisualShape ShapeOf(float code) {
   if (code > 0.5F && code < 1.5F) {
     return VisualShape::kSphere;
@@ -34,6 +38,11 @@ inline VisualShape ShapeOf(float code) {
 
 // A `visual_pose` as a transform: an unset (all-zero) rotation reads as
 // identity, the same convention a collision pose follows.
+//
+// T: a scalar float type.
+// pose: the field's value.
+// Returns: the pose, with a valid rotation.
+// Example: auto body_from_visual = ToVisualPose(reading.pose);
 template <typename T>
 spatial::Transform<T> ToVisualPose(const spatial::Transform<T>& pose) {
   const math::Quaternion<T>& q = pose.Rotation();

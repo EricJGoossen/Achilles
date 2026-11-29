@@ -20,44 +20,58 @@
 
 namespace achilles::domain::actuation {
 
-// What a motor's driver is told, held until the next command.
+// What a motor's driver is told, held until the next command: a current, or a
+// voltage across the winding.
+// Example: motor.Write(DcMotorCommand::Current(1.5F));
 struct DcMotorCommand {
-  enum class Mode : std::uint8_t { kCurrent, kVoltage };
+  // What the command's value is.
+  enum class Mode : std::uint8_t {
+    kCurrent,  // a current to track, A
+    kVoltage,  // a voltage across the winding, V
+  };
 
+  // A current command.
+  //
+  // amps: the current to track, in A.
+  // Returns: the command.
+  // Example: motor.Write(DcMotorCommand::Current(1.0F));
   static DcMotorCommand Current(float amps) { return {Mode::kCurrent, amps}; }
+  // A voltage command.
+  //
+  // volts: the voltage across the winding, in V, clamped to the bus.
+  // Returns: the command.
+  // Example: motor.Write(DcMotorCommand::Voltage(12.0F));
   static DcMotorCommand Voltage(float volts) { return {Mode::kVoltage, volts}; }
 
-  Mode mode = Mode::kCurrent;
-  float value = 0.0F;
+  Mode mode = Mode::kCurrent;  // what `value` is
+  float value = 0.0F;          // A or V
 };
 
+// What a motor keeps between updates: each of its effects' state.
+// Example: DcMotorState state;
 struct DcMotorState {
-  domain::error::SpeedCurve::State speed_curve;
-  domain::error::Saturate<float>::State current_limit;
-  domain::error::LossModel::State losses;
-  domain::error::ErrorModel<float>::State error;
+  domain::error::SpeedCurve::State speed_curve;         // the bus's limit
+  domain::error::Saturate<float>::State current_limit;  // the driver's
+  domain::error::LossModel::State losses;               // the mechanism's
+  domain::error::ErrorModel<float>::State error;        // the torque's
 };
 
 // One update: the torque the joint got, and what a controller's current
 // feedback reports.
+// Example: float amps = motor.Read().value.current;
 struct DcMotorOutput {
   float effort = 0.0F;   // N*m, at the joint
   float current = 0.0F;  // A, in the winding
 };
 
-// A DC motor driving its joint through a gearbox: a brushed motor, or a
-// brushless one behind a driver whose current loop makes it behave like one.
-//
-// What's the motor's own is how a command becomes a current: a current command
-// is tracked instantly, and a voltage command sets the current through the
-// winding resistance, less the back-EMF. Kt turns the current into rotor torque
-// and the gear ratio carries it to the joint. Everything else is an effect: the
-// speed curve the bus voltage allows, the driver's current limit, the
-// mechanism's losses, and any error on the torque the joint gets.
-//
-// Every constant is at the rotor, as datasheets give them. `gear_ratio` is
-// output turns per rotor turn, so 19:1 is 1/19: the joint turns gear_ratio
-// times as fast and gets 1/gear_ratio times the torque.
+// A DC motor driving its joint through a gearbox: brushed, or brushless behind
+// a driver whose current loop makes it behave like one. A current command is
+// tracked instantly; a voltage sets the current through the resistance, less
+// back-EMF. Kt and the gear ratio carry it to the joint; the speed curve,
+// current limit, losses and error are effects. Constants are at the rotor, as
+// datasheets give them; `gear_ratio` 1/19 is 19:1.
+// Example:
+// sim.Actuator<DcMotor>("left_motor").Write(DcMotorCommand::Current(1));
 class DcMotor : public Actuator<
                     DcMotor,
                     SimInputs<quantity::JointVelocity, quantity::JointSubspace>,
@@ -69,18 +83,20 @@ class DcMotor : public Actuator<
   using Subspace = quantity::JointSubspace::Value;
   using ErrorModel = domain::error::ErrorModel<float>;
 
-  static constexpr EffortKind kEffort = EffortKind::kAngular;
-  static constexpr std::string_view kListName = "dc_motor";
+  static constexpr EffortKind kEffort = EffortKind::kAngular;  // what it pushes
+  static constexpr std::string_view kListName = "dc_motor";    // its .arow kind
 
+  // Its settings, at the rotor.
+  // Example: DcMotor::Params{.torque_constant = 0.03F, .gear_ratio = 0.1F, ...}
   struct Params {
-    float torque_constant = 0.0F;    // Kt, N*m per A
-    float back_emf_constant = 0.0F;  // Ke, V per rad/s
-    float resistance = 1.0F;         // ohm, phase to phase
-    float bus_voltage = 0.0F;        // V
-    float max_current = 0.0F;        // A, the driver's limit
-    float gear_ratio = 1.0F;         // output turns per rotor turn
-    domain::error::LossModel::Params losses;
-    ErrorModel::Params error;
+    float torque_constant = 0.0F;             // Kt, N*m per A
+    float back_emf_constant = 0.0F;           // Ke, V per rad/s
+    float resistance = 1.0F;                  // ohm, phase to phase
+    float bus_voltage = 0.0F;                 // V
+    float max_current = 0.0F;                 // A, the driver's limit
+    float gear_ratio = 1.0F;                  // output turns per rotor turn
+    domain::error::LossModel::Params losses;  // friction and gearbox loss
+    ErrorModel::Params error;                 // on the joint's torque, N*m
   };
 
   // Its .arow settings, read by interface::AttachmentSettings.
@@ -121,6 +137,10 @@ class DcMotor : public Actuator<
   // What's wrong with `params` -- a motor constant that must be positive and
   // isn't, a gearbox efficiency outside (0, 1], or a negative loss -- or
   // nothing.
+  //
+  // params: its settings.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = DcMotor::WhyInvalid(params)) { throw ...; }
   static std::optional<std::string> WhyInvalid(const Params& params) {
     const auto& losses = params.losses;
     if (params.torque_constant <= 0.0F || params.bus_voltage <= 0.0F ||
@@ -142,6 +162,15 @@ class DcMotor : public Actuator<
     return std::nullopt;
   }
 
+  // A motor from its settings, its speed curve and current limit worked out
+  // once.
+  //
+  // options: its period.
+  // axis: what it turns about, in its joint's frame.
+  // params: its constants, losses and error.
+  // Requires: WhyInvalid(params) is empty.
+  // Example: DcMotor motor(AttachmentOptions{}, Vector3<float>::UnitZ(),
+  // params);
   DcMotor() = default;
   // Requires: WhyInvalid(params) is empty.
   DcMotor(
@@ -159,6 +188,17 @@ class DcMotor : public Actuator<
     current_limit_.limit = params_.max_current;
   }
 
+  // One update: the command becomes a current, through the speed curve and the
+  // current limit; Kt makes it rotor torque, through the losses; the gearbox
+  // carries it to the joint, through its error.
+  //
+  // tick: this tick, keying its noise.
+  // qd: its joint's generalized velocity.
+  // subspace: its joint's S.
+  // command: the standing command, held.
+  // state: (out) its effects' state.
+  // out: (out) the effort and current.
+  // Example: motor.Drive(tick, qd, s, &command, &state, &out);
   void Drive(
       const AttachmentTick& tick,
       const Velocity& qd,
@@ -206,9 +246,10 @@ class DcMotor : public Actuator<
   }
 
  private:
-  Params params_;
+  Params params_;  // its settings
+  // The bus voltage's limit on current: V / R at rest, none at V / Ke.
   domain::error::SpeedCurve::Params speed_curve_;
-  domain::error::Saturate<float>::Params current_limit_;
+  domain::error::Saturate<float>::Params current_limit_;  // max_current
 };
 
 }  // namespace achilles::domain::actuation

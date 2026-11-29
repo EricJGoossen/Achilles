@@ -20,32 +20,32 @@
 
 namespace achilles::domain::sensing {
 
-// One encoder sample: the joint's position along the encoder's axis
-// (radians for a rotary encoder, meters for a linear one) and its rate.
+// One encoder sample: the joint's position along the encoder's axis and its
+// rate.
+// Example: float angle = sim.Sensor<Encoder>("wheel").Read().value.position;
 struct EncoderReading {
-  float position = 0.0F;
-  float velocity = 0.0F;
+  float position = 0.0F;  // rad rotary, m linear
+  float velocity = 0.0F;  // rad/s rotary, m/s linear
 };
 
-// What an encoder remembers: its error models' state, and -- for a
-// multi-turn rotary encoder -- the unwrapped angle so far.
+// What an encoder keeps between samples: its error models' state and, for a
+// multi-turn rotary encoder, the unwrapped angle so far.
+// Example: EncoderState state;
 struct EncoderState {
-  domain::error::ErrorModel<float>::State position_error;
-  domain::error::ErrorModel<float>::State velocity_error;
-  float last_angle = 0.0F;
-  float unwrapped = 0.0F;
-  bool started = false;
+  domain::error::ErrorModel<float>::State position_error;  // its state
+  domain::error::ErrorModel<float>::State velocity_error;  // its state
+  float last_angle = 0.0F;  // the last sample's wrapped angle, rad
+  float unwrapped = 0.0F;   // the total since Init, rad
+  bool started = false;     // whether it has a first sample
 };
 
-// A joint encoder: measures its mount joint's motion along one axis of the
-// joint's own frame -- the rotation about it (rotary) or the translation
-// along it (linear). Position comes from the joint's displacement, velocity
-// from its generalized velocity mapped through S; both then go through
-// their own error model. A rotary encoder's counts are the position
-// model's resolution (2*pi / counts-per-revolution); a single-turn one
-// reports (-pi, pi], a multi-turn one the unwrapped total since Init. A
-// real drive usually differentiates counts for velocity -- model that with
-// the velocity model's noise, resolution and latency.
+// A joint encoder: its mount joint's motion along one axis of the joint's own
+// frame -- the rotation about it (rotary) or translation along it (linear).
+// Position comes from the joint's displacement, velocity from its generalized
+// velocity through S, each through its own error model. Counts are the
+// position model's resolution (2 pi / counts per revolution); single-turn
+// reads (-pi, pi], multi-turn the unwrapped total since Init.
+// Example: sim.Sensor<Encoder>("left_wheel").Read().value.velocity;  // rad/s
 class Encoder : public Sensor<
                     Encoder,
                     SimInputs<
@@ -59,17 +59,24 @@ class Encoder : public Sensor<
   using Velocity = quantity::JointVelocity::Value;
   using Subspace = quantity::JointSubspace::Value;
 
-  static constexpr std::string_view kListName = "encoder";
+  static constexpr std::string_view kListName = "encoder";  // its .arow kind
 
-  enum class Motion : std::uint8_t { kRotary, kLinear };
+  // What it measures along its axis.
+  enum class Motion : std::uint8_t {
+    kRotary,  // the rotation about the axis
+    kLinear,  // the translation along it
+  };
 
+  // Its settings.
+  // Example: Encoder::Params{.axis = Vector3<float>::UnitZ(), .multi_turn =
+  // false}
   struct Params {
     // In the joint's own frame; any nonzero length.
     domain::math::Vector3<float> axis = domain::math::Vector3<float>::UnitX();
-    Motion motion = Motion::kRotary;
-    bool multi_turn = true;
-    domain::error::ErrorModel<float>::Params position_error;
-    domain::error::ErrorModel<float>::Params velocity_error;
+    Motion motion = Motion::kRotary;  // rotary or linear
+    bool multi_turn = true;  // rotary: unwrapped, or wrapped to (-pi, pi]
+    domain::error::ErrorModel<float>::Params position_error;  // its error
+    domain::error::ErrorModel<float>::Params velocity_error;  // its error
   };
 
   // Its .arow settings, read by interface::AttachmentSettings.
@@ -84,6 +91,10 @@ class Encoder : public Sensor<
   };
 
   // What's wrong with `params` -- a zero axis -- or nothing.
+  //
+  // params: its settings.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = Encoder::WhyInvalid(params)) { throw ...; }
   static std::optional<std::string> WhyInvalid(const Params& params) {
     if (params.axis.Norm() <= 0.0F) {
       return "Encoder: the axis must be nonzero.";
@@ -92,13 +103,28 @@ class Encoder : public Sensor<
   }
 
   Encoder() = default;
+  // An encoder from its settings, its axis normalized.
+  //
+  // options: its period.
+  // params: its axis, motion and error models.
   // Requires: WhyInvalid(params) is empty.
+  // Example: Encoder wheel(AttachmentOptions{}, Encoder::Params{});
   Encoder(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
     assert(!WhyInvalid(params_) && "Encoder: invalid params.");
     params_.axis = params_.axis.Normalize();
   }
 
+  // One sample: the joint's position and rate along the axis, each through its
+  // error model.
+  //
+  // tick: this tick, keying its noise.
+  // q: the joint's pose.
+  // qd: the joint's generalized velocity.
+  // subspace: the joint's S.
+  // state: (out) its error models and unwrapping.
+  // out: (out) the reading: rad and rad/s rotary, m and m/s linear.
+  // Example: encoder.Read(tick, q, qd, s, &state, &out);
   void Read(
       const AttachmentTick& tick,
       const Position& q,
@@ -125,6 +151,11 @@ class Encoder : public Sensor<
 
  private:
   // The rotation about the axis; unwrapped across samples when multi-turn.
+  //
+  // q: the joint's pose.
+  // state: (out) the unwrapping so far.
+  // Returns: the angle, in rad.
+  // Example: float position = Angle(q, state);
   float Angle(const Position& q, EncoderState* state) const {
     const float angle = q.Rotation().AngleAbout(params_.axis);
     if (!params_.multi_turn) {
@@ -147,7 +178,7 @@ class Encoder : public Sensor<
     return state->unwrapped;
   }
 
-  Params params_;
+  Params params_;  // its settings, axis normalized
 };
 
 }  // namespace achilles::domain::sensing

@@ -9,16 +9,15 @@
 
 namespace achilles::util {
 
-// NaN-sentinel probe: YAML::Node::as<T>(fallback) never throws, so a
-// successful numeric parse is distinguished from "used the fallback" by
-// checking for the fallback itself, rather than paying a throw/catch per
-// scalar -- for a large archetype file, that's the difference between
-// parsing being instant and noticeably slow. Shared between LoadArchetypes
-// (archetype_loader.cpp, which layers its own true/false string coercion
-// and a thrown ArchetypeLoadError on top of a failed parse) and
-// LoadSimConfig (sim_config_loader.cpp, which just falls back to that
-// field's own default) -- same trick, different T (double vs float) and
-// different failure handling, so only this part is actually shared.
+// Parses `node` as a number without throwing: as<T>(NaN) never throws, so a
+// NaN result means the parse failed. A throw per scalar would make a large
+// .arow parse noticeably slow.
+//
+// T: the number type, such as float or double.
+// node: the YAML scalar.
+// out: (out) the parsed number, untouched on failure.
+// Returns: whether `node` held a number.
+// Example: if (!util::TryParseNumber(node, value)) { ... }
 template <typename T>
 bool TryParseNumber(const YAML::Node& node, T& out) {
   T value = node.as<T>(std::numeric_limits<T>::quiet_NaN());

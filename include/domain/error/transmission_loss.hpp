@@ -18,12 +18,26 @@ namespace achilles::domain::error {
 
 // A transmission's loss: (1 - efficiency) of the effort when it drives the
 // load, nothing when the load back-drives it.
+// Example: auto v = TransmissionLoss::Apply(params, state, rng, dt, rate,
+// value);
 struct TransmissionLoss {
+  // Its settings; the default is off.
+  // Example: TransmissionLoss::Params{.efficiency = 0.9F}
   struct Params {
-    float efficiency = 1.0F;
+    float efficiency = 1.0F;  // the fraction that drives the load, in (0, 1]
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // rate: the actuator's rate along its axis: rad/s for a torque, m/s for a
+  // force. value: the value coming in. Returns: the effort after the loss.
+  // Example: v = TransmissionLoss::Apply(params, state, rng, dt, rate, v);
   static float Apply(
       const Params& params,
       State& /*state*/,

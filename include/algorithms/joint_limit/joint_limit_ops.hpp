@@ -11,10 +11,10 @@
 
 namespace achilles::algorithms::joint_limit {
 
-// Every DOF's limit row (see joint_limit_data.hpp): theta = S^T Log(q), its
-// distance to the nearer end of [lower, upper] and which end that is, and
-// whether it's limited and within the margin. Each joint on its own, so a
-// linear pass.
+// Fills a joint's limit rows: per DOF, theta = S^T Log(q), its distance to the
+// nearer end of [lower, upper], which end that is, and whether the DOF is
+// limited and within the margin (joint_limit_data.hpp).
+// Example: Ops<OpWalk<DetectJointLimitOp, Linear>>{DetectJointLimitOp{}}
 struct DetectJointLimitOp {
   using FieldEnum = JointLimitField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
@@ -34,6 +34,9 @@ struct DetectJointLimitOp {
       ArgData{FieldEnum::kLimitActive, ArgIndex::kTarget},
   };
 
+  // Computes every DOF's distance, side and active bit.
+  // Example: op(S, q, limited, lower, upper, margin, &distance, &side,
+  // &active);
   void operator()(
       const MotionSubspace& S,
       const Transform& q,

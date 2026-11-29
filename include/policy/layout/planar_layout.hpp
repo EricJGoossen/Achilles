@@ -19,56 +19,72 @@
 
 namespace achilles::policy::layout {
 
-// The memory-style seam, and the one home for per-field SIMD sizing math, so
-// the View and anything else placing a field never compute it themselves.
-// A policy answers, for one Assembler and an instance count, everything the
-// allocator and the View need to place and address that field's block --
-// and, through its leaf access below, everything an Assembler needs to
-// reach one leaf in it: the layout is the only thing that knows how a
-// value's leaves sit in memory (SoA here), an Assembler only what leaves a
-// value has. A non-planar style (an array-of-structs layout, say) would be a
-// sibling struct with this same surface -- View itself has no notion of "the"
-// layout, only whatever policy each field's own binding names (see
-// engine/view/view.hpp).
+// Each field's leaves stored as planar arrays (SoA), one after another, a
+// fixed stride apart: the one home for per-field SIMD sizing math, so the
+// View and allocator never compute it themselves. A non-planar style would be
+// a sibling struct with this same surface; View has no notion of "the" layout.
+// Example: using Layout = PlanarLayout;
 struct PlanarLayout : BaseLayout {
-  // xsimd::batch<A::ScalarType>::size. NOT assumed equal across fields: a
-  // field whose Assembler's ScalarType isn't float (e.g. an integer mask
-  // storage type) can batch at a different width, which is why Layout pads
-  // to the max LaneCount over every hosted field, not to float's. A field
-  // whose leaf is a whole record (LeafAssembler<R>) has no lanes: 1.
+  // How many lanes A's scalar batches at: not assumed equal across fields, so
+  // the ordering pads to the widest over every hosted field.
+  //
+  // A: the field's Assembler.
+  // Returns: xsimd::batch<A::ScalarType>::size.
+  // Example: constexpr std::size_t kLanes = PlanarLayout::LaneCount<A>();
   template <typename A>
     requires std::is_arithmetic_v<typename A::ScalarType>
   static constexpr std::size_t LaneCount() {
     return xsimd::batch<typename A::ScalarType>::size;
   }
+  // A field whose leaf is a whole record (LeafAssembler<R>) has no lanes.
+  //
+  // A: the field's Assembler.
+  // Returns: 1.
+  // Example: PlanarLayout::LaneCount<LeafAssembler<Lidar>>();
   template <typename A>
   static constexpr std::size_t LaneCount() {
     return 1;
   }
 
+  // The alignment every leaf array starts at: a batch's.
+  //
+  // A: the field's Assembler.
+  // Returns: alignof(xsimd::batch<A::ScalarType>).
+  // Example: arena.Allocate(bytes, PlanarLayout::Alignment<A>());
   template <typename A>
     requires std::is_arithmetic_v<typename A::ScalarType>
   static constexpr std::size_t Alignment() {
     return alignof(xsimd::batch<typename A::ScalarType>);
   }
+  // A record field's alignment: its record's.
+  //
+  // A: the field's Assembler.
+  // Returns: alignof(A::ScalarType).
+  // Example: arena.Allocate(bytes, PlanarLayout::Alignment<A>());
   template <typename A>
   static constexpr std::size_t Alignment() {
     return alignof(typename A::ScalarType);
   }
 
-  // Per-instance byte step within one leaf's own flat array. One leaf
-  // element wide under PlanarLayout, since each leaf is stored as a
-  // contiguous run of ScalarType -- this is what makes "instance index *
-  // this" the right per-row address step. A non-planar policy (e.g. one
-  // interleaving a record's fields) would answer differently here.
+  // The per-instance byte step within one leaf's array: one leaf element, since
+  // each leaf is a contiguous run.
+  //
+  // A: the field's Assembler.
+  // Returns: sizeof(A::ScalarType).
+  // Example: std::byte* row = field0 + i *
+  // PlanarLayout::ElementStrideBytes<A>();
   template <typename A>
   static constexpr std::size_t ElementStrideBytes() {
     return sizeof(typename A::ScalarType);
   }
 
-  // Byte distance between field F's own sub-fields (e.g. x/y/z of a Vector3),
-  // rounded up to Alignment<A>() so every leaf sub-array -- not just the
-  // first -- starts batch-aligned.
+  // The byte distance between a field's leaf arrays (x, y, z of a Vector3),
+  // rounded up so every one starts batch-aligned.
+  //
+  // A: the field's Assembler.
+  // padded_instances: the field's rows.
+  // Returns: the stride, in bytes.
+  // Example: std::size_t stride = PlanarLayout::StrideBytes<A>(rows);
   template <typename A>
   static constexpr std::size_t StrideBytes(std::size_t padded_instances) {
     std::size_t alignment = Alignment<A>();
@@ -76,31 +92,39 @@ struct PlanarLayout : BaseLayout {
     return (raw_bytes + alignment - 1) / alignment * alignment;
   }
 
-  // Total bytes for this field's block: one leaf-array of StrideBytes, times
-  // however many leaves A::kNumFields flattens to.
+  // A field's block: one leaf array of StrideBytes per leaf.
+  //
+  // A: the field's Assembler.
+  // padded_instances: the field's rows.
+  // Returns: the block's bytes.
+  // Example: std::size_t bytes = PlanarLayout::BlockBytes<A>(rows);
   template <typename A>
   static constexpr std::size_t BlockBytes(std::size_t padded_instances) {
     return StrideBytes<A>(padded_instances) * A::kNumFields;
   }
 
-  // padded_instances must be a multiple of LaneCount<A>() or
-  // View::NumBatches's truncating division silently drops a tail batch.
-  // Layout is responsible for guaranteeing this; this is the build-time
-  // check that would catch it not holding.
+  // Whether a row count is a whole number of lane groups, as the ordering
+  // guarantees -- or View's batch count would drop a partial tail.
+  //
+  // A: the field's Assembler.
+  // padded_instances: the field's rows.
+  // Returns: whether it's a multiple of LaneCount<A>().
+  // Example: static_assert(PlanarLayout::IsLaneMultiple<A>(16));
   template <typename A>
   static constexpr bool IsLaneMultiple(std::size_t padded_instances) {
     return padded_instances % LaneCount<A>() == 0;
   }
 
-  // -- Row addressing through a field's RowTable: what a layout whose rows
-  // aren't one fixed stride apart (SegmentedLayout below) places them
-  // from. SimAllocator builds it from the plan (Segments), and a View over
-  // the field holds it by value. A planar field's RowTable is empty -- it
-  // takes no space in a View -- and these are exactly the fixed-stride
-  // answers above.
+  // What a View holds to place a field's rows: nothing, for a planar field
+  // whose rows are one fixed stride apart.
   template <typename A>
   using RowTable = NoRowTable;
 
+  // The segment table SimAllocator builds: none, for a planar field.
+  //
+  // A: the field's Assembler.
+  // Returns: empty.
+  // Example: auto table = PlanarLayout::Segments<A>(boundaries);
   template <typename A>
   static std::vector<std::size_t> Segments(
       std::span<const std::size_t> /*boundaries*/
@@ -108,12 +132,23 @@ struct PlanarLayout : BaseLayout {
     return {};
   }
 
+  // The RowTable a View holds: none.
+  //
+  // A: the field's Assembler.
+  // Returns: NoRowTable.
+  // Example: auto table = PlanarLayout::RowTableOf<A>({});
   template <typename A>
   static RowTable<A> RowTableOf(const std::vector<std::size_t>& /*segments*/) {
     return {};
   }
 
-  // Byte offset of `row`, read as T, within one block.
+  // The byte offset of `row` within one block.
+  //
+  // A: the field's Assembler.
+  // T: the type it's read as.
+  // row: the row.
+  // Returns: row * ElementStrideBytes<A>().
+  // Example: std::size_t offset = PlanarLayout::RowOffset<A, float>(row, {});
   template <typename A, typename T>
   static constexpr std::size_t RowOffset(
       std::size_t row, NoRowTable /*table*/
@@ -121,6 +156,12 @@ struct PlanarLayout : BaseLayout {
     return row * ElementStrideBytes<A>();
   }
 
+  // A field's block, given its (empty) RowTable.
+  //
+  // A: the field's Assembler.
+  // padded_instances: the field's rows.
+  // Returns: BlockBytes<A>(padded_instances).
+  // Example: PlanarLayout::BlockBytes<A>(rows, NoRowTable{});
   template <typename A>
   static constexpr std::size_t BlockBytes(
       std::size_t padded_instances, NoRowTable /*table*/
@@ -128,12 +169,16 @@ struct PlanarLayout : BaseLayout {
     return BlockBytes<A>(padded_instances);
   }
 
-  // What a View's cursor precomputes once per pass, so its per-row address
-  // is one step from a base: nothing for a planar field, whose base is the
-  // field's own.
+  // What a View's cursor precomputes once per pass, so a row's address is one
+  // step from a base: nothing, for a planar field.
   template <typename A>
   using CursorTable = NoRowTable;
 
+  // A cursor's precomputed table: none.
+  //
+  // A: the field's Assembler.
+  // Returns: NoRowTable.
+  // Example: auto bases = PlanarLayout::CursorTableOf<A>(field0, {});
   template <typename A>
   static CursorTable<A> CursorTableOf(
       std::byte* /*field0*/, NoRowTable /*table*/
@@ -141,6 +186,14 @@ struct PlanarLayout : BaseLayout {
     return {};
   }
 
+  // The address of `row`, read as T.
+  //
+  // A: the field's Assembler.
+  // T: the type it's read as.
+  // field0: the field's base.
+  // row: the row.
+  // Returns: the row's address.
+  // Example: std::byte* p = PlanarLayout::CursorElement<A, T>(field0, {}, row);
   template <typename A, typename T>
   static std::byte* CursorElement(
       std::byte* field0, const CursorTable<A>& /*table*/, std::size_t row

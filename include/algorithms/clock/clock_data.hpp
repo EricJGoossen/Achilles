@@ -26,6 +26,7 @@
 
 namespace achilles::algorithms::clock {
 
+// The clock's one field.
 enum class ClockField : std::uint8_t {
   kClock,  // the one domain::SimClock
 
@@ -33,11 +34,14 @@ enum class ClockField : std::uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<ClockField>);
 
+// How each ClockField is stored (the specializations below).
+// Example: ClockFieldTraits<ClockField::kClock>::SharedAs
 template <ClockField F>
 struct ClockFieldTraits;
 
-// One value for the whole sim, shared so anything that needs the time reads
-// this block.
+// One value for the whole sim, shared so anything needing the time reads this
+// block.
+// Example: auto clock = view.Field<ClockField::kClock>();
 template <>
 struct ClockFieldTraits<ClockField::kClock> {
   using Assembler = engine::assembly::LeafAssembler<domain::clock::SimClock>;
@@ -48,9 +52,11 @@ struct ClockFieldTraits<ClockField::kClock> {
 };
 static_assert(engine::spec::FieldTraitsLike<ClockField, ClockFieldTraits>);
 
+// The clock's View.
 using ClockView = engine::view::ViewFactory<ClockField, ClockFieldTraits>;
 static_assert(engine::spec::ViewLike<ClockView, ClockField>);
 
+// The clock, as hosted (registry.hpp).
 using ClockAlgorithm = engine::Algorithm<ClockField, ClockFieldTraits>;
 static_assert(engine::AlgorithmLike<ClockAlgorithm>);
 

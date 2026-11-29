@@ -10,6 +10,10 @@
 
 namespace achilles::domain::spatial {
 
+// A rigid transform over T, a scalar or a batch: a rotation, then a
+// translation, carrying points, spatial vectors and inertias from one frame
+// into another. Identity by default.
+// Example: Transform<float> world_from_body(position, orientation);
 template <util::ArithmeticLike T>
 class Transform {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -21,8 +25,23 @@ class Transform {
   using ScalarType = T;
 
   constexpr Transform() : translation_(), rotation_() {}
+  // A transform from its parts.
+  //
+  // translation: where the source frame's origin lands, in m.
+  // rotation: the source frame's orientation, a unit quaternion.
+  // Example: Transform<float> x(Vector3<float>(0, 0, 1), q);
   constexpr Transform(const Vector3& translation, const Quaternion& rotation)
       : translation_(translation), rotation_(rotation) {}
+  // A transform from its seven numbers, as an .arow gives them.
+  //
+  // tx: translation x, in m.
+  // ty: translation y, in m.
+  // tz: translation z, in m.
+  // qw: rotation w.
+  // qx: rotation x.
+  // qy: rotation y.
+  // qz: rotation z.
+  // Example: Transform<float> x(0, 0, 1, 1, 0, 0, 0);
   constexpr Transform(T tx, T ty, T tz, T qw, T qx, T qy, T qz)
       : translation_(tx, ty, tz), rotation_(qw, qx, qy, qz) {}
 
@@ -33,14 +52,22 @@ class Transform {
     *this = Identity();
     return *this;
   }
+  // The transform a twist sweeps in unit time: its angular half through
+  // Quaternion::Exp, its linear half as is.
+  //
+  // v: the twist, (rotation vector, translation).
+  // Returns: the transform.
+  // Example: x_joint *= Transform<float>::Exp(s_qd * dt);
   static constexpr Transform<T> Exp(const SpatialVelocity<T>& v) {
     return {v.Linear(), Quaternion::Exp(v.Angular())};
   }
   static constexpr Transform<T> PaddingSeed() { return Identity(); }
 
-  // Exp's inverse: the rotation's rotation vector and the translation as
-  // is, (angular, linear) -- so Exp(Log(x)) == x, and a joint's coordinate
-  // along a subspace column s is s . Log(x).
+  // Exp's inverse: the rotation vector and the translation, so Exp(Log(x)) ==
+  // x, and a joint's coordinate along a subspace column s is s . Log(x).
+  //
+  // Returns: (rotation vector, translation).
+  // Example: float theta = s.Column(0).Dot(x.Log().AsMatrix());
   constexpr SpatialPosition<T> Log() const {
     return {rotation_.Log(), translation_};
   }
@@ -49,26 +76,13 @@ class Transform {
   constexpr const Vector3& Translation() const { return translation_; }
   constexpr const Quaternion& Rotation() const { return rotation_; }
 
-  // Renormalizes just the rotation component in place. Composing two exact
-  // unit quaternions (operator*, or the result of Exp) is a unit
-  // quaternion in exact arithmetic, but repeated composition -- the same
-  // Transform accumulating position updates tick after tick, e.g.
-  // IntegratePositionOp's own `x_joint_out *= Exp(...)` -- lets floating-
-  // point rounding drift the norm away from 1 over enough repetitions,
-  // even though each individual composition is exact to within a ULP.
-  // Cheap enough (one rsqrt-scale operation) to call every tick rather
-  // than track when it's actually needed.
+  // Renormalizes the rotation in place: repeated composition, tick after tick,
+  // lets rounding drift its norm from 1. A near-zero rotation, which a
+  // zero-filled padding row holds, becomes the identity first, per lane, so it
+  // never divides by zero.
   //
-  // Substitutes Identity before normalizing wherever the rotation's own
-  // squared norm is near zero, rather than calling Quaternion::
-  // NormalizeInPlace directly on it: a genuinely zero quaternion shows up
-  // on this engine's own SIMD-lane padding rows (kJointPosition's
-  // "absent data reads as an inert default" convention zero-fills them,
-  // not PaddingSeed's Identity), and
-  // NormalizeInPlace's own divide-by-norm asserts on exactly that input.
-  // A per-lane branchless select (rather than an if, since T may be a
-  // batch mixing real and padding lanes together) keeps every real lane's
-  // result identical to a plain NormalizeInPlace call.
+  // Returns: this transform.
+  // Example: x_joint.NormalizeRotationInPlace();
   constexpr Transform<T>& NormalizeRotationInPlace() {
     auto near_zero = rotation_.SquaredNorm() < T{1e-12};
     rotation_ = Quaternion(
@@ -91,36 +105,71 @@ class Transform {
   friend constexpr Mask operator!=(const Transform& a, const Transform& b) {
     return a.translation_ != b.translation_ || a.rotation_ != b.rotation_;
   }
+  // Whether translation and rotation are both within `epsilon` of `other`'s.
+  //
+  // other: the transform to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where both are.
+  // Example: EXPECT_TRUE(util::AllTrue(x.IsApprox(expected)));
   constexpr Mask IsApprox(const Transform& other, float epsilon = 1e-5) const {
     return translation_.IsApprox(other.translation_, epsilon) &&
            rotation_.IsApprox(other.rotation_, epsilon);
   }
+  // Whether this is within `epsilon` of the identity.
+  //
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where it is.
+  // Example: if (util::AllTrue(x.IsZero())) { ... }
   constexpr Mask IsZero(float epsilon = 1e-8) const {
     return translation_.IsZero(epsilon) &&
            rotation_.IsApprox(Quaternion::Identity(), epsilon);
   }
 
+  // Composition: `other`, then this.
+  //
+  // other: the transform applied first.
+  // Returns: this * other.
+  // Example: auto world_from_child = world_from_parent * parent_from_child;
   constexpr Transform<T> operator*(const Transform<T>& other) const {
     return Transform<T>(
         rotation_.Rotate(other.translation_) + translation_,
         rotation_ * other.rotation_
     );
   }
+  // Composes `other` onto the right of this, in place.
+  //
+  // other: the transform applied first.
+  // Returns: this transform.
+  // Example: x_joint *= Transform<float>::Exp(s_qd * dt);
   constexpr Transform<T>& operator*=(const Transform<T>& other) {
     translation_ = rotation_.Rotate(other.translation_) + translation_;
     rotation_ *= other.rotation_;
     return *this;
   }
 
+  // The inverse transform.
+  //
+  // Returns: x^-1.
+  // Example: auto body_from_world = world_from_body.Inverse();
   constexpr Transform<T> Inverse() const {
     Quaternion inv_rot = rotation_.Conjugate();
     return Transform<T>(inv_rot.Rotate(-translation_), inv_rot);
   }
+  // Inverts this in place.
+  //
+  // Returns: this transform.
+  // Example: x.InverseInPlace();
   constexpr Transform<T>& InverseInPlace() {
     *this = Inverse();
     return *this;
   }
 
+  // A 6x6 spatial operator carried into this transform's destination frame:
+  // X m X^T.
+  //
+  // m: the operator, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto i_world = world_from_body.Apply(i_body);
   constexpr math::Matrix6x6<T> Apply(const math::Matrix6x6<T>& m) const {
     math::Matrix3x3<T> r = rotation_.ToRotationMatrix();
     math::Matrix3x3<T> t = translation_.Skew();
@@ -131,12 +180,22 @@ class Transform {
     x.SetSubmatrix(3, 3, r);
     return x * m * x.Transpose();
   }
+  // A velocity carried into the destination frame.
+  //
+  // v: the velocity, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto v_world = world_from_body.Apply(v_body);
   constexpr SpatialVelocity<T> Apply(const SpatialVelocity<T>& v) const {
     Vector3 omega_dst = rotation_.Rotate(v.Angular());
     Vector3 v_dst =
         rotation_.Rotate(v.Linear()) + translation_.Cross(omega_dst);
     return {omega_dst, v_dst};
   }
+  // An acceleration carried into the destination frame.
+  //
+  // a: the acceleration, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto a_world = world_from_body.Apply(a_body);
   constexpr SpatialAcceleration<T> Apply(const SpatialAcceleration<T>& a
   ) const {
     Vector3 omega_dst = rotation_.Rotate(a.Angular());
@@ -144,11 +203,22 @@ class Transform {
         rotation_.Rotate(a.Linear()) + translation_.Cross(omega_dst);
     return {omega_dst, v_dst};
   }
+  // A force carried into the destination frame: the dual of a motion's
+  // transform.
+  //
+  // f: the force, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto f_parent = parent_from_child.Apply(f_child);
   constexpr SpatialForce<T> Apply(const SpatialForce<T>& f) const {
     Vector3 f_dst = rotation_.Rotate(f.Linear());
     Vector3 tau_dst = rotation_.Rotate(f.Angular()) + translation_.Cross(f_dst);
     return {tau_dst, f_dst};
   }
+  // A rigid-body inertia carried into the destination frame.
+  //
+  // i: the inertia, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto i_parent = parent_from_child.Apply(i_child);
   constexpr Inertia<T> Apply(const Inertia<T>& i) const {
     Vector3 h_dst = rotation_.Rotate(i.H()) + translation_ * i.Mass();
     math::Matrix3x3<T> r = rotation_.ToRotationMatrix();
@@ -159,13 +229,18 @@ class Transform {
                                translation_skew * rotated_h_skew;
     return {i.Mass(), h_dst, i_dst};
   }
+  // An articulated inertia carried into the destination frame (X I X^T).
+  //
+  // i: the inertia, in the source frame.
+  // Returns: it in the destination frame.
+  // Example: auto i_parent = parent_from_child.Apply(i_a);
   constexpr InertiaOperator<T> Apply(const InertiaOperator<T>& i) const {
     return InertiaOperator<T>(Apply(i.AsMatrix()));
   }
 
  private:
-  Vector3 translation_;
-  Quaternion rotation_;
+  Vector3 translation_;  // the source origin, in the destination, m
+  Quaternion rotation_;  // the source frame's orientation
 };
 
 }  // namespace achilles::domain::spatial

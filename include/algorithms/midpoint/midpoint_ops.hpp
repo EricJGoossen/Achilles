@@ -11,8 +11,9 @@
 
 namespace achilles::algorithms::midpoint {
 
-// Snapshots the tick's starting state into the scratch fields and seeds
-// the fixed-point estimate qd_{n+1} = qd_n.
+// Snapshots the tick's starting state into the scratch fields and seeds the
+// estimate qd_{n+1} = qd_n.
+// Example: Ops<OpWalk<BeginStepOp, Linear>>{BeginStepOp()}
 struct BeginStepOp {
   using FieldEnum = MidpointField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
@@ -28,6 +29,8 @@ struct BeginStepOp {
       ArgData{FieldEnum::kNextVelocity, ArgIndex::kTarget},
   };
 
+  // Copies q and qd into the start fields and qd into the estimate.
+  // Example: op(q, qd, &q_start, &qd_start, &qd_next);
   void operator()(
       const Transform& q,
       const Velocity& qd,
@@ -44,14 +47,19 @@ static_assert(
     "BeginStepOp's operator() must line up with kInputs/kOutputs"
 );
 
-// Writes the midpoint trial for the current estimate into the fields ABA
-// reads: qd_mid = (qd_n + qd_{n+1}) / 2, q_mid = q_n * Exp(S qd_mid dt/2).
-// The trial q_mid is discarded within the tick, so it isn't renormalized.
+// Writes the trial for the current estimate into the fields ABA reads:
+// qd_mid = (qd_n + qd_{n+1}) / 2, q_mid = q_n * Exp(S qd_mid dt/2). The trial
+// is discarded within the tick, so it isn't renormalized.
+// Example: Ops<OpWalk<MidpointTrialOp, Linear>>{MidpointTrialOp(dt)}
 struct MidpointTrialOp {
   using FieldEnum = MidpointField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: MidpointTrialOp op(0.002F);
   explicit MidpointTrialOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 4> kInputs = {
@@ -65,6 +73,8 @@ struct MidpointTrialOp {
       ArgData{FieldEnum::kJointVelocity, ArgIndex::kTarget},
   };
 
+  // Writes q_mid and qd_mid.
+  // Example: op(S, q_start, qd_start, qd_next, &q, &qd);
   void operator()(
       const MotionSubspace& S,
       const Transform& q_start,
@@ -75,7 +85,7 @@ struct MidpointTrialOp {
   ) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 static_assert(
     engine::spec::OpLike<MidpointTrialOp>,
@@ -86,13 +96,18 @@ static_assert(
     "MidpointTrialOp's operator() must line up with kInputs/kOutputs"
 );
 
-// One fixed-point update from ABA's acceleration at the midpoint trial:
+// One fixed-point update from ABA's acceleration at the trial:
 // qd_{n+1} = qd_n + qdd_mid dt.
+// Example: Ops<OpWalk<UpdateNextVelocityOp, Linear>>{UpdateNextVelocityOp(dt)}
 struct UpdateNextVelocityOp {
   using FieldEnum = MidpointField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: UpdateNextVelocityOp op(0.002F);
   explicit UpdateNextVelocityOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 2> kInputs = {
@@ -103,6 +118,8 @@ struct UpdateNextVelocityOp {
       ArgData{FieldEnum::kNextVelocity, ArgIndex::kTarget},
   };
 
+  // Writes the new estimate of qd_{n+1}.
+  // Example: op(qd_start, qdd_mid, &qd_next);
   void operator()(
       const Velocity& qd_start,
       const Acceleration& qdd_mid,
@@ -110,7 +127,7 @@ struct UpdateNextVelocityOp {
   ) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 static_assert(
     engine::spec::OpLike<UpdateNextVelocityOp>,
@@ -121,14 +138,18 @@ static_assert(
     "UpdateNextVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
-// Commits the converged result: q_{n+1} = q_n * Exp(S qd_mid dt) -- the
-// FULL-dt exponential of the converged midpoint velocity, not the half-dt
-// one each trial uses -- and qd_{n+1} as estimated.
+// Commits the converged result: q_{n+1} = q_n * Exp(S qd_mid dt), the full-dt
+// exponential rather than each trial's half-dt one, and qd_{n+1} as estimated.
+// Example: Ops<OpWalk<CommitOp, Linear>>{CommitOp(dt)}
 struct CommitOp {
   using FieldEnum = MidpointField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: CommitOp op(0.002F);
   explicit CommitOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 4> kInputs = {
@@ -142,6 +163,8 @@ struct CommitOp {
       ArgData{FieldEnum::kJointVelocity, ArgIndex::kTarget},
   };
 
+  // Writes q_{n+1} and qd_{n+1}.
+  // Example: op(S, q_start, qd_start, qd_next, &q, &qd);
   void operator()(
       const MotionSubspace& S,
       const Transform& q_start,
@@ -152,7 +175,7 @@ struct CommitOp {
   ) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 static_assert(
     engine::spec::OpLike<CommitOp>, "CommitOp must satisfy OpLike concept"

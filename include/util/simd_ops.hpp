@@ -10,29 +10,59 @@
 
 namespace achilles::util {
 
-// Mask helpers: reduce a SIMD or scalar bool-like value to a single bool.
+// Whether any lane of a batch mask is set.
+//
+// T: an xsimd batch_bool.
+// mask: the mask.
+// Returns: true if any lane is true.
+// Example: if (util::AnyTrue(a < b)) { ... }
 template <typename T>
   requires(xsimd::is_batch_bool<T>::value)
 inline bool AnyTrue(const T& mask) {
   return xsimd::any(mask);
 }
+// The scalar case of AnyTrue: the bool itself.
+//
+// T: a bool-like scalar.
+// mask: the value.
+// Returns: mask, as a bool.
+// Example: util::AnyTrue(x < y);
 template <typename T>
 inline bool AnyTrue(const T& mask) {
   return mask;
 }
 
+// Whether every lane of a batch mask is set.
+//
+// T: an xsimd batch_bool.
+// mask: the mask.
+// Returns: true if every lane is true.
+// Example: EXPECT_TRUE(util::AllTrue(v.IsApprox(expected)));
 template <typename T>
   requires(xsimd::is_batch_bool<T>::value)
 inline bool AllTrue(const T& mask) {
   return xsimd::all(mask);
 }
+// The scalar case of AllTrue: the bool itself.
+//
+// T: a bool-like scalar.
+// mask: the value.
+// Returns: mask, as a bool.
+// Example: util::AllTrue(x < y);
 template <typename T>
 inline bool AllTrue(const T& mask) {
   return mask;
 }
 
-// Load/store T (scalar or xsimd::batch) at ptr[idx], dispatched at compile
-// time. Batch overloads require idx aligned to the batch width.
+// Loads a whole batch from ptr[idx], aligned.
+//
+// T: the batch type to load.
+// ElemT: the element type in memory.
+// ptr: the start of the array.
+// idx: the first element to load.
+// Returns: the batch at ptr[idx].
+// Requires: idx is a multiple of T's lane count.
+// Example: auto x = util::SimdLoad<xsimd::batch<float>>(data, 8);
 template <typename T, typename ElemT>
   requires(xsimd::is_batch<T>::value)
 inline T SimdLoad(const ElemT* ptr, std::size_t idx) {
@@ -41,24 +71,53 @@ inline T SimdLoad(const ElemT* ptr, std::size_t idx) {
   );
   return xsimd::load_aligned(ptr + idx);
 }
+// The scalar case of SimdLoad: one element.
+//
+// T: the scalar type to load.
+// ElemT: the element type in memory.
+// ptr: the start of the array.
+// idx: the element to load.
+// Returns: ptr[idx].
+// Example: float x = util::SimdLoad<float>(data, 3);
 template <typename T, typename ElemT>
 inline T SimdLoad(const ElemT* ptr, std::size_t idx) {
   return ptr[idx];
 }
 
-// Load the single ElemT at ptr[0] and splat it across every lane of T --
-// no alignment requirement, since only one element is ever read. For a
-// scalar T this is just ptr[0], the same as SimdLoad at index 0.
+// Loads the one element at ptr[0] into every lane of a batch. Reads only one
+// element, so it needs no alignment.
+//
+// T: the batch type to fill.
+// ElemT: the element type in memory.
+// ptr: the element.
+// Returns: a batch with *ptr in every lane.
+// Example: auto g = util::SimdBroadcast<xsimd::batch<float>>(&gravity);
 template <typename T, typename ElemT>
   requires(xsimd::is_batch<T>::value)
 inline T SimdBroadcast(const ElemT* ptr) {
   return xsimd::broadcast(*ptr);
 }
+// The scalar case of SimdBroadcast: ptr[0] itself.
+//
+// T: the scalar type to load.
+// ElemT: the element type in memory.
+// ptr: the element.
+// Returns: *ptr.
+// Example: float g = util::SimdBroadcast<float>(&gravity);
 template <typename T, typename ElemT>
 inline T SimdBroadcast(const ElemT* ptr) {
   return *ptr;
 }
 
+// Stores a whole batch at ptr[idx], aligned.
+//
+// T: the batch type to store.
+// ElemT: the element type in memory.
+// ptr: the start of the array.
+// idx: the first element to write.
+// val: the batch to store.
+// Requires: idx is a multiple of T's lane count.
+// Example: util::SimdStore(data, 8, x);
 template <typename T, typename ElemT>
   requires(xsimd::is_batch<T>::value)
 inline void SimdStore(ElemT* ptr, std::size_t idx, T val) {
@@ -67,30 +126,60 @@ inline void SimdStore(ElemT* ptr, std::size_t idx, T val) {
   );
   xsimd::store_aligned(ptr + idx, val);
 }
+// The scalar case of SimdStore: one element.
+//
+// T: the scalar type to store.
+// ElemT: the element type in memory.
+// ptr: the start of the array.
+// idx: the element to write.
+// val: the value to store.
+// Example: util::SimdStore(data, 3, 1.0F);
 template <typename T, typename ElemT>
 inline void SimdStore(ElemT* ptr, std::size_t idx, T val) {
   ptr[idx] = val;
 }
 
-// ptr[0] += the sum of val's lanes -- every lane of a batch folded into
-// one element. For a scalar T this is just ptr[0] += val.
+// Adds the sum of every lane of `val` onto ptr[0]: a batch folded into one
+// element.
+//
+// T: the batch type.
+// ElemT: the element type in memory.
+// ptr: (out) the element accumulated into.
+// val: the batch to add.
+// Example: util::SimdAccumulate(&total, contributions);
 template <typename T, typename ElemT>
   requires(xsimd::is_batch<T>::value)
 inline void SimdAccumulate(ElemT* ptr, T val) {
   *ptr += xsimd::reduce_add(val);
 }
+// The scalar case of SimdAccumulate: ptr[0] += val.
+//
+// T: the scalar type.
+// ElemT: the element type in memory.
+// ptr: (out) the element accumulated into.
+// val: the value to add.
+// Example: util::SimdAccumulate(&total, 1.0F);
 template <typename T, typename ElemT>
 inline void SimdAccumulate(ElemT* ptr, T val) {
   *ptr += val;
 }
 
+// T, or an xsimd batch of it when IsBatch: a type chosen by whether code runs
+// batched.
 template <bool IsBatch, typename T>
 using SimdT = std::conditional_t<IsBatch, xsimd::batch<T>, T>;
 
-// Select between two values based on a scalar or SIMD mask. When the mask's
-// lane type differs from T's (e.g. an integer activation mask selecting
-// between floating-point values), the mask is bitwise-reinterpreted into T's
-// element type before selecting.
+// Picks if_true or if_false per lane. A mask whose lane type differs from T's
+// (an integer activation mask choosing between floats) is reinterpreted into
+// T's element type first.
+//
+// MaskT: an xsimd batch_bool, of any element type.
+// T: the batch type chosen between.
+// mask: which lanes take if_true.
+// if_true: the value where the mask is set.
+// if_false: the value where it isn't.
+// Returns: the per-lane choice.
+// Example: auto clamped = util::Select(x < lo, lo, x);
 template <typename MaskT, typename T>
   requires(xsimd::is_batch_bool<MaskT>::value && xsimd::is_batch<T>::value)
 inline T Select(const MaskT& mask, T if_true, T if_false) {
@@ -104,30 +193,49 @@ inline T Select(const MaskT& mask, T if_true, T if_false) {
     return xsimd::select(elem_mask, if_true, if_false);
   }
 }
+// The scalar case of Select: a plain choice.
+//
+// MaskT: a bool-like scalar.
+// T: the type chosen between.
+// mask: whether to take if_true.
+// if_true: the value when the mask is set.
+// if_false: the value when it isn't.
+// Returns: the chosen value.
+// Example: float y = util::Select(x < 0.0F, 0.0F, x);
 template <typename MaskT, typename T>
 inline T Select(const MaskT& mask, T if_true, T if_false) {
   return mask ? if_true : if_false;
 }
 
-// +1 where v >= 0, -1 elsewhere -- per lane, by select rather than branch.
+// The sign of `v` per lane, by select rather than branch.
+//
+// T: a scalar or batch.
+// v: the value.
+// Returns: +1 where v >= 0, -1 elsewhere.
+// Example: auto s = util::Sign(velocity);
 template <typename T>
 inline T Sign(T v) {
   return Select(v >= T(0), T(1), T(-1));
 }
 
+// Whether T is an xsimd batch: false here, true for the specialization below.
 template <typename T>
 struct IsXsimdBatch : std::false_type {};
 
+// Any xsimd batch, of any element type and architecture.
 template <typename T, typename Arch>
 struct IsXsimdBatch<xsimd::batch<T, Arch>> : std::true_type {};
 
+// Whether T is an xsimd batch.
 template <typename T>
 inline constexpr bool kIsXsimdBatch = IsXsimdBatch<T>::value;
 
-// How many scalars T packs per lane: 1 for a plain arithmetic T, or its
-// xsimd batch width for an xsimd::batch<...> T. Lets code that indexes by
-// "however many raw elements T covers" (e.g. planar storage strides) stay
-// the same whether T is scalar or batched.
+// How many scalars T packs: 1 for a plain arithmetic T, its lane count for a
+// batch. Lets code that indexes by elements stay the same either way.
+//
+// T: a scalar or batch.
+// Returns: T's lane count.
+// Example: constexpr std::size_t kStride = util::LaneCountOf<Batch>();
 template <typename T>
 constexpr std::size_t LaneCountOf() {
   if constexpr (kIsXsimdBatch<T>) {
@@ -137,30 +245,26 @@ constexpr std::size_t LaneCountOf() {
   }
 }
 
-// A usable scalar throughout this codebase's math/spatial types: a plain
-// arithmetic type (float, double, std::int32_t, ...) or an xsimd::batch
-// of one. Every Matrix/Vector/Quaternion/Dual/Inertia type is written to
-// work either way through its single scalar parameter T -- this is that
-// requirement made explicit and checkable.
+// Guarantees T is a scalar the math types work with: a plain arithmetic type,
+// or an xsimd batch of one. Every Matrix, Vector, Quaternion, Dual and Inertia
+// is templated on such a T.
 template <typename T>
 concept ArithmeticLike =
     std::is_arithmetic_v<T> ||
     (kIsXsimdBatch<T> && std::is_arithmetic_v<typename T::value_type>);
 
-// The integer element width that shares ScalarOrBatch's own element size:
-// std::int32_t for a 4-byte element (float, std::int32_t, ...),
-// std::int64_t for an 8-byte one (double, ...). Picking an integer this
-// way, rather than always int32, matters because an xsimd batch's lane
-// count follows its element width -- an xsimd::batch<std::int32_t> packs
-// twice as many lanes per register as an xsimd::batch<double> does, so
-// pairing a double-based type with a fixed int32 mask would silently give
-// that mask a different (wider) lane count than the type it travels
-// alongside, splitting what should be one batch group into two.
+// The integer element with ScalarOrBatch's own element width: std::int32_t for
+// a 4-byte element, std::int64_t for an 8-byte one. A batch's lane count
+// follows its element width, so a mask element of any other width would have a
+// different lane count from the type it travels with.
+// Example: using Mask = MaskElementFor<float>::Type;  // std::int32_t
 template <typename ScalarOrBatch, bool IsBatch = kIsXsimdBatch<ScalarOrBatch>>
 struct MaskElementFor {
   using Type = std::
       conditional_t<sizeof(ScalarOrBatch) >= 8, std::int64_t, std::int32_t>;
 };
+// The batch case of MaskElementFor: sized by the batch's element.
+// Example: using Mask = MaskElementFor<xsimd::batch<double>>::Type;  // int64
 template <typename ScalarOrBatch>
 struct MaskElementFor<ScalarOrBatch, true> {
   using Type = std::conditional_t<
@@ -169,43 +273,37 @@ struct MaskElementFor<ScalarOrBatch, true> {
       std::int32_t>;
 };
 
-// The lane-matching integer storage that pairs with some other scalar-or-
-// batch type: MaskElementFor's own integer for a scalar type, or a
-// same-width xsimd::batch of it for a batched one -- so the result always
-// has the exact same lane count as ScalarOrBatch itself. Lets a
-// bitmask-style type (e.g. ActivationMask) track another type's
-// scalar/batch-ness (e.g. the T an Assembler is reading) without itself
-// being templated on that unrelated type.
+// Integer storage with ScalarOrBatch's exact lane count: MaskElementFor's
+// integer for a scalar, a batch of it for a batch. Lets a bitmask type (such as
+// ActivationMask) follow another type's scalar-or-batch shape.
 template <typename ScalarOrBatch>
 using MaskStorageFor = std::conditional_t<
     kIsXsimdBatch<ScalarOrBatch>,
     xsimd::batch<typename MaskElementFor<ScalarOrBatch>::Type>,
     typename MaskElementFor<ScalarOrBatch>::Type>;
 
-// A scalar-or-batch type restricted to integer lanes: plain std::int32_t,
-// std::uint8_t, etc., or an xsimd::batch of one. Narrower than
-// ArithmeticLike -- for code doing bitwise/shift operations (masks,
-// bitfields) that are only meaningful on integers, not float/double.
+// Guarantees StorageT is integer storage for bitwise work: a plain integer, or
+// an xsimd batch of one. Narrower than ArithmeticLike.
 template <typename StorageT>
 concept StorageLike = std::is_integral_v<StorageT> ||
                       (kIsXsimdBatch<StorageT> &&
                        std::is_integral_v<typename StorageT::value_type>);
 
-// The lane type of a StorageLike T: T itself for a scalar, or T's
-// value_type for an xsimd batch. Lets code compute per-lane properties
-// (e.g. bit width via sizeof(StorageLaneT<T>) * 8) uniformly whether T is
-// scalar or batched.
+// The lane type of a StorageLike T: T itself for a scalar.
+// Example: constexpr int kBits = sizeof(StorageLane<T>::Type) * 8;
 template <typename T>
 struct StorageLane {
   using Type = T;
 };
 
+// The batch case of StorageLane: the batch's element type.
 template <typename T>
   requires kIsXsimdBatch<T>
 struct StorageLane<T> {
   using Type = typename T::value_type;
 };
 
+// The lane type of a StorageLike T (StorageLane).
 template <typename T>
 using StorageLaneT = typename StorageLane<T>::Type;
 

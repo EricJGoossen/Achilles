@@ -13,13 +13,13 @@
 
 namespace achilles::domain::geometry {
 
-// One unit shape as triangles: vertices within [-1, 1]^3, interleaved
-// position(3)/normal(3), and 3 indices per triangle. The shapes a body's
-// visual is drawn as (domain/geometry/visual_shape.hpp), scaled per body by
-// its half-extents -- plain data, for whatever draws them to upload.
+// One unit shape as triangles, within [-1, 1]^3: what a body's visual is drawn
+// as (visual_shape.hpp), scaled per body by its half-extents. Plain data, for
+// whatever draws it to upload.
+// Example: UnitMesh cube = UnitCube();
 struct UnitMesh {
-  std::span<const float> vertices;
-  std::span<const std::uint32_t> indices;
+  std::span<const float> vertices;         // interleaved position(3)/normal(3)
+  std::span<const std::uint32_t> indices;  // 3 per triangle
 };
 
 namespace detail {
@@ -65,6 +65,7 @@ inline constexpr std::array<float, 24UL * 6UL> kCubeVertices = {
 };
 // clang-format on
 
+// Two triangles per cube face, over kCubeVertices.
 inline constexpr std::array<std::uint32_t, 36> kCubeIndices = [] {
   std::array<std::uint32_t, 36> indices{};
   for (std::uint32_t face = 0; face < 6; ++face) {
@@ -86,10 +87,12 @@ inline constexpr std::array<std::uint32_t, 36> kCubeIndices = [] {
 inline constexpr std::uint32_t kSphereStacks = 16;
 inline constexpr std::uint32_t kSphereSlices = 32;
 
-// A unit sphere's vertices, interleaved position/normal -- the same vector
-// twice, since a unit sphere's outward normal is its position. One vertex
-// per grid point, (kSphereStacks + 1) rings of (kSphereSlices + 1), the
-// seam's column duplicated so every band is a plain run of quads.
+// A unit sphere's vertices, the same vector twice (its outward normal is its
+// position): (kSphereStacks + 1) rings of (kSphereSlices + 1), the seam's
+// column duplicated so every band is a plain run of quads.
+//
+// Returns: interleaved position(3)/normal(3).
+// Example: auto vertices = SphereVertices();
 inline std::vector<float> SphereVertices() {
   std::vector<float> vertices;
   vertices.reserve(
@@ -111,7 +114,10 @@ inline std::vector<float> SphereVertices() {
   return vertices;
 }
 
-// Two triangles per grid quad, indexing SphereVertices' rings.
+// Two triangles per quad of SphereVertices' grid.
+//
+// Returns: 3 indices per triangle.
+// Example: auto indices = SphereIndices();
 inline std::vector<std::uint32_t> SphereIndices() {
   std::vector<std::uint32_t> indices;
   indices.reserve(static_cast<std::size_t>(kSphereStacks) * kSphereSlices * 6);
@@ -133,6 +139,12 @@ inline std::vector<std::uint32_t> SphereIndices() {
 inline constexpr std::uint32_t kCylinderSlices = kSphereSlices;
 
 // Appends one quad (4 vertices, 2 triangles) with a single flat normal.
+//
+// vertices: (out) gains the quad's 4 vertices.
+// indices: (out) gains its 2 triangles.
+// corners: the quad's corners, in order around it.
+// normal: its normal, shared by all four.
+// Example: AppendQuad(vertices, indices, corners, {1, 0, 0});
 inline void AppendQuad(
     std::vector<float>& vertices,
     std::vector<std::uint32_t>& indices,
@@ -151,10 +163,12 @@ inline void AppendQuad(
   );
 }
 
-// A unit cylinder about Y: the side wall is one ring of vertices at each
-// end whose normals point straight out (x, 0, z), the seam's column
-// duplicated like the sphere's; each cap is a fan around its own center
-// vertex, with its own flat +-Y normal rather than sharing the wall's.
+// A unit cylinder about Y: a side wall of one ring at each end with outward
+// normals, the seam's column duplicated, and a cap at each end, fanned around
+// its center with its own flat +-Y normal.
+//
+// Returns: its vertices, then its indices.
+// Example: auto [vertices, indices] = CylinderGeometry();
 inline std::pair<std::vector<float>, std::vector<std::uint32_t>>
 CylinderGeometry() {
   std::vector<float> vertices;
@@ -194,10 +208,12 @@ CylinderGeometry() {
   return {std::move(vertices), std::move(indices)};
 }
 
-// CylinderStripeGeometry's quads. kStripeHalfWidth is in the unit cylinder's
-// own radii, and kStripeLift how far outside the surface the marking sits --
-// scaled with the cylinder like everything else, so both stay proportional
-// to the wheel whatever its size.
+// The marking UnitCylinderStripe draws: a stripe along the side wall at +X
+// and a spoke on each cap, kStripeLift outside the surface, kStripeHalfWidth
+// wide, both in unit radii so they scale with the wheel.
+//
+// Returns: its vertices, then its indices.
+// Example: auto [vertices, indices] = CylinderStripeGeometry();
 inline std::pair<std::vector<float>, std::vector<std::uint32_t>>
 CylinderStripeGeometry() {
   constexpr float kStripeHalfWidth = 0.15F;
@@ -227,31 +243,39 @@ CylinderStripeGeometry() {
 
 }  // namespace detail
 
-// A unit cube, one position+normal per corner-face vertex so face normals
-// stay flat-shaded.
+// A unit cube, flat-shaded: one vertex per corner per face.
+//
+// Returns: the mesh.
+// Example: UnitMesh cube = UnitCube();
 inline UnitMesh UnitCube() {
   return {detail::kCubeVertices, detail::kCubeIndices};
 }
 
-// A unit sphere, a latitude/longitude grid whose normals are its positions,
-// so it shades smoothly.
+// A unit sphere, a latitude/longitude grid shading smoothly.
+//
+// Returns: the mesh.
+// Example: UnitMesh ball = UnitSphere();
 inline UnitMesh UnitSphere() {
   static const std::vector<float> kVertices = detail::SphereVertices();
   static const std::vector<std::uint32_t> kIndices = detail::SphereIndices();
   return {kVertices, kIndices};
 }
 
-// A unit cylinder about the Y axis (radius 1, y in [-1, 1]): a smoothly
-// shaded side wall plus two flat-shaded end caps.
+// A unit cylinder about Y (radius 1, y in [-1, 1]): a smoothly shaded side
+// wall and two flat-shaded caps.
+//
+// Returns: the mesh.
+// Example: UnitMesh wheel = UnitCylinder();
 inline UnitMesh UnitCylinder() {
   static const auto kGeometry = detail::CylinderGeometry();
   return {kGeometry.first, kGeometry.second};
 }
 
 // The marking drawn over UnitCylinder() in a contrasting color so its spin
-// stays visible: one stripe along the side wall at +X, and a spoke from the
-// axis out to that stripe on each cap. It sits just outside the cylinder's
-// own surface, so the two never z-fight.
+// stays visible, just outside its surface so the two never z-fight.
+//
+// Returns: the mesh.
+// Example: UnitMesh stripe = UnitCylinderStripe();
 inline UnitMesh UnitCylinderStripe() {
   static const auto kGeometry = detail::CylinderStripeGeometry();
   return {kGeometry.first, kGeometry.second};

@@ -11,29 +11,30 @@
 
 namespace achilles::algorithms::base {
 
-// The common step shape (see engine::spec::StepLike): one
-// engine::op_invoker::Step over every row of AlgorithmT's view, running the
-// ops Derived builds. Derived supplies only
-//     static auto MakeOps(const Config& config, ScalarOperationT dt)
-// returning an Ops<OpWalk<...>...>, each op constructed with whatever it
-// needs from config and dt, and inherits FieldEnum and Step from here:
-//
-//   struct VIStep : base::EveryRowStep<VIStep, VIAlgorithm> {
+// The common step shape (engine::spec::StepLike): one op_invoker::Step over
+// every row of AlgorithmT's View, running the Ops Derived::MakeOps(config, dt)
+// builds. Each walk is handed view.Size(), so it fits LinearTraversal walks; a
+// step needing a tree, several Views or several calls writes its own Step
+// (aba_step.hpp).
+// Example:
+//   struct VelocityStep : base::EveryRowStep<VelocityStep, EulerAlgorithm> {
 //     static auto MakeOps(const auto&, ScalarOperationT dt) {
-//       return engine::op_invoker::Ops<OpWalk<IntegrateVelocityOp, Linear>>{
+//       return Ops<OpWalk<IntegrateVelocityOp, Linear>>{
 //           IntegrateVelocityOp(dt)};
 //     }
 //   };
-//
-// Every walk's traversal is handed view.Size(), so this fits walks whose
-// traversal walks rows by count (LinearTraversal). A step that needs anything
-// else -- a tree traversal, several views, more than one
-// engine::op_invoker::Step call -- writes its own static Step instead (see
-// algorithms/aba/aba_step.hpp).
 template <typename Derived, engine::AlgorithmLike AlgorithmT>
 struct EveryRowStep {
   using FieldEnum = typename AlgorithmT::Enum;
 
+  // Runs Derived's Ops over every row of AlgorithmT's View.
+  //
+  // SimStateT: the SimContext type.
+  // DtT: the timestep's type.
+  // sim_state: the sim.
+  // config: the sim's config.
+  // dt: the tick's length, in s.
+  // Example: VelocityStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT, std::floating_point DtT>
   static void Step(const SimStateT& sim_state, const auto& config, DtT dt) {
     const auto view = sim_state.template ViewFor<AlgorithmT>();

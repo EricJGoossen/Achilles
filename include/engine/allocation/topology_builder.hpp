@@ -55,15 +55,21 @@ using domain::archetype::Archetype;
 
 namespace detail {
 
-// Same shared-slot deduplicate Carve performs for real, but pure counting: no
-// Arena, no pointers, just how many bytes the real Carve pass will
-// actually consume -- an exact budget, not an upper bound, since
-// SimAllocator knows the real instance counts from the archetypes up front.
-// `counted` is shared across every algorithm being measured, so a SharedAs tag
-// two algorithms both name is still only ever counted once, same as a real
-// Carve pass would.
+// Every shared slot already counted, by SlotId: shared across every Algorithm
+// measured, so a SharedAs tag two Algorithms name counts once, as Carve would
+// carve it once.
 using MeasureSlotSet = std::unordered_set<const void*>;
 
+// Arena bytes Carve will take for field F: its region plus worst-case
+// alignment slack, or nothing for a shared slot already counted.
+//
+// EnumT: the field enum.
+// Traits: its field traits.
+// F: the field.
+// counted: (out) shared slots counted so far; F's is added.
+// plans: every ordering's plan.
+// Returns: the byte count.
+// Example: MeasureField<E, T, E::kPose>(counted, plans)
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 std::size_t MeasureField(MeasureSlotSet& counted, const PlanMap& plans) {
   using V = FieldBuilder<EnumT, Traits, F>;
@@ -86,6 +92,16 @@ std::size_t MeasureField(MeasureSlotSet& counted, const PlanMap& plans) {
   return bytes + (alignment - 1);
 }
 
+// Arena bytes Carve will take for every field of one Algorithm.
+//
+// EnumT: the field enum.
+// Traits: its field traits.
+// Is: every field's index.
+// counted: (out) shared slots counted so far.
+// plans: every ordering's plan.
+// Returns: the byte count.
+// Example: MeasureAlgorithm<E, T>(counted, std::make_index_sequence<N>{},
+// plans)
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 std::size_t MeasureAlgorithm(
     MeasureSlotSet& counted, std::index_sequence<Is...>, const PlanMap& plans
@@ -95,11 +111,13 @@ std::size_t MeasureAlgorithm(
   );
 }
 
-// Plans one row order per distinct ordering policy in `List`, keyed the
-// same way FieldBuilder::RowsFor looks them back up (SlotId<Policy>()).
+// Plans one row order per ordering in List, keyed as FieldBuilder::RowsFor
+// looks them up (SlotId<Policy>()).
+// Example: auto plans = BuildPlanMap<Used>::Build(tree, lane_size);
 template <typename List>
 struct BuildPlanMap;
 
+// The plans of one TypeList of orderings.
 template <typename... Policies>
 struct BuildPlanMap<util::TypeList<Policies...>> {
   static_assert(
@@ -109,6 +127,12 @@ struct BuildPlanMap<util::TypeList<Policies...>> {
       "policy::ordering::LinearOrdering (the default)."
   );
 
+  // Plans every ordering over `tree`.
+  //
+  // tree: the archetypes, in load order.
+  // lane_size: the SIMD lane width rows are rounded to.
+  // Returns: one plan per ordering.
+  // Example: auto plans = BuildPlanMap<Used>::Build(tree, lane_size);
   static PlanMap Build(
       std::span<const domain::archetype::Archetype> tree, std::size_t lane_size
   ) {
@@ -121,17 +145,22 @@ struct BuildPlanMap<util::TypeList<Policies...>> {
   }
 };
 
-// Allocates one JointTopology and JointLayout per distinct ordering policy
-// in `List` (the same List BuildPlanMap above was built from), wrapped into
-// the exact tuple shape SimContext<Algorithms...> expects
-// (context::TopologyTupleFor, engine/context/sim_context.hpp) rather than a
-// second, independently-shaped tuple this file would otherwise have to keep
-// hand-in-sync with it.
+// Places one topology and layout per ordering in List in the arena, in the
+// tuple shape SimContext stores (context::TopologyTupleFor). List is the one
+// BuildPlanMap was built from.
+// Example: auto topologies = BuildTopologyTuple<Used>::Build(plans, arena);
 template <typename List>
 struct BuildTopologyTuple;
 
+// The topologies of one TypeList of orderings.
 template <typename... Policies>
 struct BuildTopologyTuple<util::TypeList<Policies...>> {
+  // Copies every ordering's plan into the arena.
+  //
+  // plans: every ordering's plan.
+  // arena: the arena.
+  // Returns: one TopologySlot per ordering.
+  // Example: auto topologies = BuildTopologyTuple<Used>::Build(plans, arena);
   static std::tuple<context::TopologySlot<Policies>...> Build(
       const PlanMap& plans, memory::Arena& arena
   ) {
@@ -141,6 +170,12 @@ struct BuildTopologyTuple<util::TypeList<Policies...>> {
   }
 
  private:
+  // A JointTopology ordering's slot.
+  //
+  // Policy: the ordering.
+  // allocated: its placed arrays.
+  // Returns: the slot.
+  // Example: MakeSlot<TopologicalOrdering>(placed)
   template <typename Policy>
     requires std::same_as<
         policy::ordering::TopologyOfT<Policy>,
@@ -149,6 +184,12 @@ struct BuildTopologyTuple<util::TypeList<Policies...>> {
     return {allocated.topology, allocated.layout};
   }
 
+  // A SegmentedTopology ordering's slot: the topology cut at instance offsets.
+  //
+  // Policy: the ordering.
+  // allocated: its placed arrays.
+  // Returns: the slot.
+  // Example: MakeSlot<ListOrdering<Tag>>(placed)
   template <typename Policy>
     requires std::same_as<
         policy::ordering::TopologyOfT<Policy>,
@@ -162,6 +203,12 @@ struct BuildTopologyTuple<util::TypeList<Policies...>> {
     };
   }
 
+  // A PairTopology ordering's slot: the topology plus each row's partner.
+  //
+  // Policy: the ordering.
+  // allocated: its placed arrays.
+  // Returns: the slot.
+  // Example: MakeSlot<PairOrdering>(placed)
   template <typename Policy>
     requires std::same_as<
         policy::ordering::TopologyOfT<Policy>,

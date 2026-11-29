@@ -16,18 +16,17 @@
 
 namespace achilles::policy::traversal {
 
-// Every lane group of a pair ordering (policy::ordering::PairOrdering), handed
-// its source (ArgIndex::kSource, broadcast), its partners (ArgIndex::kPartner)
-// and which lanes are pairs (ArgIndex::kStructure) -- the pairs a broad
-// phase, narrow phase or contact solver walks. A Step over pairs is given
-// the pair topology after the rows (the other passes' topology), since a
-// pass over pairs usually shares a Step with passes over the bodies they
-// pair; this walks that second argument as its rows. Its Op's Initialize
-// runs even when there are no pairs: a pass over pairs that reduces into a
-// whole-sim value (policy::indexing::GlobalIndexing) starts that value from it,
-// and passes over the bodies may add to the same value after it.
+// Every lane group of a pair ordering, handed its source (kSource, broadcast),
+// its partners (kPartner) and which lanes are pairs (kStructure): what a broad
+// phase, narrow phase or contact solver walks. A Step over pairs is given the
+// pair topology after the bodies' rows, since it usually shares a Step with
+// passes over the bodies. Its Initialize runs even with no pairs, since it may
+// start a whole-sim reduction.
+// Example: OpWalk<SweptBoxOverlapOp, PairTraversal<Direction::kForward,
+// kLanes>>
 template <Direction Dir, size_t Stride>
 struct PairTraversal : BaseTraversal<Dir, Stride> {
+  // The row walk it runs over the pairs.
   using Walk = RowTraversal<
       Dir,
       Stride,
@@ -35,6 +34,13 @@ struct PairTraversal : BaseTraversal<Dir, Stride> {
       range::AllRange,
       scan::PairScan>;
 
+  // Walks every pair group.
+  //
+  // Callable: an OpInvoker.
+  // Rows: the bodies' topology, ignored.
+  // callable: what's called.
+  // pairs: the pair topology.
+  // Example: PairTraversal<kForward, 8>::Apply(invoker, rows, pairs);
   template <typename Callable, typename Rows, typename... Rest>
   static constexpr void Apply(
       const Callable& callable,
@@ -45,6 +51,13 @@ struct PairTraversal : BaseTraversal<Dir, Stride> {
     Walk::Apply(callable, pairs);
   }
 
+  // Runs the Op's Initialize at the pairs' row 0.
+  //
+  // Callable: an OpInvoker with Initialize.
+  // Rows: the bodies' topology, ignored.
+  // callable: what's initialized.
+  // pairs: the pair topology.
+  // Example: PairTraversal<kForward, 8>::InitOp(invoker, rows, pairs);
   template <typename Callable, typename Rows, typename... Rest>
   static constexpr void InitOp(
       const Callable& callable,
@@ -56,8 +69,10 @@ struct PairTraversal : BaseTraversal<Dir, Stride> {
   }
 };
 
+// Every pair, one row at a time, first to last.
 using ForwardPairTraversal = PairTraversal<Direction::kForward, 1>;
 
+// Every pair, one row at a time, last to first.
 using BackwardPairTraversal = PairTraversal<Direction::kBackward, 1>;
 
 static_assert(

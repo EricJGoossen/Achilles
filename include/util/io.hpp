@@ -6,14 +6,23 @@
 
 namespace achilles::util {
 
-// inline: defined in a header that interface/simulation.hpp includes, so a
-// program of more than one translation unit would otherwise define these
-// once per unit and fail to link.
+// Prints `message` to stderr as a warning. Inline because interface's headers
+// include it, so a program of several translation units links once.
+//
+// message: what went wrong.
+// Returns: false, so a caller can return the result.
+// Example: util::Warning("sim config: using the defaults");
 inline bool Warning(const char* message) {
   std::cerr << "[WARNING] " << message << "\n";
   return false;
 }
 
+// Prints `message`, then `error`, to stderr as a warning.
+//
+// message: what went wrong.
+// error: the underlying error, such as an exception's what().
+// Returns: false, so a caller can return the result.
+// Example: util::Warning("couldn't read config", e.what());
 inline bool Warning(const char* message, const char* error) {
   std::cerr << "[WARNING] " << message << ": " << error << "\n";
   return false;

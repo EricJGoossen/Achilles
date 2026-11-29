@@ -11,7 +11,7 @@
 
 namespace achilles::engine::spec {
 
-// A well-formed field enum for View/ViewFactory: a scoped enum
+// Guarantees EnumT is a well-formed field enum: a scoped enum
 // whose last enumerator is kCount, giving the number of real fields
 // (0 .. kCount-1) and sizing the index-sequence machinery below. Exists
 // so forgetting kCount (or mistyping it) fails with one clear diagnostic
@@ -25,7 +25,8 @@ concept FieldEnumLike = std::is_enum_v<EnumT> && requires {
   static_cast<std::size_t>(EnumT::kCount);
 };
 
-// Traits<F>::Assembler exists and is AssemblerLike, for one field F --
+// Guarantees Traits<F>::Assembler exists and is AssemblerLike, for one field
+// F --
 // whether it batches too (BatchAssemblerLike) is only checked where an Op
 // reads it batched.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
@@ -33,12 +34,20 @@ concept FieldHasAssembler = requires {
   typename Traits<F>::Assembler;
 } && assembly::AssemblerLike<typename Traits<F>::Assembler>;
 
+// Whether every field 0 .. kCount - 1 has an Assembler.
+//
+// EnumT: the field enum.
+// Traits: its field traits.
+// Is: every field's index.
+// Returns: whether FieldHasAssembler holds for all of them.
+// Example: AllFieldsHaveAssemblers<E, T>(std::make_index_sequence<kCount>{})
 template <typename EnumT, template <EnumT> class Traits, size_t... Is>
 consteval bool AllFieldsHaveAssemblers(std::index_sequence<Is...>) {
   return (FieldHasAssembler<EnumT, Traits, static_cast<EnumT>(Is)> && ...);
 }
 
-// A well-formed field-traits template: EnumT is a well-formed field enum
+// Guarantees a well-formed field-traits template: EnumT is a well-formed
+// field enum
 // (see FieldEnumLike), and Traits<F> supplies an AssemblerLike Assembler
 // for every field F in [0, EnumT::kCount). The FieldEnumLike check comes
 // first specifically so an EnumT missing kCount fails there, by name,

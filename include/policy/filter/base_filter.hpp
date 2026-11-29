@@ -14,7 +14,8 @@
 
 namespace achilles::policy::filter {
 
-// Which rows ever pair up, decided from their archetypes' own data:
+// Guarantees F decides which rows ever pair up, from their archetypes' own
+// data:
 // Key(archetype, joint) reads whatever one row's answer depends on, once
 // per row, and Admits(a, b) is the pair test on two rows' keys.
 template <typename F>

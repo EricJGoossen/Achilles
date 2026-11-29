@@ -13,19 +13,23 @@
 
 namespace achilles::domain::topology {
 
-// What an ordering policy's Build produces: the row placement it chose,
-// as plain arrays, plus the lane width it padded to. Scratch -- it lives
-// only while SimAllocator builds the sim, which copies it into the sim's
-// Arena as the objects that persist (engine::allocation::PlanCopy): a
-// JointTopology (each row's parent), a JointLayout (each row's joint) and, for
-// a pair ordering, each row's partner. Topology()/Layout() give those same two
-// views over this plan's own arrays, for use before (or without) allocating.
+// What an ordering policy's Build produces: its row placement, as plain
+// arrays, and the lane width it padded to. Scratch, living only while
+// SimAllocator builds the sim, which copies it into the arena
+// (engine::allocation::PlanCopy). Topology() and Layout() view its own arrays,
+// for use before allocating.
+// Example: OrderingPlan plan = TopologicalOrdering::Build(archetypes, 8);
 struct OrderingPlan {
-  // `parents`: per padded row, the row of its parent, or the reserved base
-  // row (parents.size()) for a root instance's root joint and for padding.
-  // `instance_offsets`, `sorted_rows`, `joints`: see domain::JointLayout's
-  // constructor. A list ordering (ListOrdering) fills `parents` with link
-  // rows into another ordering instead.
+  // A tree or list ordering's plan.
+  //
+  // parents: per padded row, its parent's row, or the base row (parents.size())
+  //   for a root joint and for padding; for a list ordering, link rows into
+  //   another ordering.
+  // instance_offsets: see domain::layout::JointLayout's constructor.
+  // sorted_rows: see domain::layout::JointLayout's constructor.
+  // joints: see domain::layout::JointLayout's constructor.
+  // lane_size: the lane width every block is padded to.
+  // Example: return OrderingPlan(parents, offsets, rows, joints, lane_size);
   OrderingPlan(
       std::vector<std::size_t> parents,
       std::vector<std::size_t> instance_offsets,
@@ -39,8 +43,17 @@ struct OrderingPlan {
         joints(std::move(joints)),
         lane_size(lane_size) {}
 
-  // A pair ordering's plan (PairOrdering): the same, `parents` holding each
-  // row's source, plus each row's partner (see domain::PairTopology).
+  // A pair ordering's plan (PairOrdering): `parents` holds each row's source,
+  // and `partners` each row's partner (domain::topology::PairTopology).
+  //
+  // parents: per padded row, its source.
+  // partners: per padded row, its partner, or PairTopology::kNoPartner.
+  // instance_offsets: see domain::layout::JointLayout's constructor.
+  // sorted_rows: see domain::layout::JointLayout's constructor.
+  // joints: see domain::layout::JointLayout's constructor.
+  // lane_size: the lane width every block is padded to.
+  // Example: return OrderingPlan(sources, partners, offsets, rows, joints,
+  // lanes);
   OrderingPlan(
       std::vector<std::size_t> parents,
       std::vector<std::size_t> partners,
@@ -56,26 +69,30 @@ struct OrderingPlan {
         partners(std::move(partners)),
         lane_size(lane_size) {}
 
+  // The topology over this plan's own `parents`.
   JointTopology Topology() const { return {parents, lane_size}; }
+  // The layout over this plan's own arrays.
   domain::layout::JointLayout Layout() const {
     return {instance_offsets, sorted_rows, joints};
   }
 
-  // How many rows every field block must hold: every padded row plus the
-  // reserved base row, rounded up to the lane width again so a batched
-  // load spanning the tail never truncate-divides away a partial batch
-  // (see PlanarLayout::IsLaneMultiple). Rows past the base row are filler.
+  // How many rows every field block holds: every padded row plus the base row,
+  // rounded up to the lane width again, so a batched load spanning the tail
+  // never loses a partial batch (PlanarLayout::IsLaneMultiple).
+  //
+  // Returns: the row count.
+  // Example: std::size_t rows = plan.ViewInstanceCount();
   std::size_t ViewInstanceCount() const {
     std::size_t needed = parents.size() + 1;
     return (needed + lane_size - 1) / lane_size * lane_size;
   }
 
-  std::vector<std::size_t> parents;
-  std::vector<std::size_t> instance_offsets;
-  std::vector<std::size_t> sorted_rows;
-  std::vector<domain::layout::JointRef> joints;
-  std::vector<std::size_t> partners;
-  std::size_t lane_size;
+  std::vector<std::size_t> parents;              // per padded row, its source
+  std::vector<std::size_t> instance_offsets;     // per instance, then end
+  std::vector<std::size_t> sorted_rows;          // per real joint
+  std::vector<domain::layout::JointRef> joints;  // per padded row
+  std::vector<std::size_t> partners;             // a pair plan's partners
+  std::size_t lane_size;                         // the padding width
 };
 
 }  // namespace achilles::domain::topology

@@ -8,7 +8,8 @@
 
 namespace achilles::policy::source {
 
-// What a traversal asks a source: whether it can run batched, Of(rows,
+// Guarantees S answers what a traversal asks a source: whether it can run
+// batched, Of(rows,
 // group) for each group's source index, and InitRow(rows) for where an op's
 // Initialize runs.
 template <typename S>
@@ -18,7 +19,14 @@ concept SourceLike = std::is_empty_v<S> && requires {
 
 // What every source derives from: Initialize at row 0, the base row, unless
 // the source says otherwise. Never used polymorphically.
+// Example: struct SelfSource : BaseSource { ... };
 struct BaseSource {
+  // Where an op's Initialize runs: row 0, the base row, by default.
+  //
+  // Stride: rows per group.
+  // Rows: a count or a topology.
+  // Returns: 0.
+  // Example: std::size_t base = Source::InitRow<8>(rows);
   template <size_t Stride, typename Rows>
   static constexpr size_t InitRow(const Rows& /*rows*/) {
     return 0;

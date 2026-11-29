@@ -41,6 +41,13 @@ namespace achilles::policy::traversal {
 // call with a tree pass and its topology.
 template <
     Direction Dir,
+    // Row groups of one ordering, one call per group with (group, Source's
+    // index for it), forward or backward -- or, scanning, one per (group, real
+    // row of a second layout). A tree, linear, linked, segment, scanning or
+    // pair pass differs only in Source, Range and Scan, all resolved at compile
+    // time. Rows is what the Step hands first after the view: a topology, or a
+    // bare count. Example: RowTraversal<Direction::kForward, 8,
+    // source::ParentSource>
     size_t Stride,
     source::SourceLike Source,
     range::RangeLike Range = range::AllRange,
@@ -49,6 +56,15 @@ template <
       (Stride == 1 || Source::kBatchable) && (Stride == 1 || Scan::kBatchable)
   )
 struct RowTraversal : BaseTraversal<Dir, Stride> {
+  // Walks Range's groups first to last.
+  //
+  // Callable: an OpInvoker.
+  // Rows: a topology or a count.
+  // Rest: whatever else the Step was given, for Scan.
+  // callable: what's called.
+  // rows: what's walked.
+  // rest: the rest.
+  // Example: TreeTraversal<kForward, 8>::Apply(invoker, topology);
   template <typename Callable, typename Rows, typename... Rest>
     requires(Dir == Direction::kForward)
   static constexpr void Apply(
@@ -62,6 +78,15 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
     }
   }
 
+  // Walks Range's groups last to first.
+  //
+  // Callable: an OpInvoker.
+  // Rows: a topology or a count.
+  // Rest: whatever else the Step was given, for Scan.
+  // callable: what's called.
+  // rows: what's walked.
+  // rest: the rest.
+  // Example: TreeTraversal<kBackward, 8>::Apply(invoker, topology);
   template <typename Callable, typename Rows, typename... Rest>
     requires(Dir == Direction::kBackward)
   static constexpr void Apply(
@@ -75,6 +100,16 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
     }
   }
 
+  // Runs the Op's Initialize at Source's init row, unless there's nothing to
+  // walk or Scan has no work.
+  //
+  // Callable: an OpInvoker with Initialize.
+  // Rows: a topology or a count.
+  // Rest: whatever else the Step was given, for Scan.
+  // callable: what's initialized.
+  // rows: what's walked.
+  // rest: the rest.
+  // Example: TreeTraversal<kForward, 8>::InitOp(invoker, topology);
   template <typename Callable, typename Rows, typename... Rest>
   static constexpr void InitOp(
       const Callable& callable, const Rows& rows, const Rest&... rest
@@ -87,14 +122,12 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
   }
 };
 
-// Each joint after its parent (forward) or before it (backward), handed
-// that parent's group as ArgIndex::kParent.
+// Each joint after its parent (forward) or before it (backward), handed its
+// parent's group as ArgIndex::kParent.
 template <Direction Dir, size_t Stride>
 using TreeTraversal = RowTraversal<Dir, Stride, source::ParentSource>;
 
-// Every row on its own, handed itself as the source -- so a parentless
-// field (the only kind that makes sense here) reads/writes itself either
-// way.
+// Every row on its own, handed itself as the source.
 template <Direction Dir, size_t Stride>
 using LinearTraversal = RowTraversal<Dir, Stride, source::SelfSource>;
 
@@ -103,21 +136,22 @@ using LinkedTraversal =
     RowTraversal<Direction::kForward, 1, source::LinkSource>;
 
 // Only segment K's rows, forward, each handed its source -- by default its
-// link (ArgIndex::kLink) -- so a pass can run an Op written for one list's
-// entries over exactly those rows.
+// link -- so an Op written for one list's entries runs over exactly those.
 template <size_t K, typename Source = source::LinkSource>
 using SegmentTraversal =
     RowTraversal<Direction::kForward, 1, Source, range::SegmentRange<K>>;
 
-// The per-segment traversals SegmentOps (algorithm_step.hpp) builds passes
-// from, by segment index: each row of segment K handed its link or itself,
-// or paired against every real row of a second layout (RowScan).
+// Segment K's rows, each handed its link: what SegmentOps builds a list's
+// passes from.
 template <size_t K>
 using LinkedSegmentTraversal = SegmentTraversal<K, source::LinkSource>;
 
+// Segment K's rows, each handed itself.
 template <size_t K>
 using SelfSegmentTraversal = SegmentTraversal<K, source::SelfSource>;
 
+// Segment K's rows, each handed its link and paired with every real row of a
+// second layout (RowScan).
 template <size_t K>
 using LinkedSegmentScanTraversal = RowTraversal<
     Direction::kForward,
@@ -126,12 +160,16 @@ using LinkedSegmentScanTraversal = RowTraversal<
     range::SegmentRange<K>,
     scan::RowScan>;
 
+// A scalar tree walk, parents first.
 using ForwardTreeTraversal = TreeTraversal<Direction::kForward, 1>;
 
+// A scalar tree walk, children first.
 using BackwardTreeTraversal = TreeTraversal<Direction::kBackward, 1>;
 
+// A scalar walk over every row, first to last.
 using ForwardLinearTraversal = LinearTraversal<Direction::kForward, 1>;
 
+// A scalar walk over every row, last to first.
 using BackwardLinearTraversal = LinearTraversal<Direction::kBackward, 1>;
 
 static_assert(

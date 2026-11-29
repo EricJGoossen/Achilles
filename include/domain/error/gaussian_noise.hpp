@@ -20,13 +20,26 @@ namespace achilles::domain::error {
 // sqrt(Hz) -- the datasheet figure -- so a sample's standard deviation is
 // density / sqrt(dt): sampling faster sees more noise per sample, the same
 // noise power overall.
+// Example: auto v = GaussianNoise<float>::Apply(params, state, rng, dt, value);
 template <ErrorValueLike V>
 struct GaussianNoise {
+  // Its settings; the default is off.
+  // Example: GaussianNoise<float>::Params{.density = 0.01F}
   struct Params {
-    float density = 0.0F;
+    float density = 0.0F;  // the noise density, reading units per sqrt(Hz)
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: value plus noise of sigma density / sqrt(dt).
+  // Example: v = GaussianNoise<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params, State& /*state*/, Rng& rng, float dt, const V& value
   ) {

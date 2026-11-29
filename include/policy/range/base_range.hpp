@@ -10,7 +10,8 @@
 
 namespace achilles::policy::range {
 
-// Which row groups a traversal walks: Begin and End over the rows it's
+// Guarantees R picks which row groups a traversal walks: Begin and End over
+// the rows it's
 // given, in units of Stride-row groups. Checked against a segmented
 // topology, which every range can walk.
 template <typename R>

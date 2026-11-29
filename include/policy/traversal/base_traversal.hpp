@@ -17,44 +17,46 @@
 
 namespace achilles::policy::traversal {
 
-enum class Direction : uint8_t { kForward, kBackward };
+// Which way a traversal walks its rows.
+enum class Direction : uint8_t {
+  kForward,   // first row to last: parents before children
+  kBackward,  // last row to first: children before parents
+};
 
-// What every traversal derives from: its direction and stride. Never used
-// polymorphically: nothing holds or calls one through it.
+// What every traversal derives from: its direction, and its stride -- how
+// many raw rows one step covers: 1 for a scalar Op, a batched Op's lane count
+// otherwise. A topology counts raw rows but a batched View indexes lane
+// groups, so a strided traversal walks Size() / Stride groups and divides
+// each parent by Stride; the ordering pads so a group never straddles two
+// tree positions. Never used polymorphically.
+// Example: struct RowTraversal : BaseTraversal<Dir, Stride> { ... };
 template <Direction Dir, size_t Stride>
 struct BaseTraversal {
-  static constexpr Direction kDirection = Dir;
-  static constexpr size_t kStride = Stride;
+  static constexpr Direction kDirection = Dir;  // which way it walks
+  static constexpr size_t kStride = Stride;     // raw rows per step
 };
 
 namespace detail {
 
-// Satisfies both shapes a traversal's second argument can take: a
-// Topology-like object (Size() + operator[]) for TreeTraversal, and a bare
-// size_t (via the implicit conversion) for LinearTraversal -- so a single
-// requires-block in TraversalLike below can probe either kind of traversal
-// without knowing up front which one T is.
+// Stands in for both shapes a traversal's rows can take -- a topology (Size()
+// and operator[]) or a bare count -- so TraversalLike can probe any traversal
+// without knowing which it is.
+// Example: requires(detail::TraversalProbe rows) { T::Apply(callable, rows); }
 struct TraversalProbe {
-  size_t Size() const { return 0; }
-  size_t operator[](size_t) const { return 0; }
-  size_t SegmentBegin(size_t) const { return 0; }
-  size_t SegmentEnd(size_t) const { return 0; }
-  explicit operator size_t() const { return 0; }
+  size_t Size() const { return 0; }                // a topology's
+  size_t operator[](size_t) const { return 0; }    // a topology's
+  size_t SegmentBegin(size_t) const { return 0; }  // a segmented one's
+  size_t SegmentEnd(size_t) const { return 0; }    // a segmented one's
+  explicit operator size_t() const { return 0; }   // a bare count's
 };
 
 }  // namespace detail
 
-// A traversal op's counterpart to OpLike: default-constructible, exposing
-// the same `kDirection` metadata every traversal op carries, and providing
-// static `Apply`/`InitOp` entry points shaped like the traversals
-// below -- Apply drives a callable over every (target, source) index pair
-// (forward or backward; source is a parent group, the target itself, or a
-// policy::indexing::BroadcastIndex row, depending on the traversal),
-// InitOp calls the callable once, with just the single base-row index, for
-// whichever Op::Initialize a pass's OpInvoker exposes (see OpHasInit/OpInvoker
-// in engine/spec/op_contract.hpp and engine/op_invoker/op_invoker.hpp -- not
-// every Op has one, so RunPass in algorithm_step.hpp only calls InitOp when it
-// does).
+// Guarantees T is a traversal: default-constructible, with a kDirection, a
+// static Apply driving a callable over every (target, source) index pair, and
+// an InitOp calling an Op's Initialize once at the base row. A pass over pairs
+// takes the pair topology after the rows. A traversal is handed everything
+// the Step was, so passes wanting different things share one Step.
 template <typename T>
 concept TraversalLike =
     std::is_default_constructible_v<T> &&
@@ -89,34 +91,5 @@ concept TraversalLike =
            { T::InitOp(callable, topology, pairs) } -> std::same_as<void>;
          }
      ));
-
-// A traversal, shaped like an Op: a stateless callable, default-constructed
-// fresh per use, invoked with the OpInvoker plus *everything* Step (see
-// engine/op_invoker/algorithm_step.hpp) was called with after `view` -- not
-// just the one argument this particular traversal cares about -- so one Step
-// call can mix passes whose traversals want different things (a JointTopology,
-// a bare count, ...) without every pass having to agree on a single shared
-// argument list. `kDirection` mirrors an Op's own static metadata
-// (kInputs/kOutputs): it's how TraversalLike above tells a real traversal
-// apart from an arbitrary type, and it's queryable independent of Apply.
-//
-// Stride is how many consecutive raw rows one traversal step actually
-// covers -- 1 (the default) for a scalar Op, or a batched Op's own T's lane
-// count (util::LaneCountOf<T>()) otherwise. A JointTopology's own Size()/
-// operator[] are always in raw-row units (one entry per real+padding row --
-// see JointLayout::PaddedSize()), but OpInvoker feeds whatever
-// index this traversal hands it straight into View::Load/Store<T>, which
-// for a batched T addresses storage in units of Stride-sized *groups*, not
-// one raw row at a time (see View's own comment on Value/Load: "instance
-// index directly when T is scalar, batch index when T is batched"). So a
-// traversal driving a batched Op must walk Size()/Stride groups, not
-// Size() raw rows, and must divide each raw-row parent value by Stride too
-// -- both rows of a Stride-sized batch group always resolve to the same
-// parent GROUP, since SimAllocator always pads every level's own per-
-// instance block out to a multiple of the widest Stride any hosted field
-// needs (see domain::topology::OrderingPlan::ViewInstanceCount()), so a group
-// never straddles two different tree positions. Stride=1 (every existing scalar
-// caller) makes every division here a no-op, so this is a strictly
-// backward-compatible extension.
 
 }  // namespace achilles::policy::traversal

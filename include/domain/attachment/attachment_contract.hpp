@@ -21,27 +21,41 @@ enum class EffortKind : std::uint8_t;
 
 namespace detail {
 
+// The exact member-function types a kind S's hooks must have, given its
+// inputs: what the concepts below cast each hook to, so a reordered or
+// by-value parameter fails here.
+// Example: static_cast<typename SignaturesOf<S>::ReadFn>(&S::Read)
 template <typename S, typename InputList>
 struct Signatures;
 
+// Signatures for a kind with inputs Inputs...
 template <typename S, typename... Inputs>
 struct Signatures<S, util::TypeList<Inputs...>> {
+  // A sensor's Read(tick, inputs..., state, out).
   using ReadFn =
       void (S::*)(const AttachmentTick&, const typename Inputs::Value&..., typename S::State*, typename S::Output*)
           const;
+  // An actuator's Drive(tick, inputs..., command, state, out).
   using DriveFn =
       void (S::*)(const AttachmentTick&, const typename Inputs::Value&..., typename S::Command*, typename S::State*, typename S::Output*)
           const;
+  // The optional Initialize(tick, state).
   using InitializeFn =
       void (S::*)(const AttachmentTick&, typename S::State*) const;
+  // The optional InitializeOutput(tick, inputs..., out).
   using InitializeOutputFn =
       void (S::*)(const AttachmentTick&, const typename Inputs::Value&..., typename S::Output*)
           const;
 };
 
+// Kind S's signatures, from its own InputList.
 template <typename S>
 using SignaturesOf = Signatures<S, typename S::InputList>;
 
+// The exact type a scanning kind's Observe must have, given its own and its
+// scene's inputs.
+// Example: static_cast<typename SceneSignatures<S, In,
+// Scene>::ObserveFn>(&S::Observe)
 template <typename S, typename InputList, typename SceneList>
 struct SceneSignatures;
 
@@ -50,18 +64,21 @@ struct SceneSignatures<
     S,
     util::TypeList<Inputs...>,
     util::TypeList<SceneIns...>> {
+  // Observe(tick, inputs..., scene values..., state).
   using ObserveFn =
       void (S::*)(const AttachmentTick&, const typename Inputs::Value&..., const typename SceneIns::Value&..., typename S::State*)
           const;
 };
 
+// Guarantees T can be stored whole in the sim's memory: trivially copyable
+// and default-constructible.
 template <typename T>
 concept StorableLike =
     std::is_trivially_copyable_v<T> && std::is_default_constructible_v<T>;
 
-// What every kind has: a name for its .arow list, records it can be stored as
-// (trivially copyable, default-constructible), and its settings: a Params and
-// the kSettings that fill it (domain/setting/setting.hpp).
+// Guarantees what every kind has: a name for its .arow list, records it can
+// be stored as (StorableLike), and its settings: a Params and the kSettings
+// that fill it (domain/setting/setting.hpp).
 template <typename S>
 concept KindLike =
     requires {
@@ -75,10 +92,10 @@ concept KindLike =
 
 }  // namespace detail
 
-// A sensor kind: derives from its own Sensor<S, ...>, reads at least one
-// quantity, and declares Read with exactly the parameter list its declarations
-// imply (reordering or taking by value fails here, not deep inside the
-// generated Op).
+// Guarantees S is a sensor kind: derives from its own Sensor<S, ...>, reads
+// at least one quantity, and declares Read with exactly the parameter list
+// its declarations imply (reordering or taking by value fails here, not deep
+// inside the generated Op).
 template <typename S>
 concept SensorLike =
     requires {
@@ -90,8 +107,8 @@ concept SensorLike =
       static_cast<typename detail::SignaturesOf<S>::ReadFn>(&S::Read);
     };
 
-// An actuator kind: derives from its own Actuator<S, ...>, names its effort,
-// reports it, and declares Drive the same exact way.
+// Guarantees S is an actuator kind: derives from its own Actuator<S, ...>,
+// names its effort, reports it, and declares Drive the same exact way.
 template <typename S>
 concept ActuatorLike =
     requires {
@@ -106,16 +123,17 @@ concept ActuatorLike =
       static_cast<typename detail::SignaturesOf<S>::DriveFn>(&S::Drive);
     };
 
+// Guarantees S is a sensor or actuator kind.
 template <typename S>
 concept AttachmentLike = SensorLike<S> || ActuatorLike<S>;
 
-// The optional Initialize, matched the same exact way.
+// Detects the optional Initialize, matched the same exact way.
 template <typename S>
 concept AttachmentHasInit = AttachmentLike<S> && requires {
   static_cast<typename detail::SignaturesOf<S>::InitializeFn>(&S::Initialize);
 };
 
-// The optional InitializeOutput, matched the same exact way.
+// Detects the optional InitializeOutput, matched the same exact way.
 template <typename S>
 concept AttachmentHasOutputInit = AttachmentLike<S> && requires {
   static_cast<typename detail::SignaturesOf<S>::InitializeOutputFn>(
@@ -123,8 +141,8 @@ concept AttachmentHasOutputInit = AttachmentLike<S> && requires {
   );
 };
 
-// A scanning sensor kind: a SensorLike that declares a Scene and an Observe
-// matching its declarations exactly.
+// Detects a scanning sensor kind: a SensorLike that declares a Scene and an
+// Observe matching its declarations exactly.
 template <typename S>
 concept SensorHasScene =
     SensorLike<S> && requires { typename S::Scene::List; } && requires {

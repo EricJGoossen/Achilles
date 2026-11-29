@@ -32,42 +32,56 @@ namespace achilles::engine::context {
 
 namespace detail {
 
-// Collects FieldOrderingT<EnumT, Traits, F> for every field of one Algorithm
-// into a TypeList -- UsedOrderingsFor below concatenates and de-dups these
-// across a whole Algorithms... pack to find every distinct ordering policy
-// actually in play. Lives here because SimContext needs it to size its own
-// topology tuple below, and SimAllocator -- which already depends on this
-// header -- reuses UsedOrderingsFor rather than keeping a second copy that
-// could silently drift out of sync with it.
+// Declared, never defined: names the TypeList of every field's ordering in one
+// Algorithm, inside decltype. UsedOrderingsFor de-dups these across a pack.
+//
+// EnumT: the field enum.
+// Traits: its field traits.
+// Is: every field's index.
+// Returns: the list type.
+// Example: decltype(CollectFieldOrderings<E, T>(std::make_index_sequence<N>{}))
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 auto CollectFieldOrderings(std::index_sequence<Is...>)
     -> util::TypeList<
         engine::FieldOrderingT<EnumT, Traits, static_cast<EnumT>(Is)>...>;
 
+// An Algorithm's fields' orderings (the specialization below).
 template <typename AlgorithmT>
 struct AlgorithmOrderings;
 
-// A field's buffer group as a TypeList: its group if it's double-buffered,
-// nothing otherwise.
+// A field's buffer group as a TypeList: nothing for a single-buffered field.
+// Example: typename BufferGroupsOf<SingleBuffering>::Type  // TypeList<>
 template <typename Buffering>
 struct BufferGroupsOf {
   using Type = util::TypeList<>;
 };
 
+// A double-buffered field's group.
 template <policy::buffering::GroupBufferedLike Buffering>
 struct BufferGroupsOf<Buffering> {
   using Type = util::TypeList<typename Buffering::BufferGroup>;
 };
 
+// Declared, never defined: names the TypeList of every field's buffer group
+// in one Algorithm.
+//
+// EnumT: the field enum.
+// Traits: its field traits.
+// Is: every field's index.
+// Returns: the list type.
+// Example: decltype(CollectFieldBufferGroups<E,
+// T>(std::make_index_sequence<N>{}))
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 auto CollectFieldBufferGroups(std::index_sequence<Is...>)
     -> util::ConcatT<typename BufferGroupsOf<
         engine::FieldBufferingT<EnumT, Traits, static_cast<EnumT>(Is)>>::
                          Type...>;
 
+// An Algorithm's fields' buffer groups (the specialization below).
 template <typename AlgorithmT>
 struct AlgorithmBufferGroups;
 
+// Every buffer group one Algorithm's fields name.
 template <typename EnumT, template <EnumT> class Traits>
 struct AlgorithmBufferGroups<engine::Algorithm<EnumT, Traits>> {
   using Type = decltype(CollectFieldBufferGroups<EnumT, Traits>(
@@ -75,6 +89,7 @@ struct AlgorithmBufferGroups<engine::Algorithm<EnumT, Traits>> {
   ));
 };
 
+// Every ordering one Algorithm's fields name.
 template <typename EnumT, template <EnumT> class Traits>
 struct AlgorithmOrderings<engine::Algorithm<EnumT, Traits>> {
   using Type = decltype(CollectFieldOrderings<EnumT, Traits>(
@@ -84,86 +99,65 @@ struct AlgorithmOrderings<engine::Algorithm<EnumT, Traits>> {
 
 }  // namespace detail
 
-// Every distinct ordering policy named by any field of any of Algorithms...,
-// de-duplicated -- two algorithms sharing the same policy (e.g. ABA and Euler
-// both naming TopologicalOrdering, see algorithms/euler/euler_data.hpp)
-// collapse to one entry, since TopologyFor<Policy> only ever needs one
-// JointTopology per policy no matter how many fields share it. Public, not
-// detail: both SimContext (to size its own topology tuple below) and
-// SimAllocator (to build the matching real JointTopology values, engine/memory/
-// sim_allocator.hpp) need to name this exact same list.
+// Every distinct ordering any field of Algorithms... names, de-duplicated:
+// fields sharing a policy (ABA and Euler both name TopologicalOrdering) share
+// one topology. Public, since SimContext and SimAllocator must name the same
+// list.
 template <engine::AlgorithmLike... Algorithms>
 using UsedOrderingsFor = util::UniqueT<
     util::ConcatT<typename detail::AlgorithmOrderings<Algorithms>::Type...>>;
 
-// Every distinct buffer group named by any double-buffered field
-// (policy::buffering::DoubleBuffering<Group, Side>) of any of Algorithms... --
-// one parity each, however many fields and algorithms share the group.
+// Every distinct buffer group any double-buffered field of Algorithms...
+// names: one parity each, however many fields share it.
 template <engine::AlgorithmLike... Algorithms>
 using UsedBufferGroupsFor = util::UniqueT<
     util::ConcatT<typename detail::AlgorithmBufferGroups<Algorithms>::Type...>>;
 
-// Group's parity: carved once in the Arena by SimAllocator, so every View
-// over a field in Group, every BufferedScalar handle into one, and every
-// copy of the SimContext all point at the same value.
+// Group's parity: carved once in the arena by SimAllocator, so every View,
+// BufferedScalar and copy of the SimContext points at the same value.
+// Example: std::get<BufferParitySlot<Group>>(parities_).parity->value ^= 1U;
 template <typename Group>
 struct BufferParitySlot {
-  policy::buffering::BufferParity* parity;
+  policy::buffering::BufferParity* parity;  // in the arena
 };
 
-// One JointTopology per distinct ordering policy, wrapped so each entry gets
-// its own distinct tuple-element type even though every wrapped value is the
-// exact same domain::JointTopology type underneath -- std::get<T> needs T to
-// be unique within the tuple, and multiple ordering policies routinely share
-// a JointTopology's shape without being the same policy. View itself never
-// needed a wrapper like this: ViewFactory<EnumT, Traits> already produces a
-// distinct type per Algorithm, so std::tuple<Algorithms::View...> has no
-// such collision to begin with.
-//
-// The topology is the policy's own type (policy::ordering::TopologyOfT): a
-// plain JointTopology for every ordering but a list one, whose rows come in
-// segments.
-//
-// Also carries the policy's JointLayout -- which real (instance, joint)
-// each row holds, and which rows are padding -- for anything that
-// addresses a specific joint after construction. Both are views into the
-// Arena, so the slot stays trivially copyable.
+// One ordering's topology and layout, wrapped so each entry of SimContext's
+// tuple is its own type for std::get, though topologies share a type. Both
+// view the arena, so the slot is trivially copyable.
+// Example: std::get<TopologySlot<TopologicalOrdering>>(topologies_).topology
 template <typename Policy>
 struct TopologySlot {
-  policy::ordering::TopologyOfT<Policy> topology;
-  domain::layout::JointLayout layout;
+  policy::ordering::TopologyOfT<Policy> topology;  // each row's source
+  domain::layout::JointLayout layout;              // each row's joint
 };
 
-// The concrete tuple type SimContext<Algorithms...> stores its parities in
-// -- one BufferParitySlot<Group> per entry of UsedBufferGroupsFor.
+// The tuple SimContext stores its parities in: one BufferParitySlot per used
+// buffer group.
 template <engine::AlgorithmLike... Algorithms>
 using ParityTupleFor = util::ToTupleT<
     util::TransformT<BufferParitySlot, UsedBufferGroupsFor<Algorithms...>>>;
 
-// The concrete tuple type SimContext<Algorithms...> stores its topologies
-// in -- one TopologySlot<Policy> per entry of UsedOrderingsFor<Algorithms...>,
-// in the same order.
+// The tuple SimContext stores its topologies in: one TopologySlot per used
+// ordering, in UsedOrderingsFor order.
 template <engine::AlgorithmLike... Algorithms>
 using TopologyTupleFor = util::ToTupleT<
     util::TransformT<TopologySlot, UsedOrderingsFor<Algorithms...>>>;
 
-// The allocator-built half of what a Step function needs: every hosted
-// Algorithm's own View, plus one JointTopology per distinct ordering policy.
-// Holds its own copies of both -- a tuple of TopologySlot entries plus a tuple
-// of lightweight View handles into Arena memory, both cheap to copy since
-// neither owns the memory it points/refers into -- rather than borrowing
-// SimAllocator's own storage, so a SimContext legitimately outlives the
-// SimAllocator that built it (see SimAllocator::State()/Extract()); the only
-// thing it actually depends on staying alive is the Arena backing the Views
-// and JointTopology instances it holds.
-//
-// Templated on the same Algorithms... pack as the SimAllocator that built
-// it, so ViewFor<ViewT>() and TopologyFor<Policy>() each std::get out of a
-// real tuple at compile time: naming a Policy or a View type the host sim
-// doesn't carry fails to compile here, not at runtime.
+// What a Step works on: every hosted Algorithm's View, one topology and layout
+// per ordering, and every buffer group's parity. Holds its own cheap copies,
+// so it outlives the SimAllocator that built it; only the arena must stay
+// alive. Everything is looked up by type at compile time: naming one the sim
+// doesn't carry fails to compile.
+// Example: auto view = sim_state.ViewFor<ABAView>();
 template <engine::AlgorithmLike... Algorithms>
 class SimContext {
  public:
+  // A context over what SimAllocator built.
+  //
+  // topologies: one per used ordering.
+  // views: one per hosted Algorithm.
+  // parities: one per used buffer group.
+  // Example: SimContext<Algorithms...> context(topologies, views, parities);
   SimContext(
       TopologyTupleFor<Algorithms...> topologies,
       std::tuple<typename Algorithms::View...> views,
@@ -173,78 +167,71 @@ class SimContext {
         views_(std::move(views)),
         parities_(std::move(parities)) {}
 
-  // Keyed by the Policy type itself, via std::get on topologies_ -- a Step
-  // function names its own ordering policy the same way it names its own
-  // View type below (sim_state.template TopologyFor<TopologicalOrdering>()),
-  // rather than having its Topology resolved and handed to it up front.
+  // An ordering's topology, by the ordering's type, as a Step names it.
+  //
+  // Policy: the ordering.
+  // Returns: its topology.
+  // Example: const auto& rows = sim_state.TopologyFor<TopologicalOrdering>();
   template <policy::layout::LayoutPolicyLike Policy>
   const policy::ordering::TopologyOfT<Policy>& TopologyFor() const {
     return std::get<TopologySlot<Policy>>(topologies_).topology;
   }
 
-  // Where the same ordering policy placed each joint -- see TopologySlot.
+  // Where an ordering placed each joint.
+  //
+  // Policy: the ordering.
+  // Returns: its layout.
+  // Example: auto row = sim.LayoutFor<TopologicalOrdering>().ToSorted(i, j);
   template <policy::layout::LayoutPolicyLike Policy>
   const domain::layout::JointLayout& LayoutFor() const {
     return std::get<TopologySlot<Policy>>(topologies_).layout;
   }
 
-  // The original, Algorithm-keyed overload -- kept for existing external
-  // callers that only ever have the whole AlgorithmT in hand and shouldn't
-  // have to also know its View type by name (SimAllocator::ViewFor,
-  // interface::Simulation::ViewFor, and every test that reaches a View
-  // through one of those). Just resolves A::View and hands off to the
-  // View-keyed overload below.
+  // An Algorithm's View, by the Algorithm: for a caller holding the Algorithm
+  // rather than its View type.
+  //
+  // A: the hosted Algorithm.
+  // Returns: its View.
+  // Example: auto view = sim.ViewFor<ABAAlgorithm>();
   template <engine::AlgorithmLike A>
   typename A::View ViewFor() const {
     return ViewFor<typename A::View>();
   }
 
-  // Keyed by the View type itself, via std::get on views_ -- mirrors
-  // TopologyFor<Policy> above being keyed by the Policy type, so a Step
-  // function can name its own View the same way it already names its own
-  // Policy, rather than having its View resolved and handed to it up front.
-  // Constrained to !AlgorithmLike<ViewT> purely to stay unambiguous against
-  // the overload above -- a View type is never itself AlgorithmLike (it has
-  // no ::Enum/::View), so every real call resolves to exactly one
-  // overload.
+  // A View, by its own type, as a Step names it. Constrained away from
+  // AlgorithmLike so the two overloads never collide.
+  //
+  // ViewT: a hosted View type.
+  // Returns: the View.
+  // Example: auto view = sim_state.ViewFor<ABAView>();
   template <typename ViewT>
     requires(!engine::AlgorithmLike<ViewT>)
   ViewT ViewFor() const {
     return std::get<ViewT>(views_);
   }
 
-  // Swaps Group's halves (policy::buffering::DoubleBuffering): every field in
-  // Group reads the half it was writing, and vice versa. One flip covers every
-  // View over the group, including copies of this context or of its Views
-  // taken earlier, since they all point at the same parity. A Step flips
-  // its own groups before its passes; what the new write half starts from
-  // is up to those passes. Naming a group no hosted field is in fails to
-  // compile.
+  // Swaps Group's halves: every field in Group reads the half it was writing.
+  // One flip covers every View over the group, copies included. A Step flips
+  // its own groups before its passes.
+  //
+  // Group: a used buffer group.
+  // Example: sim_state.FlipParity<JointTorqueSlot>();
   template <typename Group>
   void FlipParity() const {
     std::get<BufferParitySlot<Group>>(parities_).parity->value ^= 1U;
   }
 
-  // Runs every Step in StepList (a util::TypeList of StepLike types, see
-  // engine/algorithm.hpp) exactly once, left to right, passing
-  // along this same context, `config` -- whatever caller-supplied,
-  // whole-simulation config value a real Step actually reads (see
-  // interface::SimConfig), left as a template parameter here so
-  // the engine never has to name a concrete config type -- and `dt`, the
-  // tick's own timestep. One shared shape (SimContext, Config, dt) for every
-  // Step::Step, regardless of whether it uses all of it: state only some
-  // Steps would receive is exactly the kind of ambient global that's easy to
-  // wire wrong silently.
+  // Runs every Step in StepList once, left to right, each with this context,
+  // `config` and `dt`. The list is the caller's: hosting an Algorithm and
+  // stepping it are separate decisions, and one tick can step a Step several
+  // times (algorithms/step_lists.hpp).
   //
-  // The list is named by the caller rather than implied by Algorithms...:
-  // hosting an Algorithm (carving its memory) and stepping it are separate
-  // decisions. A sim hosts several alternative integrators side by side and
-  // steps exactly one of them, and one integrator's tick can step the same
-  // Step several times (see algorithms/registry.hpp).
-  //
-  // The templated lambda only exists to unpack StepList's elements into a
-  // pack the fold below can expand -- a pack can only be deduced by
-  // matching against TypeList<Steps...>.
+  // StepList: a util::TypeList of StepLike types.
+  // Config: the whole-sim config type (interface::SimConfig).
+  // DtT: the timestep's type.
+  // dt: the tick's length, in s.
+  // config: the sim's config.
+  // Example: context.Step<algorithms::SemiImplicitEuler>(dt, config);
   template <typename StepList, typename Config, std::floating_point DtT>
   void Step(DtT dt, const Config& config) const {
     [&]<spec::StepLike... Steps>(util::TypeList<Steps...> /*step_list*/) {
@@ -261,49 +248,39 @@ class SimContext {
   }
 
  private:
-  TopologyTupleFor<Algorithms...> topologies_;
-  std::tuple<typename Algorithms::View...> views_;
-  ParityTupleFor<Algorithms...> parities_;
+  TopologyTupleFor<Algorithms...> topologies_;      // one per ordering
+  std::tuple<typename Algorithms::View...> views_;  // one per Algorithm
+  ParityTupleFor<Algorithms...> parities_;          // one per buffer group
 };
 
-// Nominal (not duck-typed) check that SimStateT is actually some
-// SimContext<Algorithms...>. It can't be probed structurally: TopologyFor
-// and ViewFor are std::get on real tuples, so no single stand-in Policy or
-// ViewT compiles against every SimContext<...> (not even SimContext<>,
-// whose tuples are empty).
-//
-// It doesn't require a Step function to name the Algorithms... pack (it
-// matches any pack, via the partial specialization below), so a step stays
-// decoupled from the rest of the sim, as ABAStep's comment describes. It
-// catches the wrong object entirely (sim_config where sim.SimContext() was
-// meant) with a clean "constraint not satisfied" error at Step's own
-// template parameter, rather than a cascade from inside Step's body. Which
-// View or Policy is missing is only caught where ViewFor or TopologyFor is
-// called.
+// Whether T is some SimContext<Algorithms...>: false here, true below.
 template <typename T>
 struct IsSimContext : std::false_type {};
 
+// Any SimContext.
 template <engine::AlgorithmLike... Algorithms>
 struct IsSimContext<SimContext<Algorithms...>> : std::true_type {};
 
+// Guarantees T is some SimContext<Algorithms...>, nominally: it can't be
+// probed structurally, since TopologyFor and ViewFor are std::get on real
+// tuples. A Step needn't name the pack, so it stays decoupled, and passing the
+// wrong object fails cleanly at Step's own parameter.
 template <typename T>
 concept SimContextLike = IsSimContext<T>::value;
 
-// Builds SimContext<Algorithms...> from a util::TypeList<Algorithms...>
-// instead of a caller restating the pack -- same shape as, and for the same
-// reason as, allocation::SimAllocatorFor (engine/allocation/sim_allocator.hpp):
-// registries like algorithms::RegisteredAlgorithms hand out a TypeList, and
-// a caller storing a SimContext (e.g. interface::Simulation, past
-// SimAllocator::State()) needs to name its type the same
-// TypeList-unwrapped way.
+// SimContext<Algorithms...> from a util::TypeList<Algorithms...>, as
+// registries hand them out (allocation::SimAllocatorFor likewise).
+// Example: using Context = SimContextForT<RegisteredAlgorithms>;
 template <typename List>
 struct SimContextFor;
 
+// The SimContext of one TypeList.
 template <engine::AlgorithmLike... Algorithms>
 struct SimContextFor<util::TypeList<Algorithms...>> {
   using Type = SimContext<Algorithms...>;
 };
 
+// The SimContext of a TypeList of Algorithms (SimContextFor).
 template <typename List>
 using SimContextForT = typename SimContextFor<List>::Type;
 

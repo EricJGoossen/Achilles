@@ -11,10 +11,10 @@
 
 namespace achilles::domain::geometry {
 
-// The points start + t (end - start), t in [0, 1]. A capsule's inner shape,
-// a box's edge, a clipped piece of either -- and, when start == end, a
-// single point, which every query here still answers without a special
-// case.
+// The points start + t (end - start), t in [0, 1]: a capsule's inner shape, a
+// box's edge, a clipped piece of either. With start == end it's a point,
+// which every query still answers without a special case.
+// Example: Segment<float> edge(a, b);
 template <util::ArithmeticLike T>
 class Segment {
   using Vector3 = math::Vector3<T>;
@@ -22,6 +22,11 @@ class Segment {
  public:
   using ScalarType = T;
 
+  // A segment between two points.
+  //
+  // start: the point at t = 0.
+  // end: the point at t = 1.
+  // Example: Segment<float> edge(a, b);
   constexpr Segment(const Vector3& start, const Vector3& end)
       : start_(start), end_(end) {}
 
@@ -29,15 +34,21 @@ class Segment {
   constexpr const Vector3& Start() const { return start_; }
   constexpr const Vector3& End() const { return end_; }
   constexpr Vector3 Direction() const { return end_ - start_; }
-  // start + t (end - start)
+  // The point at parameter `t`.
+  //
+  // t: in [0, 1] for a point on the segment.
+  // Returns: start + t (end - start).
+  // Example: auto mid = edge.At(T(0.5F));
   constexpr Vector3 At(const T& t) const { return start_ + Direction() * t; }
 
-  // Geometry
-  // The closest points of this segment and `other` (on this, on other).
-  // s from the unclamped optimum, t from s, then s again from the clamped
-  // t -- each a clamp, so no case split on which end binds; parallel
-  // segments start from s = 0, and a degenerate (point) segment's own
-  // parameter is simply irrelevant to where it lands.
+  // The closest points of this segment and `other`, branch-free: s from the
+  // unclamped optimum, t from s, then s again from the clamped t -- each a
+  // clamp, so no case split on which end binds. Parallel segments start from
+  // s = 0.
+  //
+  // other: the other segment.
+  // Returns: the point on this, then the point on `other`.
+  // Example: auto [p, q] = a.ClosestPoints(b);
   constexpr std::pair<Vector3, Vector3> ClosestPoints(const Segment& other
   ) const {
     constexpr float kEpsilon = 1e-12F;
@@ -73,8 +84,8 @@ class Segment {
   }
 
  private:
-  Vector3 start_;
-  Vector3 end_;
+  Vector3 start_;  // the point at t = 0
+  Vector3 end_;    // the point at t = 1
 };
 
 }  // namespace achilles::domain::geometry

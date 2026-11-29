@@ -35,75 +35,18 @@
 
 namespace achilles::algorithms::broad_phase {
 
-// Per-body group membership/filter bits, one ActivationMask per lane.
+// A body's collision groups, or the groups it collides with: one bit per
+// group, per lane.
 using CollisionGroupMask = math::
     ActivationMask<util::MaskStorageFor<MathematicalT>, kCollisionGroupCount>;
 
-// Every body carries one collision shape, and the broad phase derives a
-// world-axis-aligned bound from it each tick that a pair pass can overlap-
-// test with nothing but per-axis compares. It's the first of two collision
-// Algorithms: the narrow phase (narrow_phase/narrow_phase_data.hpp) runs
-// right after it and turns the candidate pairs it ends on into contacts,
-// reading this phase's shape, world shape pose and kBoundsOverlap through
-// SharedAs slots (shared_slots.hpp) -- the same memory, nothing copied.
-//
-// The shape is a sphere-swept box -- a box with every point of its surface
-// pushed out by a radius, i.e. the set of points within kCollisionRadius of
-// the inner box kCollisionExtents. That one type covers a sphere (zero
-// extents), a capsule (one nonzero extent), a box (zero radius) and a
-// rounded box, so the narrow phase has exactly one shape pair to handle and
-// never branches on shape type. kCollisionPose places the shape's own frame
-// in the body's, so a capsule can lie along any axis and a link's geometry
-// needn't be centred on its joint. All four are static scene data,
-// set once at load time.
-//
-// More shape types later each bring their own shape fields and their own
-// bound Op writing the same kWorldBoundCenter/kWorldBoundExtents (see
-// ComputeSweptBoxBoundsOp, broad_phase_ops.hpp) -- the pair test only ever
-// reads the bound, so nothing downstream of it changes per type.
-//
-// Center + half-extents rather than min/max corners: the shape maps onto its
-// world bound with one rotate (center) and one |R| product (extents), and the
-// pair test |c_a - c_b| <= h_a + h_b is a per-axis compare either way. The
-// radius isn't rotated at all -- the swept sphere looks the same from every
-// direction -- so the bound stays as tight as the inner box's own.
-//
-// kCollisionMargin is MuJoCo's geom margin: it inflates the world bound on
-// every axis, so a pair becomes a candidate once its bounds come within
-// that distance, not only once they touch -- catching a pair a tick early
-// rather than after it's already interpenetrated. (MuJoCo's `gap`, which
-// decides whether such a not-yet-touching contact produces force, belongs
-// to the contact solver and has no broad-phase meaning.)
-//
-// A body that gives none of these in the scene reads the zero-fill
-// default: zero extents, radius and margin -- a point at its body origin --
-// and a zero kCollisionPose, whose rotation part is read as identity (see
-// ComputeSweptBoxBoundsOp), so the shape just sits on the body frame. That's
-// the same "absent data reads as an inert default" convention the attachments'
-// kVisualExtents follows (attachment_data.hpp); such a body also has no
-// kCollisionGroup, so it never collides anyway.
-//
-// Which pairs are even allowed to collide is per-body data too, Bullet-
-// style: kCollisionGroup is the set of groups a body belongs to,
-// kCollisionMask the set of groups it collides with, and a pair (a, b) is
-// tested only when each one's group intersects the other's mask -- two ANDs
-// per lane, no branch. A padding row (or a body the scene gives no
-// "collision_group") reads Zero() and so never collides with anything.
-//
-// Groups and masks never change, so the pairs they rule out are dropped
-// once, before the first tick: the pair test runs over CollisionPairs
-// (row_sets/collision_pairs.hpp), one row per pair of bodies that can collide,
-// not every pair of rows. Its lanes are distinct, non-parent/child pairs with
-// the partner row above the source row (policy::scan::PairStructure), and
-// the pair test ANDs that in, still without a branch -- dropping a
-// parent/child pair, which always touches at the joint it shares (MuJoCo's
-// filterparent), a body paired with itself, the duplicate half of every
-// pair, and every pair the filter rules out.
-//
-// The result, kBoundsOverlap, is one LaneMask word per lane group of
-// CollisionPairs (policy::indexing::GroupIndexing): bit t set when lane t's
-// pair both passes the filter and overlaps. Every set bit is a real,
-// distinct candidate pair with partner row > source row.
+// The broad phase's fields: the first collision Algorithm. Each tick it bounds
+// every body's one shape, a sphere-swept box (a sphere, capsule, box or
+// rounded box), with a world-axis-aligned box as center and half-extents, and
+// marks which candidate pairs' bounds overlap. The narrow phase reads its
+// shape, world shape pose and kBoundsOverlap through shared slots. A body
+// giving no shape is a point at its origin with no groups, so it never
+// collides.
 enum class BroadPhaseField : uint8_t {
   // --- Model/kinematic inputs ---
   kWorldTransform,    // x_world -- ABA's own kWorldTransform, read-only here
@@ -124,15 +67,15 @@ enum class BroadPhaseField : uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<BroadPhaseField>);
 
+// How each BroadPhaseField is stored (the specializations below). Every body
+// field shares ABA's TopologicalOrdering, so row i of each refers to the same
+// joint.
+// Example: BroadPhaseFieldTraits<BroadPhaseField::kBoundsOverlap>::Indexing
 template <BroadPhaseField F>
 struct BroadPhaseFieldTraits;
 
-// Every BroadPhaseField binds Ordering = TopologicalOrdering, matching ABA's
-// own choice for kWorldTransform (aba_data.hpp): a View addresses
-// every one of its fields by the same sorted row index, so every field has
-// to share the ordering policy that produced that numbering, or row i of
-// kCollisionExtents and row i of kWorldTransform could silently refer to two
-// different joints.
+// x_world: ABA's kWorldTransform block, never written here.
+// Example: auto x_world = view.Field<BroadPhaseField::kWorldTransform>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldTransform> {
   // SharedAs = WorldTransformSlot so this is ABA's own kWorldTransform
@@ -143,6 +86,9 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kWorldTransform> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// x_shape, loaded: places the shape in the body, so a capsule can lie along
+// any axis. Zero when absent, read as identity.
+// Example: auto x_shape = view.Field<BroadPhaseField::kCollisionPose>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionPose> {
   using Assembler = TransformAssembler<ScalarOperationT>;
@@ -151,6 +97,8 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionPose> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_pose";
 };
+// h, loaded: the inner box's half-extents.
+// Example: auto h = view.Field<BroadPhaseField::kCollisionExtents>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionExtents> {
   using Assembler = Vector3Assembler<ScalarOperationT>;
@@ -159,6 +107,8 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionExtents> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_extents";
 };
+// r, loaded: the sweep radius around the inner box.
+// Example: auto r = view.Field<BroadPhaseField::kCollisionRadius>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionRadius> {
   using Assembler = ScalarAssembler<ScalarOperationT>;
@@ -167,6 +117,9 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionRadius> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_radius";
 };
+// MuJoCo's geom margin, loaded: inflates the bound, so a pair becomes a
+// candidate before it touches.
+// Example: auto m = view.Field<BroadPhaseField::kCollisionMargin>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMargin> {
   using Assembler = ScalarAssembler<ScalarOperationT>;
@@ -175,6 +128,9 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMargin> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_margin";
 };
+// The groups a body belongs to, loaded. A pair is tested only when each one's
+// group meets the other's mask; a body with none never collides.
+// Example: auto group = view.Field<BroadPhaseField::kCollisionGroup>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionGroup> {
   using Assembler = ActivationMaskAssembler<kCollisionGroupCount>;
@@ -183,6 +139,8 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionGroup> {
   static constexpr std::string_view kName =
       row_sets::CollisionMaskFields::kGroup;
 };
+// The groups a body collides with, loaded.
+// Example: auto mask = view.Field<BroadPhaseField::kCollisionMask>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMask> {
   using Assembler = ActivationMaskAssembler<kCollisionGroupCount>;
@@ -191,6 +149,8 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMask> {
   static constexpr std::string_view kName =
       row_sets::CollisionMaskFields::kMask;
 };
+// x_world x_shape, shared with the narrow phase so it needn't recompose it.
+// Example: auto x = view.Field<BroadPhaseField::kWorldShapePose>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldShapePose> {
   using Assembler = TransformAssembler<ScalarOperationT>;
@@ -198,18 +158,26 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kWorldShapePose> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// The bound's center, private.
+// Example: auto c = view.Field<BroadPhaseField::kWorldBoundCenter>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldBoundCenter> {
   using Assembler = Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// The bound's half-extents, private.
+// Example: auto h_world = view.Field<BroadPhaseField::kWorldBoundExtents>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldBoundExtents> {
   using Assembler = Vector3Assembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// One LaneMask word per lane group of CollisionPairs (GroupIndexing): bit t
+// set when lane t's pair passes the filter and overlaps. Shared with the
+// narrow phase.
+// Example: auto overlap = view.Field<BroadPhaseField::kBoundsOverlap>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kBoundsOverlap> {
   using Assembler = ActivationMaskAssembler<kLanes>;
@@ -221,13 +189,16 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kBoundsOverlap> {
 static_assert(engine::spec::
                   FieldTraitsLike<BroadPhaseField, BroadPhaseFieldTraits>);
 
+// The broad phase's View.
 using BroadPhaseView =
     engine::view::ViewFactory<BroadPhaseField, BroadPhaseFieldTraits>;
 static_assert(engine::spec::ViewLike<BroadPhaseView, BroadPhaseField>);
 
+// The topology the broad phase's body rows follow.
 using BroadPhaseTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<BroadPhaseTopology>);
 
+// The broad phase, as hosted (registry.hpp).
 using BroadPhaseAlgorithm =
     engine::Algorithm<BroadPhaseField, BroadPhaseFieldTraits>;
 static_assert(engine::AlgorithmLike<BroadPhaseAlgorithm>);

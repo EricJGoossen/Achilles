@@ -22,18 +22,31 @@ namespace achilles::domain::error {
 
 // What the mechanism takes out of an effort on its way to the load: friction,
 // then the transmission's loss. Every stage defaults to off.
+// Example: auto v = LossModel::Apply(params, state, rng, dt, rate, value);
 struct LossModel {
+  // Its settings: every stage defaults to off.
+  // Example: LossModel::Params{.viscous = {.coefficient = 0.01F}}
   struct Params {
-    ViscousFriction::Params viscous{};
-    CoulombFriction::Params coulomb{};
-    TransmissionLoss::Params transmission{};
+    ViscousFriction::Params viscous{};  // drag proportional to rate
+    CoulombFriction::Params coulomb{};  // constant drag against the motion
+    TransmissionLoss::Params transmission{};  // the transmission's loss
   };
+  // What it keeps between samples: each stage's own state.
   struct State {
-    ViscousFriction::State viscous{};
-    CoulombFriction::State coulomb{};
-    TransmissionLoss::State transmission{};
+    ViscousFriction::State viscous{};        // drag proportional to rate
+    CoulombFriction::State coulomb{};        // constant drag against the motion
+    TransmissionLoss::State transmission{};  // the transmission's loss
   };
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // rate: the actuator's rate along its axis: rad/s for a torque, m/s for a
+  // force. value: the value coming in. Returns: the effort that reaches the
+  // load. Example: v = LossModel::Apply(params, state, rng, dt, rate, v);
   static float Apply(
       const Params& params,
       State& state,

@@ -21,19 +21,24 @@
 
 namespace achilles::algorithms::joint_limit {
 
-// Runs the joint-limit detector for a single archetype: one pass of
-// DetectJointLimitOp over this Step's own JointLimitView. Each joint's rows
-// depend only on its own q, so a LinearTraversal, like the broad phase's
-// bounds pass, over the same TopologicalOrdering topology.
-//
-// `sim_config` and `dt` are both unused: like the rest of the collision
-// pipeline, it's a pure function of this tick's pose.
+// Runs DetectJointLimitOp over every joint. Each joint's rows depend only on
+// its own q, so the walk is linear over TopologicalOrdering's topology. A pure
+// function of this tick's pose, like the rest of the collision pipeline.
+// Example: JointLimitStep::Step(sim_state, config, dt);
 struct JointLimitStep {
   using FieldEnum = JointLimitField;
 
+  // Every row, forward, kLanes at a time.
   using LinearBatched = policy::traversal::
       LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
+  // Detects every joint's limits.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: unused.
+  // dt: unused.
+  // Example: JointLimitStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt

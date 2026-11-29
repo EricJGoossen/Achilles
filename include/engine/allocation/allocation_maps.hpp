@@ -54,32 +54,33 @@ using domain::archetype::Archetype;
 
 namespace detail {
 
-// One OrderingPlan per distinct ordering policy actually named by some
-// field of some hosted Algorithm, keyed by SlotId<Policy>() -- the same
-// "distinct link-time address per type" trick SlotId already uses for
-// SharedAs tags, reused here since an ordering policy is just another type
-// identity that needs a runtime-comparable key. There is no single
-// program-wide row order: a field's own row order is entirely a function
-// of its own Traits<F>::Ordering (default policy::ordering::LinearOrdering),
-// never of what any other field in the sim happens to want. Scratch: the plans
-// die with the SimAllocator, after BuildTopologies has copied what persists
-// into the Arena.
+// One OrderingPlan per distinct ordering some hosted field names, keyed by
+// SlotId<Policy>(): a distinct address per type. Each field's row order comes
+// from its own Traits<F>::Ordering alone. Scratch: the plans die with the
+// SimAllocator, after BuildTopologies copies what persists into the arena.
 using PlanMap = std::unordered_map<const void*, domain::topology::OrderingPlan>;
 
+// Where one shared slot was carved, and the policies it was carved with, so a
+// second Algorithm naming the slot can be checked against the first.
+// Example: SlotRecord{base, bytes, alignment, lanes, ordering_id, ...}
 struct SlotRecord {
-  std::byte* base = nullptr;
-  std::size_t block_bytes = 0;
-  std::size_t alignment = 0;
-  std::size_t lane_count = 0;
-  const void* ordering_id = nullptr;
-  const void* indexing_id = nullptr;
-  const void* buffering_id = nullptr;
+  std::byte* base = nullptr;           // the block, in the arena
+  std::size_t block_bytes = 0;         // its size, in bytes
+  std::size_t alignment = 0;           // its alignment, in bytes
+  std::size_t lane_count = 0;          // lanes per row
+  const void* ordering_id = nullptr;   // SlotId of its ordering
+  const void* indexing_id = nullptr;   // SlotId of its indexing
+  const void* buffering_id = nullptr;  // SlotId of its buffer storage
 };
+// Every shared slot carved so far, keyed by its tag's SlotId.
 using SlotMap = std::unordered_map<const void*, SlotRecord>;
 
-// The parity a field's View reads: none for a single-buffered field, its
-// group's for a double-buffered one -- looked up by group in the parities
-// SimAllocator carved before any View (see context::ParityTupleFor).
+// The parity a field's View reads: none for a single-buffered field.
+//
+// Buffering: the field's buffering.
+// ParityTuple: SimContext's parity tuple.
+// Returns: nullptr.
+// Example: detail::ParityFor<SingleBuffering>(parities)
 template <
     policy::buffering::BufferingPolicyLike Buffering,
     typename ParityTuple>
@@ -89,6 +90,14 @@ ParityFor(const ParityTuple& /*parities*/) {
   return nullptr;
 }
 
+// The parity a double-buffered field's View reads: its group's, carved before
+// any View (context::ParityTupleFor).
+//
+// Buffering: the field's buffering.
+// ParityTuple: SimContext's parity tuple.
+// parities: the carved parities.
+// Returns: the group's parity.
+// Example: detail::ParityFor<Buffering>(parities)
 template <policy::buffering::GroupBufferedLike Buffering, typename ParityTuple>
 const policy::buffering::BufferParity* ParityFor(const ParityTuple& parities) {
   return std::get<context::BufferParitySlot<typename Buffering::BufferGroup>>(

@@ -23,6 +23,7 @@
 
 namespace achilles::algorithms::euler {
 
+// Euler's fields, all ABA's own blocks.
 enum class EulerField : uint8_t {
   // --- Model/kinematic inputs ---
   kJointSubspace,      // S
@@ -34,15 +35,17 @@ enum class EulerField : uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<EulerField>);
 
+// How each EulerField is stored (the specializations below). Every field is
+// ABA's own block, shared through its slot, so the kick reads the qdd ABA just
+// solved and the position update moves the q ABA reads next.
+// Example: EulerFieldTraits<EulerField::kJointVelocity>::SharedAs
 template <EulerField F>
 struct EulerFieldTraits;
 
-// Every field is ABA's own block, shared through its slot, so the kick reads
-// the qdd ABA just solved and the position update moves the q ABA reads next.
+// S: ABA's kJointSubspace block (aba_data.hpp).
+// Example: auto S = view.Field<EulerField::kJointSubspace>();
 template <>
 struct EulerFieldTraits<EulerField::kJointSubspace> {
-  // SharedAs = JointSubspaceSlot so this is ABA's own kJointSubspace
-  // block (aba_data.hpp), not a private, unconnected copy.
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
@@ -50,11 +53,10 @@ struct EulerFieldTraits<EulerField::kJointSubspace> {
   static constexpr std::string_view kName = "joint_subspace";
 };
 
+// qdd: ABA's kJointAcceleration block, so the qdd ABA solved reaches the kick.
+// Example: auto qdd = view.Field<EulerField::kJointAcceleration>();
 template <>
 struct EulerFieldTraits<EulerField::kJointAcceleration> {
-  // SharedAs = JointAccelerationSlot so this is ABA's own kJointAcceleration
-  // block (aba_data.hpp), not a private, unconnected copy -- otherwise
-  // ABA's computed qdd would never actually reach this Op.
   using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
@@ -62,10 +64,10 @@ struct EulerFieldTraits<EulerField::kJointAcceleration> {
   static constexpr std::string_view kName = "joint_acceleration";
 };
 
+// qd: the block ABA reads and the position update reads after the kick.
+// Example: auto qd = view.Field<EulerField::kJointVelocity>();
 template <>
 struct EulerFieldTraits<EulerField::kJointVelocity> {
-  // SharedAs = JointVelocitySlot so this is the same block ABA reads as
-  // qd and the position update reads, after the kick integrates it.
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;
@@ -73,10 +75,10 @@ struct EulerFieldTraits<EulerField::kJointVelocity> {
   static constexpr std::string_view kName = "joint_velocity";
 };
 
+// q: ABA's kJointPosition block, moved in place.
+// Example: auto q = view.Field<EulerField::kJointPosition>();
 template <>
 struct EulerFieldTraits<EulerField::kJointPosition> {
-  // SharedAs = JointPositionSlot so this Op is mutating ABA's own
-  // kJointPosition block, not a private, unconnected copy.
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using SharedAs = JointPositionSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
@@ -85,9 +87,11 @@ struct EulerFieldTraits<EulerField::kJointPosition> {
 };
 static_assert(engine::spec::FieldTraitsLike<EulerField, EulerFieldTraits>);
 
+// Euler's View.
 using EulerView = engine::view::ViewFactory<EulerField, EulerFieldTraits>;
 static_assert(engine::spec::ViewLike<EulerView, EulerField>);
 
+// Semi-implicit Euler, as hosted (registry.hpp).
 using EulerAlgorithm = engine::Algorithm<EulerField, EulerFieldTraits>;
 static_assert(engine::AlgorithmLike<EulerAlgorithm>);
 

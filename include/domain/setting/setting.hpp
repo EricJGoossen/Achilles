@@ -15,6 +15,12 @@ namespace achilles::domain::setting {
 //                  &TransmissionLoss::Params::efficiency}
 template <typename... Members>
 struct Setting {
+  // A setting named `setting_name` filling the member `members` lead to.
+  //
+  // Members: the member-pointer types, outermost first.
+  // setting_name: its key in the .arow's `config:`.
+  // members: member pointers, each into the last one's type.
+  // Example: Setting{"bias", &Params::bias, &Bias::Params::bias}
   constexpr Setting(std::string_view setting_name, Members... members)
       : name(setting_name), path(members...) {}
 
@@ -32,6 +38,7 @@ struct FlagChoice {
   Value if_set;           // its value when the flag is nonzero
   Value if_unset;         // its value otherwise
 };
+// Deduces a FlagChoice from its fields.
 template <typename Member, typename Value>
 FlagChoice(std::string_view, Member, Value, Value) -> FlagChoice<Member, Value>;
 
@@ -43,6 +50,7 @@ struct MountSetting {
   Member member;  // the pose it fills
   bool inverted;  // whether it keeps the mount's inverse
 };
+// Deduces a MountSetting from its fields.
 template <typename Member>
 MountSetting(Member, bool) -> MountSetting<Member>;
 
@@ -54,6 +62,7 @@ struct SettingGroup {
   std::string_view prefix;  // put before each of its settings' names
   Member member;            // the member its settings fill
 };
+// Deduces a SettingGroup from its fields.
 template <typename Member>
 SettingGroup(std::string_view, Member) -> SettingGroup<Member>;
 

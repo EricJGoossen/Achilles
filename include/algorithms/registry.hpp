@@ -18,24 +18,12 @@
 
 namespace achilles::algorithms {
 
-// Every algorithm the engine hosts, registered once here, so nothing else
-// ever has to restate this pack. Adding an algorithm to the sim is one line
-// here.
-//
-// Hosting is not stepping: this list says what memory exists, and the
-// integrator lists in step_lists.hpp say what one tick runs
-// (SimContext::Step<List>). Every integrator is hosted side by side -- each
-// one's fields are SharedAs-aliased onto ABA's own q/qd/qdd (see
-// shared_slots.hpp), plus whatever private per-tick scratch it needs -- so
-// switching integrators at runtime is just stepping a different list over
-// the same state.
-//
-// The first algorithm naming a SharedAs tag owns that block
-// (SimAllocator::Carve), so each comes before any that reads its slots: ABA
-// first; broad_phase::BroadPhaseAlgorithm before
-// narrow_phase::NarrowPhaseAlgorithm, which reads its shape, world shape
-// pose and candidate bitmask; and the attachments last, since their inputs
-// are the physics' shared slots.
+// Every Algorithm the engine hosts, listed once. Hosting is not stepping: this
+// says what memory exists; step_lists.hpp says what a tick runs. Every
+// integrator is hosted, aliased onto ABA's q, qd and qdd (shared_slots.hpp),
+// so switching integrators steps another list over the same state. The first
+// Algorithm naming a SharedAs tag carves it, so each comes before its readers:
+// ABA first, broad phase before narrow phase, attachments last.
 using RegisteredAlgorithms = util::TypeList<
     aba::ABAAlgorithm,
     euler::EulerAlgorithm,

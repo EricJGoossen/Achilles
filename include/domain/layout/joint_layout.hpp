@@ -10,25 +10,28 @@
 
 namespace achilles::domain::layout {
 
-// Where every joint lives: the twin of JointTopology (who every joint's
-// parent is). Maps a real joint -- its global instance and local joint
-// index -- to the sorted row an ordering policy placed it at, and back. Rows
-// no real joint occupies are padding.
-//
-// A view over three arrays it doesn't own (domain::topology::OrderingPlan
-// builds them; SimAllocator copies them into the sim's Arena), so it's
-// trivially copyable and touches no heap.
+// Where every joint lives, the twin of JointTopology (each row's parent): maps
+// a real joint -- its global instance and local index -- to the sorted row
+// its ordering placed it at, and back. Rows no joint holds are padding. A
+// view over arrays it doesn't own (OrderingPlan builds them; SimAllocator
+// copies them into the arena), so it's trivially copyable.
+// Example: std::size_t row = layout.ToSorted(instance, joint);
 class JointLayout {
  private:
   // Marks a padding row's entry in `joints`.
   static constexpr std::size_t kNoInstance = kNoParent;
 
  public:
-  // `instance_offsets[g]` is where global instance g's joints start in
-  // `sorted_rows` (one entry per instance, plus a final end offset);
-  // `sorted_rows` holds one sorted row per real joint; `joints` holds one
-  // entry per padded row -- the joint at that row, or {kNoInstance,
-  // kNoInstance} for padding.
+  // A layout over the three arrays an ordering plan holds.
+  //
+  // instance_offsets: where each global instance's joints start in
+  //   `sorted_rows`, plus a final end offset.
+  // sorted_rows: one sorted row per real joint.
+  // joints: one entry per padded row: the joint there, or {kNoInstance,
+  //   kNoInstance} for padding.
+  // Requires: instance_offsets ends at sorted_rows.size().
+  // Example: JointLayout layout(plan.instance_offsets, plan.sorted_rows,
+  // plan.joints);
   JointLayout(
       std::span<const std::size_t> instance_offsets,
       std::span<const std::size_t> sorted_rows,
@@ -44,42 +47,61 @@ class JointLayout {
     );
   }
 
-  // Inverses of each other: for every real row, ToSorted of the instance and
-  // joint ToPhysical(row) holds is row.
+  // The row a real joint sits at: ToPhysical's inverse.
+  //
+  // instance: the global instance.
+  // joint: the joint, local to its archetype.
+  // Returns: its sorted row.
+  // Requires: a real instance and joint.
+  // Example: std::size_t row = layout.ToSorted(2, 0);
   std::size_t ToSorted(std::size_t instance, std::size_t joint) const {
     assert(instance + 1 < instance_offsets_.size());
     std::size_t first = instance_offsets_[instance];
     assert(first + joint < instance_offsets_[instance + 1]);
     return sorted_rows_[first + joint];
   }
+  // The joint at `row`, or {kNoInstance, kNoInstance} for padding: ToSorted's
+  // inverse on real rows.
+  //
+  // row: a padded row.
+  // Returns: the joint there.
+  // Example: JointRef joint = layout.ToPhysical(row);
   JointRef ToPhysical(std::size_t row) const { return joints_[row]; }
 
+  // Whether no real joint sits at `row`.
+  //
+  // row: a padded row.
+  // Returns: true for padding.
+  // Example: if (layout.IsPadding(row)) { ... }
   bool IsPadding(std::size_t row) const {
     return joints_[row].instance_index == kNoInstance;
   }
 
-  // Real plus padding rows. Excludes the reserved base row.
+  // Real plus padding rows, excluding the reserved base row.
   std::size_t PaddedSize() const { return joints_.size(); }
 
-  // The row every root instance's root joint (and every padding row)
-  // names as its parent -- one past the last padded row.
+  // The row every root instance's root joint, and every padding row, names as
+  // its parent: one past the last padded row.
   std::size_t BaseRowIndex() const { return PaddedSize(); }
 
+  // How many global instances there are.
   std::size_t InstanceCount() const { return instance_offsets_.size() - 1; }
 
   // Where each instance's joints begin among the sorted entries, then their
-  // total: instance i's are [InstanceOffsets()[i], InstanceOffsets()[i + 1]).
-  // A list ordering numbers list k as instance k with its rows in order, so
-  // for it these are each list's rows -- its segments (see
-  // domain::topology::SegmentedTopology).
+  // total: instance i's are [offsets[i], offsets[i + 1]). A list ordering
+  // numbers list k as instance k, so for it these are its segments
+  // (domain::topology::SegmentedTopology).
+  //
+  // Returns: InstanceCount() + 1 offsets.
+  // Example: auto offsets = layout.InstanceOffsets();
   std::span<const std::size_t> InstanceOffsets() const {
     return instance_offsets_;
   }
 
  private:
-  std::span<const std::size_t> instance_offsets_;
-  std::span<const std::size_t> sorted_rows_;
-  std::span<const JointRef> joints_;
+  std::span<const std::size_t> instance_offsets_;  // per instance, then end
+  std::span<const std::size_t> sorted_rows_;       // per real joint
+  std::span<const JointRef> joints_;               // per padded row
 };
 
 }  // namespace achilles::domain::layout

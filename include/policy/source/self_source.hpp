@@ -10,12 +10,19 @@
 
 namespace achilles::policy::source {
 
-// The row itself -- a pass whose fields all live in one row space reads
-// and writes each row on its own. Driven by a bare row count or anything
-// with a Size(). Initialize runs at row 0.
+// The row itself: a pass whose fields all live in one row space reads and
+// writes each row on its own. Driven by a bare row count or anything with a
+// Size(). Initialize runs at row 0.
+// Example: using Source = SelfSource;
 struct SelfSource : BaseSource {
-  static constexpr bool kBatchable = true;
+  static constexpr bool kBatchable = true;  // runs a lane group at a time
 
+  // A group's source: itself.
+  //
+  // Stride: rows per group.
+  // group: the group.
+  // Returns: group.
+  // Example: SelfSource::Of<8>(rows, group);
   template <size_t Stride, typename Rows>
   static constexpr size_t Of(const Rows& /*rows*/, size_t group) {
     return group;

@@ -13,7 +13,7 @@
 
 namespace achilles::domain::sensing {
 
-// What a kind is written in.
+// What a kind is written in, from the attachment layer.
 using attachment::AttachmentOptions;
 using attachment::AttachmentTick;
 using attachment::NoState;
@@ -21,50 +21,30 @@ using attachment::SceneInputs;
 using attachment::SimInputs;
 namespace quantity = attachment::quantity;
 
-// The base every sensor kind derives from, declaring what it needs:
-//   - Inputs: SimInputs<...> -- quantities of the sim (quantity::JointVelocity
-//     and so on), read in place at the mount joint;
-//   - StateT: persistent per-instance state (a delay line, a drifting bias,
-//     last tick's velocity, ...), trivially copyable; NoState if none;
-//   - OutputT: what one sample is.
-// The derived class itself is the instance's configuration: it's stored,
-// whole, in the sim's own memory, so it must be trivially copyable and
-// default-constructible. It provides
-//
-//   static constexpr std::string_view kListName = "...";  // its .arow name
-//   struct Params { ... };                                // its settings
-//   static constexpr auto kSettings = std::tuple{...};    // their names
+// The base every sensor kind derives from (CRTP), mirroring Actuator. Inputs
+// are the SimInputs it reads at its mount joint; StateT what it keeps between
+// samples (NoState if nothing); OutputT one sample. The derived class is the
+// instance's configuration, stored whole in sim memory, so it's trivially
+// copyable. Read runs only when a sample is due; a scanning kind's Observe
+// runs once per body first. It never names an algorithm: the engine binds
+// each quantity (attachment_bindings.hpp). No virtuals.
+// Example:
+//   static constexpr std::string_view kListName = "...";
+//   struct Params { ... };
+//   static constexpr auto kSettings = std::tuple{...};
 //   static std::optional<std::string> WhyInvalid(const Params&);  // optional
 //   void Read(const AttachmentTick&, const Input&..., StateT*, OutputT*) const;
-//   void Initialize(const AttachmentTick&, StateT*) const;  // optional
+//   void Initialize(const AttachmentTick&, StateT*) const;        // optional
 //   void InitializeOutput(const AttachmentTick&, const Input&...,
-//                         OutputT*) const;                  // optional
-//
-// A scanning kind -- one that looks at every body, not just its own -- also
-// declares
-//
-//   using Scene = SceneInputs<...>;
-//   void Observe(const AttachmentTick&, const Input&..., const SceneInput&...,
-//                StateT*) const;
-//
-// Observe runs, on a tick it samples, once per body (each body's scene
-// values), accumulating into its state; Read then turns that into the reading.
-//
-// A sensor never names the algorithm a quantity comes from: the engine side
-// binds each one (algorithms/attachment_kinds/attachment_bindings.hpp) and
-// hands over its value. Read runs only when a sample is due (see
-// Attachment::Due). Initialize seeds the state from the configuration, at Init
-// and whenever the configuration is replaced; without it the state starts
-// value-initialized. InitializeOutput fills the reading seen before the first
-// sample, once, at Init; without it that reading is value-initialized. Each
-// Input is one of Inputs' Value. Read's parameters are shaped like an Op's:
-// inputs by const reference, then everything written by pointer. Storage and
-// the passes that run it are generated from these declarations
-// (algorithms/attachment). No virtuals: a sensor is only ever called through
-// its own concrete type.
+//                         OutputT*) const;                        // optional
+//   using Scene = SceneInputs<...>;                                // scanning
+//   void Observe(const AttachmentTick&, const Input&...,
+//                const SceneInput&..., StateT*) const;            // scanning
 template <typename Derived, typename Inputs, typename StateT, typename OutputT>
 class Sensor;
 
+// The Sensor base for a kind reading Inputs... (see the declaration above).
+// Example: class Gyroscope : public Sensor<Gyroscope, SimInputs<...>, ...> {};
 template <
     typename Derived,
     typename... Inputs,
@@ -86,6 +66,14 @@ class Sensor<Derived, attachment::SimInputs<Inputs...>, StateT, OutputT>
   using Attachment::Attachment;
 
   // One tick: reads when a sample is due, else carries `last` forward.
+  //
+  // clock: the sim's clock at the tick's start.
+  // dt: the tick's length, in s.
+  // inputs: its inputs, at its mount row.
+  // last: what it last published.
+  // state: (out) what it keeps between samples.
+  // out: (out) what it publishes this tick.
+  // Example: kind.Update(clock, dt, qd, last, &state, &out);
   void Update(
       const clock::SimClock& clock,
       float dt,
@@ -99,9 +87,17 @@ class Sensor<Derived, attachment::SimInputs<Inputs...>, StateT, OutputT>
     });
   }
 
-  // One body of a scanning kind's tick: `values` are its own inputs, then that
-  // body's scene values, handed to Observe when a sample is due. Due reads the
-  // same clock and last reading here as in Update, so the two agree.
+  // One body of a scanning kind's tick: hands Observe its own inputs and that
+  // body's scene values when a sample is due, by the same Due as Update, so the
+  // two agree.
+  //
+  // Values: its inputs' values, then the scene's.
+  // clock: the sim's clock at the tick's start.
+  // dt: the tick's length, in s.
+  // last: what it last published.
+  // state: (out) what Observe accumulates into.
+  // values: its own inputs, then the body's scene values.
+  // Example: kind.Scan(clock, dt, last, &state, pose, body_pose, extents);
   template <typename... Values>
   void Scan(
       const clock::SimClock& clock,

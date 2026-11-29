@@ -18,11 +18,10 @@
 namespace achilles::domain::sensing {
 
 // A three-axis magnetometer: a fixed world magnetic field, seen in the
-// sensor's axes -- the heading reference of a 9-axis IMU. The field is a
-// per-instance setting (world_field, in world axes, any unit -- gauss by
-// convention; the default is a typical mid-latitude field with +x north, Z
-// up). Its error model's bias is hard-iron distortion and its scale error
-// soft-iron (axis-aligned), plus noise, range and resolution.
+// sensor's axes -- the heading reference of a 9-axis IMU. Its error model's
+// bias is hard-iron distortion and its scale error soft-iron (axis-aligned),
+// plus noise, range and resolution.
+// Example: sim.Sensor<Magnetometer>("compass").Read().value;  // gauss
 class Magnetometer : public Sensor<
                          Magnetometer,
                          SimInputs<quantity::WorldTransform>,
@@ -32,14 +31,19 @@ class Magnetometer : public Sensor<
   using ErrorModel = domain::error::ErrorModel<domain::error::Vec3>;
   using Pose = quantity::WorldTransform::Value;
 
-  static constexpr std::string_view kListName = "magnetometer";
+  static constexpr std::string_view kListName =
+      "magnetometer";  // its .arow kind
 
+  // Its settings.
+  // Example: Magnetometer::Params{.world_field = Vec3(0.2F, 0.0F, -0.45F)}
   struct Params {
     // The inverse of where the sensor sits on its body (its `mount`, a pose
     // in the body's frame); only its rotation matters for a field.
     domain::spatial::Transform<float> sensor_from_body;
+    // The field in world axes, any unit (gauss by convention): a typical
+    // mid-latitude field, +x north, z up.
     domain::error::Vec3 world_field{0.2F, 0.0F, -0.45F};
-    ErrorModel::Params error;
+    ErrorModel::Params error;  // its error, per axis, in the field's unit
   };
 
   // Its .arow settings, read by interface::AttachmentSettings.
@@ -50,9 +54,22 @@ class Magnetometer : public Sensor<
   };
 
   Magnetometer() = default;
+  // A magnetometer from its settings.
+  //
+  // options: its period.
+  // params: its mount, the world's field and its error model.
+  // Example: Magnetometer mag(AttachmentOptions{}, Magnetometer::Params{});
   Magnetometer(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {}
 
+  // One sample: the world field carried into the sensor's axes, through its
+  // error model.
+  //
+  // tick: this tick, keying its noise.
+  // pose: the body's pose in world.
+  // error: (out) its error model's state.
+  // out: (out) the reading, in the field's unit.
+  // Example: mag.Read(tick, pose, &state, &out);
   void Read(
       const AttachmentTick& tick,
       const Pose& pose,
@@ -74,7 +91,7 @@ class Magnetometer : public Sensor<
   }
 
  private:
-  Params params_;
+  Params params_;  // its settings
 };
 
 }  // namespace achilles::domain::sensing

@@ -130,7 +130,7 @@ TEST(AssemblerRoundTrip, BatchedLeafGroup) {
 // (InertiaAssembler = Assembler<Inertia, T, T, Vector3Assembler<T>,
 // RepeatTypes<6>>): a bare leaf (mass), a nested Assembler (h), and a
 // RepeatTypes block (the 6 inertia components) all in one tree -- proves
-// the flattening/recursion machinery (FlattenOne, ReadImpl/WriteImpl's
+// the flattening/recursion machinery (FlattenOne, ReadChild's
 // leaf-vs-nested dispatch) against a real, already-shipping composite
 // type instead of an invented one.
 TEST(AssemblerRoundTrip, CompositeAssemblerWithNestedAndRepeatedChildren) {

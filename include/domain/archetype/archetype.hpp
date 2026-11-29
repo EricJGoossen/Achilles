@@ -12,19 +12,26 @@
 
 namespace achilles::domain::archetype {
 
-// Everything read from the user about one archetype: its tree shape (owned
-// here), every field's
-// per-instance-per-joint data, and the list entries (JointAttachment) each
-// instance carries. Built by whatever reads the user's archetype description
-// (see archetype_loader.hpp); consumed by SimAllocator's Archetype-taking
-// constructor, which accumulates every hosted Algorithm's field orderings,
-// picks a Layout from them, and populates each hosted field's carved block
-// from whichever JointField matches that field's own Traits<F>::kName.
-//
-// Plain data: anything asked of it goes through ArchetypeSet
-// (archetype_set.hpp). Its constructor is only here to check that the joint
-// names and attachments fit the tree.
+// Everything read from the user about one archetype: its tree shape, every
+// field's per-instance, per-joint data, and the attachments each instance
+// carries. Built by the .arow loader and consumed by SimAllocator, which fills
+// each field's block from the JointField matching its kName. Plain data:
+// lookups go through ArchetypeSet. Example: Archetype("arm", {kNoParent, 0},
+// root_parents, false, fields);
 struct Archetype {
+  // An archetype from its parts.
+  //
+  // name_in: its name, unique across the scene.
+  // tree_structure_in: each joint's parent joint, or kNoParent for its root.
+  // root_parents_in: per instance, the joint of another archetype its root
+  //   attaches to.
+  // is_root_archetype_in: whether it's the scene, attached to nothing.
+  // fields_in: its field data.
+  // joint_names_in: each joint's name, or empty.
+  // attachments_in: what each instance carries.
+  // Requires: joint names, if given, name every joint, and every attachment's
+  //   joint exists.
+  // Example: Archetype("scene", {kNoParent}, {JointRef{0, 0}}, true, {});
   Archetype(
       std::string name_in,
       std::vector<std::size_t> tree_structure_in,
@@ -54,14 +61,14 @@ struct Archetype {
   }
 
   // Public on purpose: plain data, and the constructor above only checks it.
-  std::string name;
-  std::vector<std::size_t> tree_structure;
-  std::vector<layout::JointRef> root_parents;
-  bool is_root_archetype;
-  std::vector<layout::JointField> fields;
+  std::string name;                         // unique across the scene
+  std::vector<std::size_t> tree_structure;  // each joint's parent, or kNoParent
+  std::vector<layout::JointRef> root_parents;  // per instance, what it's on
+  bool is_root_archetype;                      // whether it's the scene
+  std::vector<layout::JointField> fields;      // its field data
   // By local joint index; empty for an Archetype built without joint names.
   std::vector<std::string> joint_names;
-  std::vector<layout::JointAttachment> attachments;
+  std::vector<layout::JointAttachment> attachments;  // what each copy carries
 };
 
 }  // namespace achilles::domain::archetype

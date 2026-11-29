@@ -40,50 +40,64 @@ namespace achilles::engine::view {
 namespace detail {
 
 // One field's RowTable inside a View, tagged with its field index so every
-// slot is a distinct type. An empty table (a planar field's) is held as a
-// static, so its slot is an empty class -- an empty base taking no space.
+// slot is a distinct type.
+// Example: detail::RowTableSlot<2, SegmentTable>
 template <size_t I, typename Table>
 struct RowTableSlot {
-  Table table;
+  Table table;  // the field's RowTable
 };
 
+// An empty table, a planar field's, is held as a static, so its slot is an
+// empty base taking no space.
 template <size_t I, typename Table>
   requires std::is_empty_v<Table>
 struct RowTableSlot<I, Table> {
-  static constexpr Table kTable{};
+  static constexpr Table kTable{};  // the one empty table
 };
 
 // The table a slot holds.
+//
+// I: the field.
+// Table: its RowTable.
+// slot: the slot.
+// Returns: its table.
+// Example: detail::TableOf<2>(row_tables_)
 template <size_t I, typename Table>
 const Table& TableOf(const RowTableSlot<I, Table>& slot) {
   return slot.table;
 }
 
+// An empty slot's static table.
+//
+// I: the field.
+// Table: its empty RowTable.
+// Returns: the static table.
+// Example: detail::TableOf<0>(row_tables_)
 template <size_t I, typename Table>
   requires std::is_empty_v<Table>
 const Table& TableOf(const RowTableSlot<I, Table>& /*slot*/) {
   return RowTableSlot<I, Table>::kTable;
 }
 
+// Every field's RowTable (RowTableSet below).
 template <typename Fields, typename... Tables>
 struct RowTableSet;
 
-// Every field's RowTable, as an aggregate rather than a std::tuple, so a
-// View stays trivially copyable.
+// Every field's RowTable, as an aggregate of slots rather than a std::tuple,
+// so a View stays trivially copyable.
+// Example: detail::RowTableSet<std::index_sequence<0, 1>, A, B>
 template <size_t... Is, typename... Tables>
 struct RowTableSet<std::index_sequence<Is...>, Tables...>
     : RowTableSlot<Is, Tables>... {};
 
 }  // namespace detail
 
-// A field-indexed view over externally-owned memory: every field's own
-// (memory-style Layout policy, Assembler) pair is resolved independently
-// (see FieldBinding above), so this class has no built-in notion of "the"
-// layout -- each field's own FieldLayout<F> owns every formula
-// (StrideBytes, ElementStrideBytes, ...) this class uses to place and
-// address that field's data. A field bound to policy::layout::PlanarLayout and
-// a field bound to some other policy sit side by side here with no special
-// casing between them.
+// A field-indexed view over memory it doesn't own: an algorithm's typed access
+// to all its fields. Each field's own binding (layout, assembler, indexing,
+// buffering, ordering) owns every formula placing and addressing it, so fields
+// of different layouts sit side by side with no special casing. Trivially
+// copyable; valid while the arena lives.
+// Example: ABAView view = sim_state.ViewFor<ABAView>();
 template <spec::FieldEnumLike EnumT, spec::FieldBindingLike... Bindings>
 class View {
   static_assert(
@@ -91,40 +105,37 @@ class View {
       "Binding pack size must equal EnumT::kCount."
   );
 
-  using BindingTuple = std::tuple<Bindings...>;
-  static constexpr size_t kNumTypes = sizeof...(Bindings);
+  using BindingTuple = std::tuple<Bindings...>;             // one per field
+  static constexpr size_t kNumTypes = sizeof...(Bindings);  // its fields
 
  public:
-  // Every distinct row order this View's fields are sized by, in first-
-  // field order -- one row count each (see RowCounts). Nearly every View's
-  // fields share one; a View pairing two row spaces (a list and the joints
-  // it links to, pairs and the bodies they pair) has two.
+  // Every distinct row order its fields are sized by, in first-field order: one
+  // row count each. Nearly every View has one; a View pairing two row spaces (a
+  // list and the joints it links to) has two.
   using Orderings =
       util::UniqueT<util::TypeList<typename Bindings::Ordering...>>;
-  static constexpr size_t kNumOrderings = util::kSizeV<Orderings>;
-  using RowCounts = std::array<size_t, kNumOrderings>;
+  static constexpr size_t kNumOrderings =
+      util::kSizeV<Orderings>;                          // row spaces
+  using RowCounts = std::array<size_t, kNumOrderings>;  // one per ordering
 
-  // Every field's RowTable (see policy::layout::PlanarLayout::RowTable), held
-  // by value: a segmented field's (policy::layout::SegmentedLayout) is its
-  // segment table, read straight from the View on every lookup; every other
-  // field's is empty, so a View over planar fields only is exactly its
-  // bases, row count and parities.
+  // Every field's RowTable, held by value: a segmented field's segment table,
+  // every other field's empty, so a planar-only View is just its bases, row
+  // counts and parities.
   using RowTables = detail::RowTableSet<
       std::make_index_sequence<sizeof...(Bindings)>,
       typename Bindings::Layout::template RowTable<
           typename Bindings::Assembler>...>;
 
-  // One base pointer per field (EnumT order). Each field's array is its own
-  // contiguous allocation -- of FieldIndexing<F>::Count(rows) elements, rows
-  // being its ordering's entry in `row_counts` (Orderings order), i.e. rows
-  // for an ordinary row-indexed field --
-  // independently placed by the allocator regardless of which Layout policy
-  // it uses -- there is no shared arena to compute cross-field offsets into.
-  // A double-buffered field's base is the start of its two-half region
-  // (see policy::buffering::DoubleBuffering), and its entry in `parities` is
-  // its group's parity, saying which half it addresses; a single-buffered
-  // field's entry is ignored (null). `row_tables` is every field's
-  // RowTable (see RowTables).
+  // A View over carved blocks. Each field's block holds its Indexing's
+  // Count(rows) elements, rows being its ordering's row count; a
+  // double-buffered field's base is its two-half region, and its parity says
+  // which half it addresses.
+  //
+  // type_bases: each field's block, in field order.
+  // row_counts: each ordering's rows, in Orderings order.
+  // parities: each field's group parity, or null if single-buffered.
+  // row_tables: each field's RowTable.
+  // Example: View view(bases, {rows}, parities, tables);
   View(
       std::array<std::byte*, kNumTypes> type_bases,
       RowCounts row_counts,
@@ -137,26 +148,24 @@ class View {
         parities_(parities),
         row_tables_(row_tables) {}
 
+  // Field F's binding.
   template <EnumT F>
   using Binding = std::tuple_element_t<static_cast<size_t>(F), BindingTuple>;
 
+  // Field F's assembler.
   template <EnumT F>
   using Assembler = typename Binding<F>::Assembler;
 
-  // Field F's own memory-style policy, resolved from its Traits by
-  // ViewFactory/FieldLayoutT (binding.hpp) -- genuinely per-field, never
-  // assumed uniform across a View's whole field set.
+  // Field F's own layout policy, per field, never assumed uniform.
   template <EnumT F>
   using FieldLayout = typename Binding<F>::Layout;
 
-  // Field F's own index space (see policy/indexing/base_indexing.hpp): how many
-  // elements its block holds per View row count, and how a traversal's
-  // (target, source) pair resolves to one of them.
+  // Field F's index space: how many elements its block holds, and how a
+  // traversal's indices resolve to one.
   template <EnumT F>
   using FieldIndexing = typename Binding<F>::Indexing;
 
-  // Field F's own buffering policy (see policy/buffering/base_buffering.hpp):
-  // how many copies of its block exist and which one Load/Store/Field reach.
+  // Field F's buffering: how many copies of its block, and which one it reads.
   template <EnumT F>
   using FieldBuffering = typename Binding<F>::Buffering;
 
@@ -167,40 +176,57 @@ class View {
         [util::kIndexOfV<typename Binding<F>::Ordering, Orderings>];
   }
 
-  // Field F's RowTable (see RowTables).
+  // Field F's RowTable.
   template <EnumT F>
   using RowTable = typename FieldLayout<F>::template RowTable<Assembler<F>>;
 
+  // Field F's scalar type.
   template <EnumT F>
   using Scalar = typename Assembler<F>::ScalarType;
 
-  // T picks the shape read/written for field F: Scalar<F> for one plain
-  // instance, or an xsimd::batch of it to gather several lanes' worth at
-  // once (Assembler<F>::Value rejects any other T). `index` is in units
-  // of however many raw instances one T covers -- instance index directly
-  // when T is scalar, batch index when T is batched.
+  // What field F reads as at shape T: Scalar<F> for one instance, a batch of it
+  // for several lanes at once. Indices count Ts: instances when scalar, batches
+  // when batched.
   template <EnumT F, assembly::FieldShapeLike T>
   using Value = typename Assembler<F>::template Value<T>;
 
+  // How many raw instances one T covers.
+  //
+  // T: a scalar or batch.
+  // Returns: its lane count.
+  // Example: std::size_t lanes = View::LaneSize<Batch>();
   template <assembly::FieldShapeLike T>
   static constexpr size_t LaneSize() {
     return util::LaneCountOf<T>();
   }
 
-  // The row count, for a View whose fields all share one row order -- what
-  // a pass over every row of it walks (see
-  // achilles::algorithms::base::EveryRowStep).
+  // The row count, for a View whose fields share one row order: what a pass
+  // over every row walks (EveryRowStep).
   size_t Size() const
     requires(kNumOrderings == 1)
   {
     return row_counts_[0];
   }
 
+  // How many Ts field F's block holds.
+  //
+  // F: the field.
+  // T: a scalar or batch.
+  // Returns: its row count over T's lanes.
+  // Example: for (std::size_t b = 0; b < view.NumBatches<F, Batch>(); ++b) {
+  // ... }
   template <EnumT F, assembly::FieldShapeLike T>
   size_t NumBatches() const {
     return FieldIndexing<F>::Count(Rows<F>()) / LaneSize<T>();
   }
 
+  // Reads field F at `index`.
+  //
+  // F: the field.
+  // T: a scalar or batch.
+  // index: in Ts.
+  // Returns: the value.
+  // Example: auto qd = view.Load<ABAField::kJointVelocity, Batch>(group);
   template <EnumT F, assembly::FieldShapeLike T>
   Value<F, T> Load(size_t index) const {
     return Assembler<F>::template Read<T, FieldLayout<F>>(
@@ -208,6 +234,13 @@ class View {
     );
   }
 
+  // Writes field F at `index`.
+  //
+  // F: the field.
+  // T: a scalar or batch.
+  // index: in Ts.
+  // value: the value.
+  // Example: view.Store<ABAField::kJointVelocity, Batch>(group, qd);
   template <EnumT F, assembly::FieldShapeLike T>
   void Store(size_t index, const Value<F, T>& value) const {
     Assembler<F>::template Write<T, FieldLayout<F>>(
@@ -215,22 +248,23 @@ class View {
     );
   }
 
-  // Caches one field's resolved base pointer + stride for a hot loop.
-  // Unaffected by which Layout policy field F uses -- that policy is
-  // already baked into field0_/stride_ by the time Field<F>() hands this
-  // out.
+  // One field's resolved base, stride and row addressing, cached for a hot
+  // loop: what OpInvoker reads and writes an argument through.
+  // Example: auto cursor = view.Field<ABAField::kJointVelocity>();
   template <EnumT F>
   class FieldCursor {
    public:
-    // The index an argument of field F reads/writes at, given every index
-    // the traversal handed (`indices`, a tuple ordered the way
-    // engine::spec::ArgIndex numbers them) and which of them the argument
-    // names (Slot) -- entirely field F's own Indexing policy's call (see
-    // policy/indexing/base_indexing.hpp), resolved at compile time. Returns
-    // either a group index or, for a row-indexed source argument under a
-    // PairTraversal (or a batched GlobalIndexing one anywhere), a
-    // BroadcastIndex -- broadcast when loaded, a lane reduction when
-    // stored.
+    // The index an argument of field F reads or writes at, given every index
+    // the traversal handed and which one the argument names: field F's Indexing
+    // policy's call, at compile time. A group index, or a BroadcastIndex --
+    // broadcast when loaded, a reduction when stored.
+    //
+    // T: the shape read.
+    // Slot: the ArgIndex the argument names.
+    // Indices: the traversal's tuple type.
+    // indices: the traversal's indices, ArgIndex order.
+    // Returns: the index.
+    // Example: auto at = cursor.Resolve<Batch, 0>(indices);
     template <assembly::FieldShapeLike T, size_t Slot, typename Indices>
     auto Resolve(const Indices& indices) const {
       return FieldIndexing<F>::template Resolve<Slot, LaneSize<T>()>(
@@ -238,23 +272,32 @@ class View {
       );
     }
 
-    // Whether field F holds T as itself, whole, one per element -- a
-    // record (LeafAssembler<R>, or a segment's record), not a scalar,
-    // batch or value assembled from several leaves -- so an element can
-    // be handed out in place (Ref) instead of copied.
+    // Whether field F holds T itself, whole, per element -- a record, not a
+    // scalar, batch or assembled value -- so an element can be handed out in
+    // place (Ref) instead of copied.
     template <typename T>
     static constexpr bool kHoldsRecord =
         Assembler<F>::kNumFields == 1 && !std::is_arithmetic_v<T> &&
         !xsimd::is_batch<T>::value && std::same_as<Value<F, T>, T>;
 
-    // The record at `index`, in place -- the T in memory itself, to read or
-    // write through without copying it in and out.
+    // The record at `index`, in place, to read or write without copying.
+    //
+    // T: the record.
+    // index: the row.
+    // Returns: the record in memory.
+    // Example: Lidar* lidar = cursor.Ref<Lidar>(row);
     template <assembly::FieldShapeLike T>
       requires kHoldsRecord<T>
     T* Ref(size_t index) const {
       return std::bit_cast<T*>(ElementAt<T>(index));
     }
 
+    // Reads at a group or row index.
+    //
+    // T: a scalar or batch.
+    // index: in Ts.
+    // Returns: the value.
+    // Example: auto v = cursor.Load<Batch>(group);
     template <assembly::FieldShapeLike T>
     Value<F, T> Load(size_t index) const {
       return Assembler<F>::template Read<T, FieldLayout<F>>(
@@ -262,8 +305,13 @@ class View {
       );
     }
 
-    // One row's value, splatted across every lane of T -- see
-    // policy::indexing::BroadcastIndex. An input's Load.
+    // One row's value, splatted across every lane of T: an input's Load at a
+    // BroadcastIndex.
+    //
+    // T: a scalar or batch.
+    // index: the one row.
+    // Returns: the value, broadcast.
+    // Example: auto source = cursor.Load<Batch>(BroadcastIndex{row});
     template <assembly::FieldShapeLike T>
     Value<F, T> Load(policy::indexing::BroadcastIndex index) const {
       return Assembler<F>::template Broadcast<T, FieldLayout<F>>(
@@ -271,21 +319,35 @@ class View {
       );
     }
 
-    // What an output starts from before its Op runs. At a group index,
-    // whatever the field holds there (outputs are read/write); at a
-    // BroadcastIndex, zero -- the output is a reduction into that one row
-    // (see the accumulating Store below), so the Op adds its lanes'
-    // contributions onto nothing, never onto a splat of the row that every
-    // lane would then sum back in.
+    // What an output starts from at a group index: what the field holds there,
+    // since outputs are read/write.
+    //
+    // T: a scalar or batch.
+    // index: in Ts.
+    // Returns: the value.
+    // Example: auto out = cursor.LoadOutput<Batch>(group);
     template <assembly::FieldShapeLike T>
     Value<F, T> LoadOutput(size_t index) const {
       return Load<T>(index);
     }
+    // What an output starts from at a BroadcastIndex: zero, since it's a
+    // reduction -- the Op's lanes add onto nothing, never onto a splat that
+    // every lane would sum back in.
+    //
+    // T: a scalar or batch.
+    // Returns: zero.
+    // Example: auto out = cursor.LoadOutput<Batch>(BroadcastIndex{row});
     template <assembly::FieldShapeLike T>
     Value<F, T> LoadOutput(policy::indexing::BroadcastIndex /*index*/) const {
       return Assembler<F>::template Zero<T>();
     }
 
+    // Writes at a group or row index.
+    //
+    // T: a scalar or batch.
+    // index: in Ts.
+    // value: the value.
+    // Example: cursor.Store<Batch>(group, v);
     template <assembly::FieldShapeLike T>
     void Store(size_t index, const Value<F, T>& value) const {
       Assembler<F>::template Write<T, FieldLayout<F>>(
@@ -293,9 +355,14 @@ class View {
       );
     }
 
-    // row += (sum of value's lanes) -- see policy::indexing::BroadcastIndex.
-    // Read-modify-write at store time, so it lands on top of anything
-    // stored into the same memory earlier in the same call.
+    // row += the sum of value's lanes: a reduction, read-modify-write at store
+    // time, so it lands on top of anything stored there earlier in the same
+    // call.
+    //
+    // T: a scalar or batch.
+    // index: the one row.
+    // value: what's added.
+    // Example: cursor.Store<Batch>(BroadcastIndex{row}, contributions);
     template <assembly::FieldShapeLike T>
     void Store(policy::indexing::BroadcastIndex index, const Value<F, T>& value)
         const {
@@ -306,12 +373,18 @@ class View {
 
    private:
     friend class View<EnumT, Bindings...>;
+    // What F's layout addresses rows from, worked out once per cursor.
     using CursorTable =
         typename FieldLayout<F>::template CursorTable<Assembler<F>>;
 
-    // Whatever F's layout addresses rows from, worked out once here rather
-    // than per row (see e.g. policy::layout::SegmentedLayout::CursorTableOf);
-    // nothing for a planar field.
+    // A cursor over field F's block, with its layout's row addressing worked
+    // out once rather than per row (SegmentedLayout::CursorTableOf).
+    //
+    // field0: the block's base.
+    // stride: the distance between leaves.
+    // rows: its rows.
+    // table: its RowTable.
+    // Example: return FieldCursor<F>(FieldBase<F>(), stride, rows, table);
     FieldCursor(
         std::byte* field0,
         size_t stride,
@@ -325,6 +398,12 @@ class View {
               field0, row_table
           )) {}
 
+    // The address of `instance`, read as T.
+    //
+    // T: a scalar, batch or record.
+    // instance: the raw row.
+    // Returns: its address in leaf 0.
+    // Example: ElementAt<T>(index * LaneSize<T>())
     template <typename T>
     std::byte* ElementAt(size_t instance) const {
       return FieldLayout<F>::template CursorElement<Assembler<F>, T>(
@@ -332,12 +411,17 @@ class View {
       );
     }
 
-    std::byte* field0_;
-    size_t stride_;
-    size_t rows_;
-    [[no_unique_address]] CursorTable table_;
+    std::byte* field0_;                        // the block's base
+    size_t stride_;                            // the distance between leaves
+    size_t rows_;                              // its rows
+    [[no_unique_address]] CursorTable table_;  // its layout's row bases
   };
 
+  // A cursor over field F, for a hot loop.
+  //
+  // F: the field.
+  // Returns: the cursor.
+  // Example: auto cursor = view.Field<ABAField::kJointVelocity>();
   template <EnumT F>
   FieldCursor<F> Field() const {
     return FieldCursor<F>(
@@ -345,9 +429,15 @@ class View {
     );
   }
 
-  // A handle to (row, leaf) of double-buffered field F's write half -- the
-  // half its group's read side is not on (see memory::BufferedScalar).
-  // `leaf` is the scalar's position in F's Assembler flattening order.
+  // A handle to one scalar of double-buffered field F's write half -- the half
+  // its read side isn't on.
+  //
+  // F: a double-buffered field.
+  // row: the row.
+  // leaf: the scalar's position in F's Assembler order.
+  // Returns: the handle.
+  // Requires: row and leaf in range.
+  // Example: view.WriteSlot<ABAField::kJointTorqueNext>(row, 0).Add(effort);
   template <EnumT F>
     requires policy::buffering::GroupBufferedLike<FieldBuffering<F>>
   memory::BufferedScalar<Scalar<F>> WriteSlot(size_t row, size_t leaf) const {
@@ -367,11 +457,12 @@ class View {
   }
 
  private:
-  // Byte distance between field F's own sub-fields -- entirely owned by F's
-  // own Layout policy, never a formula this class inlines itself, so each
-  // field computes its own stride independently of every other field's
-  // policy. Taken over however many elements F's own Indexing policy says
-  // its block holds, not the raw row count.
+  // The distance between field F's leaves: its own layout's, over as many
+  // elements as its Indexing says it holds.
+  //
+  // F: the field.
+  // Returns: the stride, in bytes.
+  // Example: std::size_t stride = FieldStrideBytes<F>();
   template <EnumT F>
   size_t FieldStrideBytes() const {
     return FieldLayout<F>::template StrideBytes<Assembler<F>>(
@@ -379,9 +470,12 @@ class View {
     );
   }
 
-  // Where field F's block starts: for a double-buffered field, whichever
-  // half this field's side addresses right now (FieldBuffering<F>::
-  // ReadOffset -- always 0 for any other field).
+  // Where field F's block starts: for a double-buffered field, whichever half
+  // its side addresses now.
+  //
+  // F: the field.
+  // Returns: the base.
+  // Example: std::byte* base = FieldBase<F>();
   template <EnumT F>
   std::byte* FieldBase() const {
     return type_bases_[static_cast<size_t>(F)] +
@@ -390,10 +484,14 @@ class View {
            );
   }
 
-  // Address of `instance`, read as T, within field F's block -- entirely
-  // policy-dependent (policy::layout::PlanarLayout steps a fixed
-  // ElementStrideBytes<A>() per instance; policy::layout::SegmentedLayout looks
-  // up T's segment in F's table).
+  // The address of `instance`, read as T, in field F's block: its layout's call
+  // (a fixed step, or a segment lookup).
+  //
+  // F: the field.
+  // T: a scalar, batch or record.
+  // instance: the raw row.
+  // Returns: its address.
+  // Example: FieldAt<F, T>(index * LaneSize<T>())
   template <EnumT F, typename T>
   std::byte* FieldAt(size_t instance) const {
     return FieldBase<F>() + FieldLayout<F>::template RowOffset<Assembler<F>, T>(
@@ -401,8 +499,12 @@ class View {
                             );
   }
 
-  // Bytes of ONE copy of field F's block -- the distance between a
-  // double-buffered field's two halves.
+  // The bytes of one copy of field F's block: the distance between a
+  // double-buffered field's halves.
+  //
+  // F: the field.
+  // Returns: the bytes.
+  // Example: std::size_t half = FieldBlockBytes<F>();
   template <EnumT F>
   size_t FieldBlockBytes() const {
     return FieldLayout<F>::template BlockBytes<Assembler<F>>(
@@ -410,16 +512,22 @@ class View {
     );
   }
 
+  // Field F's RowTable.
+  //
+  // F: the field.
+  // Returns: the table.
+  // Example: FieldLayout<F>::BlockBytes<A>(rows, FieldRowTable<F>())
   template <EnumT F>
   const RowTable<F>& FieldRowTable() const {
     using Slot = detail::RowTableSlot<static_cast<size_t>(F), RowTable<F>>;
     return detail::TableOf(static_cast<const Slot&>(row_tables_));
   }
 
-  std::array<std::byte*, kNumTypes> type_bases_;
-  RowCounts row_counts_;
+  std::array<std::byte*, kNumTypes> type_bases_;  // each field's block
+  RowCounts row_counts_;                          // each ordering's rows
+  // Each field's group parity, or null if single-buffered.
   std::array<const policy::buffering::BufferParity*, kNumTypes> parities_;
-  [[no_unique_address]] RowTables row_tables_;
+  [[no_unique_address]] RowTables row_tables_;  // each field's RowTable
 };
 
 }  // namespace achilles::engine::view

@@ -10,16 +10,21 @@
 
 namespace achilles::policy::source {
 
-// The row's *link* (ArgIndex::kLink) -- for a list ordering (topology::
-// ListOrdering), whose topology holds, per row, the row in another
-// ordering's row space that entry is attached to (e.g. the joint a sensor
-// is mounted on). An Op reads that other ordering's fields at kLink and its
-// own list-ordered ones at kTarget. Not batchable: links point anywhere, so
-// a lane group of entries has no single source group to load. Initialize
-// runs at row 0 of the list itself.
+// The row's link (ArgIndex::kLink): for a list ordering, the row in another
+// ordering's space that entry is attached to (a sensor's joint). An Op reads
+// that ordering's fields at kLink and its own at kTarget. Not batchable:
+// links point anywhere. Initialize runs at row 0 of the list.
+// Example: using Source = LinkSource;
 struct LinkSource : BaseSource {
-  static constexpr bool kBatchable = false;
+  static constexpr bool kBatchable = false;  // runs one row at a time
 
+  // A row's link.
+  //
+  // Stride: 1.
+  // links: the list's topology.
+  // row: the row.
+  // Returns: its link.
+  // Example: LinkSource::Of<1>(lists, row);
   template <size_t Stride, domain::topology::TopologyLike Topology>
   static constexpr size_t Of(const Topology& links, size_t row) {
     return links[row];

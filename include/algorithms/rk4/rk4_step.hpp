@@ -17,60 +17,23 @@
 
 namespace achilles::algorithms::rk4 {
 
-// Classical fourth-order Runge-Kutta, the RK4 option MuJoCo ships alongside
-// Euler/implicit/implicitfast (see their XML reference's own
-// option/integrator attribute). Their guidance is that RK4 is the one to
-// reach for on *energy-conserving* systems -- "qualitatively better than
-// the single-step methods ... even when the timestep is decreased by a
-// factor of 4 (so the computational effort is identical)" -- which is
-// exactly the regime this engine's passive pendulum scenes live in.
-//
-// Treats the whole sim as one ODE y' = f(y), y = (q, qd), with
-// f(q, qd) = (qd, qdd(q, qd)) and qdd the acceleration ABA solves for. The
-// four stages are the textbook ones:
-//     k1 = f(y),            k2 = f(y + h/2 k1)
-//     k3 = f(y + h/2 k2),   k4 = f(y + h k3)
-//     y_{n+1} = y_n + h/6 (k1 + 2 k2 + 2 k3 + k4)
-// so this costs four ABA evaluations per tick -- the same as
-// algorithms/midpoint's four fixed-point iterations, but fourth-order
-// accurate rather than second: the error per step falls off as h^5 instead
-// of h^3, so the same per-tick budget buys a much larger usable h.
-//
-// One tick is the step list algorithms::RungeKutta4 (registry.hpp):
-// BeginStep, then per stage an ABA evaluation followed by AccumulateStep
-// (fold that stage's (qd, qdd) into the running weighted sums) and, for
-// stages 1-3, AdvanceStep (write the next stage's state where ABA reads
-// it), then CommitStep to blend the sums into the final state. No stage's
-// derivatives outlive the next stage.
-//
-// What it does *not* give you is a structural guarantee. RK4 is not
-// symplectic: its energy error is merely *small*, not bounded, so it drifts
-// secularly over long enough runs where a time-symmetric scheme like
-// algorithms/midpoint oscillates in a band instead. Which one wins is a
-// question about time horizon and step size, not a settled ordering.
-// MuJoCo's own docs add the matching caveat from the other side: "in the
-// presence of large velocity-dependent forces, if the chosen single-step
-// method integrates those forces implicitly, single-step methods can be
-// significantly more stable than RK4", and a double pendulum is squarely a
-// large-velocity-dependent-force system.
-//
-// The position stages compose on SE(3) (q * Exp(S qd h)) rather than
-// adding -- a pose is not a vector space. Strictly, that makes this a
-// Lie-group RK rather than textbook RK4, and for a general joint the two
-// differ at higher order. For every scene in this repo it makes no
-// difference: each joint is a single-axis revolute, rotations about one
-// fixed axis commute, and composing them is exact angle addition (see
-// tests/examples_two_joint_arm.cpp's own note on the same property). A
-// multi-axis joint would want a proper Munthe-Kaas treatment before
-// trusting the fourth-order claim.
-//
-// Like vi/pi, each pass is independent per row, so it runs as a
-// LinearTraversal over view.Size().
+// Every row, forward, kLanes at a time: each RK4 pass is independent per row.
 using ForwardBatched = policy::traversal::
     LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
-// Snapshots (q_n, qd_n) and zeroes both sums.
+// Classical RK4's first stage: snapshots (q_n, qd_n) and zeroes both sums.
+// One tick is the list algorithms::RungeKutta4 (step_lists.hpp): BeginStep,
+// then per stage ABA and AccumulateStep, plus AdvanceStep for stages 1-3,
+// then CommitStep. Four ABAs per tick, fourth order, but not symplectic: its
+// energy error drifts slowly where midpoint's stays bounded. Positions compose
+// on SE(3), exact for single-axis joints; multi-axis joints lose the
+// fourth-order claim.
+// Example: BeginStep::Step(sim_state, config, dt);
 struct BeginStep : base::EveryRowStep<BeginStep, RK4Algorithm> {
+  // The step's one op.
+  //
+  // Returns: Ops holding BeginStepOp.
+  // Example: auto ops = BeginStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<BeginStepOp, ForwardBatched>>{
@@ -80,9 +43,14 @@ struct BeginStep : base::EveryRowStep<BeginStep, RK4Algorithm> {
 };
 
 // Adds Weight * (k_v, k_a) of the stage ABA just evaluated into the sums.
+// Example: AccumulateStep<std::ratio<2>>::Step(sim_state, config, dt);
 template <typename Weight>
 struct AccumulateStep
     : base::EveryRowStep<AccumulateStep<Weight>, RK4Algorithm> {
+  // The step's one op.
+  //
+  // Returns: Ops holding AccumulateStageOp with Weight.
+  // Example: auto ops = AccumulateStep<std::ratio<2>>::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<AccumulateStageOp, ForwardBatched>>{
@@ -93,8 +61,14 @@ struct AccumulateStep
 
 // Writes the next stage's state, advanced from (q_n, qd_n) by the previous
 // stage's derivatives over DtFraction * dt.
+// Example: AdvanceStep<std::ratio<1, 2>>::Step(sim_state, config, dt);
 template <typename DtFraction>
 struct AdvanceStep : base::EveryRowStep<AdvanceStep<DtFraction>, RK4Algorithm> {
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding AdvanceStageOp over DtFraction * dt.
+  // Example: auto ops = AdvanceStep<std::ratio<1, 2>>::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<AdvanceStageOp, ForwardBatched>>{
@@ -104,7 +78,13 @@ struct AdvanceStep : base::EveryRowStep<AdvanceStep<DtFraction>, RK4Algorithm> {
 };
 
 // Blends the sums into (q_{n+1}, qd_{n+1}).
+// Example: CommitStep::Step(sim_state, config, dt);
 struct CommitStep : base::EveryRowStep<CommitStep, RK4Algorithm> {
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding CommitOp.
+  // Example: auto ops = CommitStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     using engine::op_invoker::OpWalk;
     return engine::op_invoker::Ops<OpWalk<CommitOp, ForwardBatched>>{CommitOp(dt

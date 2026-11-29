@@ -24,11 +24,17 @@
 
 namespace achilles::algorithms::clock {
 
+// Moves the sim clock forward by one tick.
+// Example: Ops<OpWalk<AdvanceClockOp, GlobalTraversal>>{AdvanceClockOp(dt)}
 struct AdvanceClockOp {
   using FieldEnum = ClockField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op advancing by `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: AdvanceClockOp op(0.002F);
   explicit AdvanceClockOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 0> kInputs = {};
@@ -36,12 +42,14 @@ struct AdvanceClockOp {
       ArgData{ClockField::kClock, ArgIndex::kTarget},
   };
 
+  // Advances the clock by dt.
+  // Example: op(&clock);
   void operator()(domain::clock::SimClock* clock) const {
     domain::clock::Advance(clock, dt_);
   }
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 static_assert(engine::spec::OpLike<AdvanceClockOp>);
 static_assert(engine::spec::OpFitsViewLike<AdvanceClockOp, ClockView>);

@@ -14,21 +14,20 @@
 
 namespace achilles::engine {
 
-// Ties one FieldEnum to its Traits and resolves the View type ViewFactory
-// would build from them -- everything SimAllocator needs to host it.
-// Hosting is all an Algorithm is for; what gets stepped each tick is a
-// list of Steps (see StepLike above), named separately.
-//
-// EnumT and TraitsT are recovered later via partial specialization (see
-// AlgorithmBuilder in allocation/algorithm_builder.hpp) rather than stored as
-// member aliases, since Traits is a template, not a value the type system can
-// hand back out of an alias template.
+// Ties one field enum to its Traits and the View built from them: everything
+// SimAllocator needs to host it. Hosting is all an Algorithm is for; what runs
+// each tick is a list of Steps, named separately. EnumT and TraitsT are
+// recovered by partial specialization (AlgorithmBuilder), since a template
+// can't be handed back out of an alias.
+// Example: using ABAAlgorithm = engine::Algorithm<ABAField, ABAFieldTraits>;
 template <spec::FieldEnumLike EnumT, template <EnumT> class TraitsT>
 struct Algorithm {
-  using Enum = EnumT;
-  using View = view::ViewFactory<EnumT, TraitsT>;
+  using Enum = EnumT;                              // its fields
+  using View = view::ViewFactory<EnumT, TraitsT>;  // its typed access
 };
 
+// Guarantees AlgorithmT is hostable: a well-formed field enum, and a View over
+// it that's ViewLike.
 template <typename AlgorithmT>
 concept AlgorithmLike = requires {
   typename AlgorithmT::Enum;

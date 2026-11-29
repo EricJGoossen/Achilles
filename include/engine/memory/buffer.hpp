@@ -6,19 +6,22 @@
 
 namespace achilles::engine::memory {
 
-// Aligned RAII owner. Alignment is a constructor
-// parameter, never a default: every SIMD block Arena carves needs
-// alignof(xsimd::batch<T>), which exceeds what plain new/delete guarantee --
-// hence ::operator new(bytes, align_val_t) rather than unique_ptr<std::byte[]>,
-// whose default deleter can't carry the alignment through to delete.
+// An aligned, owning byte buffer (move-only). Alignment is always given: a
+// SIMD block needs alignof(xsimd::batch<T>), more than plain new guarantees,
+// hence aligned operator new rather than unique_ptr<std::byte[]>, whose
+// deleter can't carry the alignment.
+// Example: Buffer storage(bytes, 64);
 class Buffer {
  public:
   Buffer() = default;
 
-  // alignment must be a power of two. bytes == 0 is allowed -- operator
-  // new(0, align_val_t) still returns a distinct, non-null pointer per the
-  // standard, so Data() is non-null even then; it just owns zero bytes,
-  // matching an Arena that hosts zero fields.
+  // A buffer of `bytes` at `alignment`. Zero bytes is allowed: Data() is still
+  // a distinct non-null pointer, matching an arena hosting nothing.
+  //
+  // bytes: its size.
+  // alignment: its alignment.
+  // Requires: alignment a power of two.
+  // Example: Buffer storage(1024, 32);
   Buffer(std::size_t bytes, std::size_t alignment);
 
   Buffer(const Buffer&) = delete;
@@ -34,27 +37,33 @@ class Buffer {
   std::size_t Alignment() const { return alignment_; }
   bool IsValid() const { return data_ != nullptr; }
 
-  // True iff Data() itself satisfies `alignment` -- asserted by Arena when
-  // carving blocks, so a misaligned SIMD load fails at construction with a
-  // named cause rather than as a segfault inside an xsimd load intrinsic.
+  // Whether Data() satisfies `alignment`: what Arena asserts when carving, so a
+  // misaligned SIMD load fails with a named cause.
+  //
+  // alignment: the alignment to check.
+  // Returns: whether Data() is a multiple of it.
+  // Example: assert(buffer.IsAlignedTo(alignment));
   bool IsAlignedTo(std::size_t alignment) const;
 
  private:
+  // Frees the storage, if any, and empties the buffer.
+  //
+  // Example: Release();
   void Release();
 
-  // Asserts alignment is a power of two and returns it unchanged --
-  // called from within the constructor's data_ initializer, before
-  // operator new ever runs with a bad alignment. Doing this validation in
-  // the constructor *body* instead would run too late: the member
-  // initializer list (including the operator new call below) has already
-  // executed by the time a constructor body starts, and a non-power-of-two
-  // align_val_t is undefined behavior for operator new to receive at all
-  // -- in practice, a thrown std::bad_alloc that preempts the assert.
+  // Asserts `alignment` is a power of two before operator new sees it: called
+  // from the data_ initializer, since a constructor body runs too late and a
+  // bad align_val_t is undefined behavior.
+  //
+  // alignment: the requested alignment.
+  // Returns: alignment, unchanged.
+  // Requires: a power of two.
+  // Example: data_(Allocate(bytes, CheckedAlignment(alignment)))
   static std::size_t CheckedAlignment(std::size_t alignment);
 
-  std::byte* data_ = nullptr;
-  std::size_t bytes_ = 0;
-  std::size_t alignment_ = 0;
+  std::byte* data_ = nullptr;  // its storage, or null
+  std::size_t bytes_ = 0;      // its size
+  std::size_t alignment_ = 0;  // its alignment
 };
 
 }  // namespace achilles::engine::memory

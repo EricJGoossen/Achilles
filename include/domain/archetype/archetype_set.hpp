@@ -21,21 +21,36 @@
 
 namespace achilles::domain::archetype {
 
-// A scene's archetypes, together: the Archetype data, and everything that
-// has to look across all of it -- names are looked up here, and instances
-// are numbered here, end to end in archetype order, the same numbering every
-// ordering policy and JointLayout use.
+// A scene's archetypes together, and everything that looks across them: names
+// are looked up here, and instances numbered here, end to end in archetype
+// order -- the numbering every ordering and JointLayout use.
+// Example: std::size_t row = archetypes.RowOf({"arm", "elbow", 1}, layout);
 class ArchetypeSet {
  public:
   ArchetypeSet() = default;
+  // Takes the scene's archetypes, in load order.
+  //
+  // archetypes: every archetype.
+  // Example: ArchetypeSet set(LoadArchetypes(path));
   explicit ArchetypeSet(std::vector<Archetype> archetypes)
       : archetypes_(std::move(archetypes)) {}
+  // Copies the scene's archetypes, in load order.
+  //
+  // archetypes: every archetype.
+  // Example: ArchetypeSet set(std::span(archetypes));
   explicit ArchetypeSet(std::span<const Archetype> archetypes)
       : archetypes_(archetypes.begin(), archetypes.end()) {}
 
+  // Every archetype, in load order.
   std::span<const Archetype> All() const { return archetypes_; }
 
-  // `archetype`'s field named `field_name`, or null.
+  // An archetype's field by name.
+  //
+  // archetype: the archetype.
+  // field_name: the field's kName.
+  // Returns: the field, or null if it has none by that name.
+  // Example: if (auto* f = ArchetypeSet::FindField(a, "joint_velocity")) { ...
+  // }
   static const layout::JointField* FindField(
       const Archetype& archetype, std::string_view field_name
   ) {
@@ -47,8 +62,13 @@ class ArchetypeSet {
     return nullptr;
   }
 
-  // The local joint index named `joint_name`, or nullopt -- always nullopt
-  // for an Archetype built without joint names.
+  // An archetype's joint by name.
+  //
+  // archetype: the archetype.
+  // joint_name: the joint's name.
+  // Returns: its local index, or nothing -- always nothing for an archetype
+  //   built without joint names.
+  // Example: auto j = ArchetypeSet::JointIndex(arm, "elbow");
   static std::optional<std::size_t> JointIndex(
       const Archetype& archetype, std::string_view joint_name
   ) {
@@ -60,9 +80,13 @@ class ArchetypeSet {
     return std::nullopt;
   }
 
-  // What's wrong with `address` -- an unknown archetype or joint, or an
-  // instance out of range -- or nothing. It names user input, so interface
-  // throws on it; the lookups below assert it.
+  // What's wrong with a joint address: an unknown archetype or joint, or an
+  // instance out of range. It names user input, so interface throws on it, and
+  // the lookups below assert it.
+  //
+  // address: the joint, by name.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = set.WhyInvalid(address)) { throw ...; }
   std::optional<std::string> WhyInvalid(const layout::JointAddress& address
   ) const {
     const std::optional<Located> found = Find([&](const Archetype& archetype) {
@@ -81,9 +105,14 @@ class ArchetypeSet {
     );
   }
 
-  // What's wrong with instance `instance` of the attachment named `name` in
-  // `list` -- an unknown name, another list's attachment, or an instance out
-  // of range -- or nothing.
+  // What's wrong with an attachment lookup: an unknown name, another list's
+  // attachment, or an instance out of range.
+  //
+  // name: the attachment's name.
+  // instance: which instance of it.
+  // list: the kind's kListName it's looked up as.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = set.WhyInvalid("gyro", 2, "gyroscope")) { ... }
   std::optional<std::string> WhyInvalid(
       std::string_view name, std::size_t instance, std::string_view list
   ) const {
@@ -102,9 +131,14 @@ class ArchetypeSet {
     );
   }
 
-  // The row `address` lives at in `layout` -- anything with
-  // ToSorted(instance, joint), like a JointLayout.
+  // The row a joint lives at.
+  //
+  // Layout: anything with ToSorted(instance, joint), like a JointLayout.
+  // address: the joint, by name.
+  // layout: the ordering's layout.
+  // Returns: its row.
   // Requires: WhyInvalid(address) is empty.
+  // Example: std::size_t row = set.RowOf({"arm", "elbow", 0}, layout);
   template <typename Layout>
   std::size_t RowOf(const layout::JointAddress& address, const Layout& layout)
       const {
@@ -112,11 +146,16 @@ class ArchetypeSet {
     return layout.ToSorted(joint.instance_index, joint.joint_index);
   }
 
-  // Where instance `instance` of the attachment named `name` sits in `list`:
-  // a list numbers its entries archetype by archetype, instance by instance,
-  // in each archetype's own declaration order (the order
-  // policy::ordering::CollectAttachments gives them rows in).
+  // Where an attachment's instance sits in its list: a list numbers its entries
+  // archetype by archetype, instance by instance, in each archetype's own
+  // declaration order (policy::ordering::CollectAttachments).
+  //
+  // name: the attachment's name.
+  // instance: which instance of it.
+  // list: its kind's kListName.
+  // Returns: its entry.
   // Requires: WhyInvalid(name, instance, list) is empty.
+  // Example: std::size_t entry = set.AttachmentEntry("gyro", 1, "gyroscope");
   std::size_t AttachmentEntry(
       std::string_view name, std::size_t instance, std::string_view list
   ) const {
@@ -148,8 +187,13 @@ class ArchetypeSet {
     return entry;
   }
 
-  // The attachment named `name`, of `list`.
+  // An attachment by name.
+  //
+  // name: its name.
+  // list: its kind's kListName.
+  // Returns: the attachment.
   // Requires: WhyInvalid(name, 0, list) is empty.
+  // Example: const auto& gyro = set.Attachment("gyro", "gyroscope");
   const layout::JointAttachment& Attachment(
       std::string_view name, std::string_view list
   ) const {
@@ -160,9 +204,18 @@ class ArchetypeSet {
     return Named(archetypes_[LocateAttachment(name).index], name);
   }
 
-  // The row in `layout` of the joint instance `instance` of the attachment
-  // named `name` is on: instance i is on instance i of its archetype.
+  // The row of the joint an attachment's instance is on: instance i is on
+  // instance i of its archetype.
+  //
+  // Layout: anything with ToSorted(instance, joint).
+  // name: its name.
+  // instance: which instance of it.
+  // list: its kind's kListName.
+  // layout: the joint ordering's layout.
+  // Returns: the joint's row.
   // Requires: WhyInvalid(name, instance, list) is empty.
+  // Example: std::size_t row = set.AttachmentRow("gyro", 0, "gyroscope",
+  // layout);
   template <typename Layout>
   std::size_t AttachmentRow(
       std::string_view name,
@@ -181,9 +234,12 @@ class ArchetypeSet {
     );
   }
 
-  // Every joint of every instance, as the address RowOf takes: archetype by
-  // archetype, instance by instance, in each archetype's own joint order.
-  // None for an Archetype built without joint names.
+  // Every joint of every instance, as RowOf takes it: archetype by archetype,
+  // instance by instance, in each archetype's joint order. None for an
+  // archetype built without joint names.
+  //
+  // Returns: the addresses.
+  // Example: for (const auto& joint : set.JointAddresses()) { ... }
   std::vector<layout::JointAddress> JointAddresses() const {
     std::vector<layout::JointAddress> addresses;
     for (const Archetype& archetype : archetypes_) {
@@ -200,9 +256,13 @@ class ArchetypeSet {
     return addresses;
   }
 
-  // Calls fn(field, first_instance, instance_count, joint_count) for each
-  // archetype that has a field named `field_name`, with the global index of
-  // its first instance.
+  // Visits each archetype with a field named `field_name`.
+  //
+  // Fn: callable as fn(field, first_instance, instance_count, joint_count).
+  // field_name: the field's kName.
+  // fn: called once per such archetype, with its first instance's global index.
+  // Example: set.ForEachField("joint_velocity", [&](const auto& f, ...) { ...
+  // });
   template <typename Fn>
   void ForEachField(std::string_view field_name, const Fn& fn) const {
     ForEachWithFirstInstance([&](const Archetype& archetype,
@@ -216,13 +276,17 @@ class ArchetypeSet {
     });
   }
 
-  // Calls fn(attachment, instance, local_instance, entry, stream, archetype)
-  // for every attachment of every instance: `archetype` is the archetype
-  // carrying it, `instance` is the global index of the archetype instance
-  // carrying it and `local_instance` its index among its own archetype's
-  // instances (what AttachmentEntry takes), `entry` is where it sits in its
-  // list (see AttachmentEntry) and `stream` is its own random stream, drawn
-  // from `seed` and its place among every attachment, whatever its list.
+  // Visits every attachment of every instance, with its own random stream.
+  //
+  // Fn: callable as fn(attachment, instance, local_instance, entry, stream,
+  //   archetype): `instance` the carrying instance's global index,
+  //   `local_instance` its index in its archetype, `entry` its place in its
+  //   list (AttachmentEntry), `stream` drawn from `seed` and its place among
+  //   every attachment.
+  // seed: the sim's seed.
+  // fn: called once per attachment instance.
+  // Example: set.ForEachAttachment(seed, [&](const auto& a, auto... rest) { ...
+  // });
   template <typename Fn>
   void ForEachAttachment(std::uint64_t seed, const Fn& fn) const {
     std::unordered_map<std::string_view, std::size_t> entries;
@@ -244,6 +308,12 @@ class ArchetypeSet {
   }
 
  private:
+  // A joint address as a global instance and local joint.
+  //
+  // address: the joint, by name.
+  // Returns: the joint, by number.
+  // Requires: WhyInvalid(address) is empty.
+  // Example: layout::JointRef joint = ResolveJoint(address);
   layout::JointRef ResolveJoint(const layout::JointAddress& address) const {
     const std::optional<Located> found = Find([&](const Archetype& archetype) {
       return archetype.name == address.archetype;
@@ -255,16 +325,19 @@ class ArchetypeSet {
     return {found->first_instance + address.instance, *joint};
   }
 
-  // One archetype by where it sits: its index here, and the global index of
-  // its first instance.
+  // One archetype by where it sits.
+  // Example: Located found = LocateAttachment("gyro");
   struct Located {
-    std::size_t index = 0;
-    std::size_t first_instance = 0;
+    std::size_t index = 0;           // its index in the set
+    std::size_t first_instance = 0;  // its first instance's global index
   };
 
-  // Calls fn(archetype, first_instance) for each archetype, with the global
-  // index of its first instance: instances are numbered end to end, in
-  // archetype order, the numbering JointRef and every ordering use.
+  // Visits each archetype with its first instance's global index.
+  //
+  // Fn: callable as fn(archetype, first_instance).
+  // fn: called once per archetype, in load order.
+  // Example: ForEachWithFirstInstance([&](const Archetype& a, std::size_t
+  // first) { ... });
   template <typename Fn>
   void ForEachWithFirstInstance(const Fn& fn) const {
     std::size_t first_instance = 0;
@@ -274,7 +347,13 @@ class ArchetypeSet {
     }
   }
 
-  // The first archetype `matches` accepts; nullopt if none does.
+  // The first archetype `matches` accepts.
+  //
+  // Pred: callable as matches(archetype) -> bool.
+  // matches: the test.
+  // Returns: where it is, or nothing.
+  // Example: auto found = Find([&](const Archetype& a) { return a.name == n;
+  // });
   template <typename Pred>
   std::optional<Located> Find(Pred matches) const {
     std::optional<Located> found;
@@ -289,7 +368,11 @@ class ArchetypeSet {
     return found;
   }
 
-  // The archetype carrying the attachment named `name`, or nullopt.
+  // The archetype carrying the attachment named `name`.
+  //
+  // name: the attachment's name.
+  // Returns: where it is, or nothing.
+  // Example: if (auto found = FindAttachment("gyro")) { ... }
   std::optional<Located> FindAttachment(std::string_view name) const {
     return Find([&](const Archetype& archetype) {
       return std::ranges::any_of(
@@ -300,13 +383,24 @@ class ArchetypeSet {
   }
 
   // The archetype carrying the attachment named `name`, which one must.
+  //
+  // name: the attachment's name.
+  // Returns: where it is.
+  // Requires: some archetype carries it.
+  // Example: Located found = LocateAttachment("gyro");
   Located LocateAttachment(std::string_view name) const {
     const std::optional<Located> found = FindAttachment(name);
     assert(found.has_value() && "ArchetypeSet: no such attachment.");
     return *found;
   }
 
-  // `archetype`'s attachment named `name`, which it must carry.
+  // An archetype's attachment by name, which it must carry.
+  //
+  // archetype: the archetype.
+  // name: the attachment's name.
+  // Returns: the attachment.
+  // Requires: it carries one by that name.
+  // Example: const auto& gyro = Named(arm, "gyro");
   static const layout::JointAttachment& Named(
       const Archetype& archetype, std::string_view name
   ) {
@@ -316,8 +410,13 @@ class ArchetypeSet {
     );
   }
 
-  // What's wrong when `instance` isn't one of `archetype`'s copies -- `what`
-  // names the thing looked up -- or nothing.
+  // What's wrong when `instance` isn't one of an archetype's copies.
+  //
+  // archetype: the archetype.
+  // instance: the instance looked up.
+  // what: names the thing looked up, for the message.
+  // Returns: what's wrong, or nothing.
+  // Example: return WhyInvalidInstance(arm, 3, "'gyro'");
   static std::optional<std::string> WhyInvalidInstance(
       const Archetype& archetype, std::size_t instance, const std::string& what
   ) {
@@ -329,7 +428,7 @@ class ArchetypeSet {
     return std::nullopt;
   }
 
-  std::vector<Archetype> archetypes_;
+  std::vector<Archetype> archetypes_;  // in load order
 };
 
 }  // namespace achilles::domain::archetype

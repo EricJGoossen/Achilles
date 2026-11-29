@@ -21,60 +21,82 @@ namespace achilles::policy::layout {
 
 namespace detail {
 
+// A record list's sizes and alignments, for SegmentedLayout's table.
+// Example: detail::RecordList<A::Records>::kSizes[k]
 template <typename List>
 struct RecordList;
 
+// The sizes and alignments of records Rs..., in order.
 template <typename... Rs>
 struct RecordList<util::TypeList<Rs...>> {
-  static constexpr std::size_t kCount = sizeof...(Rs);
-  static constexpr std::array<std::size_t, kCount> kSizes = {sizeof(Rs)...};
+  static constexpr std::size_t kCount = sizeof...(Rs);  // record types
+  static constexpr std::array<std::size_t, kCount> kSizes = {sizeof(Rs)...
+  };  // bytes
+  // Each record's alignment.
   static constexpr std::array<std::size_t, kCount> kAlignments = {alignof(Rs)...
   };
-  static constexpr std::size_t kMaxAlignment = std::max({alignof(Rs)...});
+  static constexpr std::size_t kMaxAlignment =
+      std::max({alignof(Rs)...});  // the largest
 };
 
 }  // namespace detail
 
-// One record per row, of a different type per segment of the field's
-// ordering: segment k of its topology (domain::topology::SegmentedTopology)
-// holds A::Records' k-th type, packed at that type's own size -- so a list
-// mixing small and large records (a sensor list with encoders and a lidar)
-// takes exactly what each row needs, and a pass reaches segment k's rows as
-// that type (SegmentTraversal, with an Op written for it). A is a
-// LeafAssembler over several records (engine/assembly/assembler.hpp). Padding
-// rows sit in no segment and take no space.
-//
-// The field's RowTable is its segment table (Segments, built from the
-// plan's segment boundaries), held by value: for each segment, its first
-// row, then each segment's byte offset within the block, then the block's
-// total bytes -- [first_0 .. first_{K-1}, offset_0 .. offset_{K-1},
-// total]. Leaf access is planar's: a record is one leaf, read and written
-// whole.
+// One record per row, of a different type per segment of the field's ordering:
+// segment k (domain::topology::SegmentedTopology) holds A::Records' k-th type,
+// packed at its own size, so a list mixing small and large records takes what
+// each row needs. Its RowTable, held by value, is each segment's first row,
+// then each one's byte offset, then the block's total. Padding rows take no
+// space. A record is one leaf, read and written whole.
+// Example: using Layout = SegmentedLayout;
 struct SegmentedLayout : PlanarLayout {
-  static constexpr bool kSegmented = true;
+  static constexpr bool kSegmented = true;  // places rows by segment
 
+  // The segment table a View holds: K first rows, K offsets, the total.
   template <typename A>
   using RowTable = std::array<
       std::size_t,
       (2 * detail::RecordList<typename A::Records>::kCount) + 1>;
 
+  // Records have no lanes.
+  //
+  // A: the field's Assembler.
+  // Returns: 1.
+  // Example: SegmentedLayout::LaneCount<A>();
   template <typename A>
   static constexpr std::size_t LaneCount() {
     return 1;
   }
 
+  // The block's alignment: its most-aligned record's.
+  //
+  // A: the field's Assembler.
+  // Returns: the largest alignof of A::Records.
+  // Example: arena.Allocate(bytes, SegmentedLayout::Alignment<A>());
   template <typename A>
   static constexpr std::size_t Alignment() {
     return detail::RecordList<typename A::Records>::kMaxAlignment;
   }
 
   // One leaf per record: no sub-arrays to step between.
+  //
+  // A: the field's Assembler.
+  // Returns: 0.
+  // Example: SegmentedLayout::StrideBytes<A>(rows);
   template <typename A>
   static constexpr std::size_t StrideBytes(std::size_t /*padded_instances*/) {
     return 0;
   }
 
-  // `boundaries`: segment k is rows [boundaries[k], boundaries[k + 1]).
+  // Builds the segment table from the ordering's segment boundaries: each
+  // segment's first row, its byte offset aligned for its record, then the
+  // total, rounded so a double-buffered field's second half starts aligned too.
+  //
+  // A: the field's Assembler.
+  // boundaries: segment k is rows [boundaries[k], boundaries[k + 1]).
+  // Returns: [first_0 .. first_{K-1}, offset_0 .. offset_{K-1}, total].
+  // Requires: one segment per record type.
+  // Example: auto table =
+  // SegmentedLayout::Segments<A>(layout.InstanceOffsets());
   template <typename A>
   static std::vector<std::size_t> Segments(
       std::span<const std::size_t> boundaries
@@ -99,6 +121,12 @@ struct SegmentedLayout : PlanarLayout {
     return table;
   }
 
+  // The segment table, as the fixed-size RowTable a View holds.
+  //
+  // A: the field's Assembler.
+  // segments: Segments' table.
+  // Returns: the RowTable.
+  // Example: auto table = SegmentedLayout::RowTableOf<A>(segments);
   template <typename A>
   static RowTable<A> RowTableOf(const std::vector<std::size_t>& segments) {
     RowTable<A> table{};
@@ -106,15 +134,21 @@ struct SegmentedLayout : PlanarLayout {
     return table;
   }
 
-  // Per segment k, the address row 0 would have if all of segment k's
-  // record type started at its own first row: field0 + offset_k -
-  // first_k * sizeof(R_k). Held as integers -- for k past segment 0 it can
-  // point before the block. With it, a row's address is one step from a
-  // base, exactly a planar field's arithmetic.
+  // Per segment k, the address row 0 would have if all of segment k started
+  // there: field0 + offset_k - first_k * sizeof(R_k), as an integer since it
+  // can point before the block. A row's address is then one step from a base,
+  // exactly a planar field's arithmetic.
   template <typename A>
   using CursorTable = std::
       array<std::uintptr_t, detail::RecordList<typename A::Records>::kCount>;
 
+  // A cursor's per-segment bases.
+  //
+  // A: the field's Assembler.
+  // field0: the field's base.
+  // segments: its RowTable.
+  // Returns: each segment's base.
+  // Example: auto bases = SegmentedLayout::CursorTableOf<A>(field0, table);
   template <typename A>
   static CursorTable<A> CursorTableOf(
       std::byte* field0, const RowTable<A>& segments
@@ -129,6 +163,15 @@ struct SegmentedLayout : PlanarLayout {
     return bases;
   }
 
+  // The address of `row`, a T, from T's segment's base.
+  //
+  // A: the field's Assembler.
+  // T: the row's record type.
+  // bases: CursorTableOf's bases.
+  // row: the row, in T's segment.
+  // Returns: its address.
+  // Example: auto* lidar = SegmentedLayout::CursorElement<A, Lidar>(f, bases,
+  // row);
   template <typename A, typename T>
   static std::byte* CursorElement(
       std::byte* /*field0*/, const CursorTable<A>& bases, std::size_t row
@@ -138,6 +181,14 @@ struct SegmentedLayout : PlanarLayout {
     );
   }
 
+  // The byte offset of `row`, a T, within the block.
+  //
+  // A: the field's Assembler.
+  // T: the row's record type.
+  // row: the row, in T's segment.
+  // segments: the RowTable.
+  // Returns: offset_k + (row - first_k) * sizeof(T).
+  // Example: SegmentedLayout::RowOffset<A, Encoder>(row, table);
   template <typename A, typename T>
   static std::size_t RowOffset(std::size_t row, const RowTable<A>& segments) {
     constexpr std::size_t kCount =
@@ -147,6 +198,12 @@ struct SegmentedLayout : PlanarLayout {
            ((row - segments[kSegment]) * sizeof(T));
   }
 
+  // The block's bytes: the table's total.
+  //
+  // A: the field's Assembler.
+  // segments: the RowTable.
+  // Returns: the total.
+  // Example: SegmentedLayout::BlockBytes<A>(rows, table);
   template <typename A>
   static std::size_t BlockBytes(
       std::size_t /*padded_instances*/, const RowTable<A>& segments
@@ -155,6 +212,12 @@ struct SegmentedLayout : PlanarLayout {
   }
 
  private:
+  // `value` rounded up to a multiple of `to`.
+  //
+  // value: the value.
+  // to: the multiple.
+  // Returns: the rounded value.
+  // Example: offset = RoundUp(offset, alignof(R));
   static constexpr std::size_t RoundUp(std::size_t value, std::size_t to) {
     return (value + to - 1) / to * to;
   }

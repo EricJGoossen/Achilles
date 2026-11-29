@@ -12,16 +12,22 @@
 
 namespace achilles::policy::source {
 
-// The row group's *source* (ArgIndex::kSource) -- for a pair ordering
-// (policy::ordering::PairOrdering), whose lane groups each pair one source row
-// of another ordering with a lane group of that ordering's rows (see
-// domain::PairTopology). Handed as a policy::indexing::BroadcastIndex: an Op
-// reads the source's fields once, splatted across every lane, and an output
-// written there sums the group's lanes into it. Batchable, since a lane
-// group shares its source. Initialize runs at row 0 of the pairs.
+// The row group's source (ArgIndex::kSource): for a pair ordering, the one row
+// of another ordering each lane group pairs against, handed as a
+// BroadcastIndex -- read splatted across every lane, and summed into when
+// written. Batchable, since a group shares its source. Initialize runs at row
+// 0 of the pairs.
+// Example: using Source = PairSource;
 struct PairSource : BaseSource {
-  static constexpr bool kBatchable = true;
+  static constexpr bool kBatchable = true;  // runs a lane group at a time
 
+  // A group's source row.
+  //
+  // Stride: rows per group.
+  // pairs: the pair topology.
+  // group: the group.
+  // Returns: its source, broadcast.
+  // Example: PairSource::Of<8>(pairs, group);
   template <size_t Stride>
   static constexpr policy::indexing::BroadcastIndex Of(
       const domain::topology::PairTopology& pairs, size_t group

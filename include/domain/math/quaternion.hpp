@@ -13,6 +13,9 @@
 
 namespace achilles::domain::math {
 
+// A rotation as a unit quaternion (w, x, y, z) of T, a scalar or a batch:
+// identity by default. Exp and Log map to and from rotation vectors.
+// Example: auto q = Quaternion<float>::Exp(Vector3<float>(0, 0, 1.57F));
 template <util::ArithmeticLike T>
 class Quaternion {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -24,6 +27,11 @@ class Quaternion {
   constexpr Quaternion(T w, T x, T y, T z) : data_(w, x, y, z) {}
   constexpr explicit Quaternion(const Matrix<T, 4, 1>& data) : data_(data) {}
 
+  // The pure quaternion (0, v), normalized.
+  //
+  // v: the vector part.
+  // Returns: (0, v) / |v|.
+  // Example: auto p = Quaternion<float>::FromVector(axis);
   static constexpr Quaternion<T> FromVector(const Vector3<T>& v) {
     return Quaternion<T>(T{0}, v.X(), v.Y(), v.Z()).NormalizeInPlace();
   }
@@ -32,6 +40,12 @@ class Quaternion {
     *this = Identity();
     return *this;
   }
+  // The rotation by |v| about v's direction. Exp(0) is the identity: the limit
+  // of a removable singularity, taken per lane without a branch.
+  //
+  // v: the rotation vector, theta * axis, in rad.
+  // Returns: the unit quaternion.
+  // Example: auto q = Quaternion<float>::Exp(omega * dt);
   static constexpr Quaternion<T> Exp(const Vector3<T>& v) {
     using std::cos;
     using std::sin;
@@ -65,12 +79,12 @@ class Quaternion {
   }
   static constexpr Quaternion<T> PaddingSeed() { return Identity(); }
 
-  // Exp's inverse: the rotation vector theta * axis, on the short way round
-  // (q and -q are the same rotation, so w is taken >= 0 and theta lands in
-  // [0, pi]). theta = 2 atan2(|v|, w), so v scales by k = theta / |v|; at
-  // |v| == 0 that's the same removable singularity as Exp's, whose limit
-  // is 2 / w = 2 -- selected per lane, as in Exp. A zero quaternion (a
-  // zero-filled padding row) also lands there, and logs to zero.
+  // Exp's inverse: the rotation vector on the short way round (w taken >= 0, so
+  // theta lands in [0, pi]). A zero quaternion, such as a zero-filled padding
+  // row, logs to zero.
+  //
+  // Returns: theta * axis, in rad.
+  // Example: Vector3<float> theta = q.Log();
   constexpr Vector3<T> Log() const {
     using std::atan2;
     using xsimd::atan2;
@@ -97,6 +111,11 @@ class Quaternion {
   constexpr T Z() const { return data_[3]; }
   constexpr T operator[](std::size_t i) const { return data_[i]; }
   constexpr const Matrix<T, 4, 1>& AsMatrix() const { return data_; }
+  // The rotation as a 3x3 matrix.
+  //
+  // Returns: R, so that R v == Rotate(v).
+  // Requires: a unit quaternion.
+  // Example: auto r = q.ToRotationMatrix();
   constexpr Matrix<T, 3, 3> ToRotationMatrix() const {
     T w = W();
     T x = X();
@@ -118,14 +137,30 @@ class Quaternion {
   friend constexpr Mask operator!=(const Quaternion& a, const Quaternion& b) {
     return a.data_ != b.data_;
   }
+  // Whether every component is within `epsilon` of `other`'s. q and -q are the
+  // same rotation but not approximately equal here.
+  //
+  // other: the quaternion to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every component is within epsilon.
+  // Example: EXPECT_TRUE(util::AllTrue(q.IsApprox(expected)));
   constexpr Mask IsApprox(const Quaternion& other, float epsilon = 1e-5) const {
     return data_.IsApprox(other.data_, epsilon);
   }
+  // Whether this is within `epsilon` of the identity.
+  //
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where it is.
+  // Example: if (util::AllTrue(q.IsIdentity())) { ... }
   constexpr Mask IsIdentity(float epsilon = 1e-8) const {
     return this->IsApprox(Identity(), epsilon);
   }
 
-  // Products
+  // The Hamilton product: this rotation after `other`.
+  //
+  // other: the rotation applied first.
+  // Returns: this * other.
+  // Example: auto world_from_child = world_from_parent * parent_from_child;
   constexpr Quaternion<T> operator*(const Quaternion<T>& other) const {
     return {
         W() * other.W() - X() * other.X() - Y() * other.Y() - Z() * other.Z(),
@@ -152,21 +187,39 @@ class Quaternion {
     return *this;
   }
 
-  // Quaternion Operations
+  // The conjugate (w, -x, -y, -z): the inverse of a unit quaternion.
+  //
+  // Returns: the conjugate.
+  // Example: auto back = q.Conjugate();
   constexpr Quaternion<T> Conjugate() const {
     Quaternion<T> result = *this;
     return result.ConjugateInPlace();
   }
+  // Conjugates this in place.
+  //
+  // Returns: this quaternion.
+  // Example: q.ConjugateInPlace();
   constexpr Quaternion<T>& ConjugateInPlace() {
     data_[1] = -X();
     data_[2] = -Y();
     data_[3] = -Z();
     return *this;
   }
+  // The inverse, for any nonzero quaternion: the conjugate over the squared
+  // norm.
+  //
+  // Returns: the inverse.
+  // Requires: a nonzero quaternion.
+  // Example: auto q_inv = q.Inverse();
   constexpr Quaternion<T> Inverse() const {
     Quaternion<T> result = *this;
     return result.InverseInPlace();
   }
+  // Inverts this in place.
+  //
+  // Returns: this quaternion.
+  // Requires: a nonzero quaternion.
+  // Example: q.InverseInPlace();
   constexpr Quaternion<T>& InverseInPlace() {
     T h2 = SquaredNorm();
     data_[0] /= h2;
@@ -178,9 +231,13 @@ class Quaternion {
 
   // Geometry
 
-  // The signed rotation angle about unit `axis`, in (-pi, pi]: the twist
-  // part of this rotation's swing-twist decomposition -- exactly the angle
-  // for a rotation purely about `axis`.
+  // The signed rotation angle about unit `axis`: the twist part of this
+  // rotation's swing-twist decomposition, which is exactly the angle for a
+  // rotation purely about `axis`. Scalar T only.
+  //
+  // axis: a unit axis.
+  // Returns: the angle, in rad in (-pi, pi].
+  // Example: float yaw = q.AngleAbout(Vector3<float>::UnitZ());
   T AngleAbout(const Vector3<T>& axis) const
     requires std::is_floating_point_v<T>
   {
@@ -196,6 +253,12 @@ class Quaternion {
     return angle;
   }
 
+  // `v` rotated by this quaternion.
+  //
+  // v: the vector.
+  // Returns: q v q^-1.
+  // Requires: a unit quaternion.
+  // Example: auto world_axis = q.Rotate(body_axis);
   constexpr Vector3<T> Rotate(const Vector3<T>& v) const {
     Vector3<T> qv(X(), Y(), Z());
 
@@ -212,7 +275,13 @@ class Quaternion {
     );
   }
 
-  // Interpolation
+  // Spherical linear interpolation from `a_in` to `b`, on the short way round.
+  //
+  // a_in: the rotation at t = 0.
+  // b: the rotation at t = 1.
+  // t: how far along, in [0, 1].
+  // Returns: the interpolated rotation.
+  // Example: auto mid = Quaternion<float>::Slerp(a, b, 0.5F);
   static constexpr Quaternion<T> Slerp(
       const Quaternion<T>& a_in, const Quaternion<T>& b, T t
   ) {
@@ -274,7 +343,7 @@ class Quaternion {
   }
 
  private:
-  Matrix<T, 4, 1> data_;
+  Matrix<T, 4, 1> data_;  // w, x, y, z
 };
 
 }  // namespace achilles::domain::math

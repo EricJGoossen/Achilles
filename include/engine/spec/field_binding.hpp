@@ -35,19 +35,12 @@
 
 namespace achilles::engine::spec {
 
-// One field's (memory-style, packing, index-space, buffering, row order)
-// tuple. Bundled
-// rather than kept as parallel template packs, because a View's fields are
-// heterogeneous per-field, not uniform: there is no way to zip an
-// independent Policies... pack against an Assemblers... pack and know
-// Policies[i] belongs to Assemblers[i] specifically. ViewFactory builds this
-// pack from Traits (see view_factory.hpp); nothing else needs to construct
-// one by hand. IndexingT defaults to policy::indexing::RowIndexing, BufferingT
-// to policy::buffering::SingleBuffering and OrderingT to
-// policy::ordering::LinearOrdering, the same defaults
-// engine::FieldIndexingT/FieldBufferingT/FieldOrderingT resolve a Traits<F>
-// naming none of them to. OrderingT says which row count the field's block is
-// sized by (see View's row counts).
+// One field's layout, assembler, index space, buffering and ordering,
+// bundled: a View's fields differ per field, and independent packs can't be
+// zipped by index. ViewFactory builds these from Traits; the defaults are
+// the ones engine::FieldIndexingT, FieldBufferingT and FieldOrderingT
+// resolve. The ordering says which row count sizes the field's block.
+// Example: FieldBinding<PlanarLayout, Vector3Assembler<float>>
 template <
     policy::layout::LayoutPolicyLike PolicyT,
     assembly::AssemblerLike AssemblerT,
@@ -58,13 +51,15 @@ template <
     typename OrderingT = policy::ordering::LinearOrdering>
   requires assembly::AssemblerFitsLayoutLike<AssemblerT, PolicyT>
 struct FieldBinding {
-  using Layout = PolicyT;
-  using Assembler = AssemblerT;
-  using Indexing = IndexingT;
-  using Buffering = BufferingT;
-  using Ordering = OrderingT;
+  using Layout = PolicyT;        // how its rows sit in memory
+  using Assembler = AssemblerT;  // what a row is
+  using Indexing = IndexingT;    // which index an argument reads
+  using Buffering = BufferingT;  // how many blocks, and which is read
+  using Ordering = OrderingT;    // which rows exist
 };
 
+// Guarantees T binds a field: a layout, an assembler fitting it, an index
+// space, a buffering and an ordering.
 template <typename T>
 concept FieldBindingLike =
     requires {

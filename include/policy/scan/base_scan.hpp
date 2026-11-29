@@ -8,7 +8,8 @@
 
 namespace achilles::policy::scan {
 
-// What a traversal asks a scan: whether it can run batched, Visit for each
+// Guarantees S answers what a traversal asks a scan: whether it can run
+// batched, Visit for each
 // row group, and HasWork for whether an op's Initialize should run at all.
 template <typename S>
 concept ScanLike = std::is_empty_v<S> && requires {
@@ -18,7 +19,13 @@ concept ScanLike = std::is_empty_v<S> && requires {
 
 // What every scan derives from: always work to do, unless the scan says
 // otherwise. Never used polymorphically.
+// Example: struct NoScan : BaseScan { ... };
 struct BaseScan {
+  // Whether an op's Initialize should run: always, by default.
+  //
+  // Rest: whatever the Step was given after the rows.
+  // Returns: true.
+  // Example: if (Scan::HasWork(rest...)) { ... }
   template <typename... Rest>
   static constexpr bool HasWork(const Rest&... /*rest*/) {
     return true;
@@ -32,8 +39,9 @@ struct BaseScan {
 // pairs are: a real row above the source, neither row the other's parent,
 // admitted by the ordering's filter). Whether the pair matters this tick is the
 // Op's own business.
+// Example: if (structure.distinct_lanes & (1U << lane)) { ... }
 struct PairStructure {
-  std::uint64_t distinct_lanes;
+  std::uint64_t distinct_lanes;  // bit t: lane t is a real pair
 };
 
 }  // namespace achilles::policy::scan

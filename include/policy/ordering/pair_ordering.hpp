@@ -21,10 +21,17 @@
 
 namespace achilles::policy::ordering {
 
-// Shared by every PairOrdering: the pairs of `row_plan`'s rows, a lane
-// group at a time (see PairOrdering), keeping each pair `admits` -- a
-// filter's verdict on two real rows -- allows, as long as the partner is
-// above the source and neither is the other's parent.
+// Every PairOrdering's plan: pairs of `row_plan`'s rows a lane group at a
+// time, keeping a pair when its partner is a real row above the source,
+// neither is the other's parent, and `admits` allows it. A group is kept if
+// any lane is.
+//
+// Admits: callable as admits(source, partner) -> bool.
+// row_plan: the paired ordering's plan.
+// admits: the filter's verdict on two real rows.
+// lane_size: the lane width.
+// Returns: the plan.
+// Example: return BuildPairPlan(row_plan, admits, lane_size);
 template <std::predicate<std::size_t, std::size_t> Admits>
 domain::topology::OrderingPlan BuildPairPlan(
     const domain::topology::OrderingPlan& row_plan,
@@ -85,31 +92,23 @@ domain::topology::OrderingPlan BuildPairPlan(
   };
 }
 
-// One row per pair of RowOrdering's rows that might interact -- bodies
-// that might collide, say -- worked out once from the archetypes rather
-// than every tick. Rows come a lane group at a time: one source row of
-// RowOrdering against one lane group of its rows, lane t holding the pair
-// (source, group * lanes + t). Each row's topology entry is its source, and
-// its partner the other row (domain::PairTopology), so a pass over pairs
-// (PairTraversal, policy/traversal/) can read RowOrdering's fields
-// at either row and its own at the pair.
-//
-// A pair is kept when its partner is a real row above the source -- so
-// each unordered pair appears once, and never a row against itself --
-// neither row is the other's parent (a joint's two bodies always touch
-// where they meet), and Filter admits it. A lane group is kept when any of
-// its lanes is; its other lanes are padding, partnered with nothing
-// (domain::PairTopology::kNoPartner). Everything that varies tick to tick
-// is the pass's own business.
-//
-// The pairs are this plan's one JointLayout instance, its kept pairs that
-// instance's joints in row order, the same way a ListOrdering numbers a
-// list. Plans RowOrdering again to find its rows, as ListOrdering plans its
-// LinkOrdering.
+// One row per pair of RowOrdering's rows that might interact -- bodies that
+// might collide -- worked out once from the archetypes. Rows come a lane group
+// at a time: one source against one lane group, lane t pairing (source,
+// group * lanes + t). Each row's entry is its source and its partner the other
+// (PairTopology), so a PairTraversal reads RowOrdering's fields at either row.
+// Example: using Ordering = PairOrdering<TopologicalOrdering, CollisionFilter>;
 template <OrderingPolicyLike RowOrdering, filter::PairFilterLike Filter>
 struct PairOrdering {
   using Topology = domain::topology::PairTopology;
 
+  // Plans the pairs RowOrdering's own plan and Filter allow, each real row's
+  // key read once.
+  //
+  // tree: every archetype.
+  // lane_size: the lane width.
+  // Returns: the plan.
+  // Example: OrderingPlan plan = Pairs::Build(archetypes, 8);
   static domain::topology::OrderingPlan Build(
       std::span<const Archetype> tree, std::size_t lane_size
   ) {

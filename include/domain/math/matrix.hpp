@@ -17,6 +17,8 @@
 
 namespace achilles::domain::math {
 
+// A view of an R x C block of a Matrix, read and written in place (MatrixBlock
+// below).
 template <
     util::ArithmeticLike T,
     std::size_t R,
@@ -25,6 +27,10 @@ template <
     bool Transposed = false>
 class MatrixBlock;
 
+// An M x N matrix of T, a scalar or a batch, stored row-major. Every
+// domain vector and spatial type is built on it. Comparisons give masks, so
+// they work per lane.
+// Example: Matrix<float, 3, 3> r = Matrix<float, 3, 3>::Identity();
 template <util::ArithmeticLike T, std::size_t M, std::size_t N>
 class Matrix {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -34,6 +40,11 @@ class Matrix {
 
   Matrix() : data_() {};
   explicit Matrix(const std::array<T, M * N>& data) : data_(data) {}
+  // Takes all M * N entries, row-major.
+  //
+  // Args: M * N types convertible to T.
+  // args: the entries, row by row.
+  // Example: Matrix<float, 2, 2> m(1, 2, 3, 4);
   template <typename... Args>
   constexpr explicit Matrix(Args... args) : data_{static_cast<T>(args)...} {
     static_assert(
@@ -99,6 +110,11 @@ class Matrix {
     assert(i < M * N && "Matrix index out of bounds");
     return data_[i];
   }
+  // Row i, as a copy.
+  //
+  // i: the row.
+  // Returns: a 1 x N matrix.
+  // Example: auto top = m.Row(0);
   constexpr Matrix<T, 1, N> Row(std::size_t i) const {
     assert(i < M && "Row index out of bounds");
 
@@ -108,6 +124,11 @@ class Matrix {
     );
     return Matrix<T, 1, N>(result);
   }
+  // Column j, as a copy.
+  //
+  // j: the column.
+  // Returns: an M x 1 matrix.
+  // Example: auto axis = s.Column(0);
   constexpr Matrix<T, M, 1> Column(std::size_t j) const {
     assert(j < N && "Column index out of bounds");
 
@@ -117,6 +138,15 @@ class Matrix {
     }
     return Matrix<T, M, 1>(result);
   }
+  // The R x C block at (row_start, col_start), as a copy.
+  //
+  // R: the block's rows.
+  // C: the block's columns.
+  // row_start: its first row.
+  // col_start: its first column.
+  // Returns: the block.
+  // Requires: the block lies inside the matrix.
+  // Example: auto rotation = m.Submatrix<3, 3>(0, 0);
   template <std::size_t R, std::size_t C>
   constexpr Matrix<T, R, C> Submatrix(
       std::size_t row_start, std::size_t col_start
@@ -138,6 +168,15 @@ class Matrix {
     }
     return result;
   }
+  // Overwrites the R x C block at (row_start, col_start).
+  //
+  // R: the block's rows.
+  // C: the block's columns.
+  // row_start: its first row.
+  // col_start: its first column.
+  // submatrix: the new block.
+  // Requires: the block lies inside the matrix.
+  // Example: m.SetSubmatrix(3, 3, Matrix<float, 3, 3>::Zero());
   template <std::size_t R, std::size_t C>
   constexpr void SetSubmatrix(
       std::size_t row_start,
@@ -159,6 +198,15 @@ class Matrix {
       }
     }
   }
+  // A writable view of the R x C block at (row_start, col_start).
+  //
+  // R: the block's rows.
+  // C: the block's columns.
+  // row_start: its first row.
+  // col_start: its first column.
+  // Returns: the view, valid while this matrix lives.
+  // Requires: the block lies inside the matrix.
+  // Example: m.Block<3, 3>(0, 3) = skew;
   template <std::size_t R, std::size_t C>
   constexpr MatrixBlock<T, R, C> Block(
       std::size_t row_start, std::size_t col_start
@@ -167,6 +215,15 @@ class Matrix {
     return MatrixBlock<T, R, C>(data_.data(), N, row_start, col_start);
   }
 
+  // A read-only view of the R x C block at (row_start, col_start).
+  //
+  // R: the block's rows.
+  // C: the block's columns.
+  // row_start: its first row.
+  // col_start: its first column.
+  // Returns: the view, valid while this matrix lives.
+  // Requires: the block lies inside the matrix.
+  // Example: auto top_left = m.Block<3, 3>(0, 0);
   template <std::size_t R, std::size_t C>
   constexpr MatrixBlock<T, R, C, true> Block(
       std::size_t row_start, std::size_t col_start
@@ -186,6 +243,12 @@ class Matrix {
   friend constexpr Mask operator!=(const Matrix& a, const Matrix& b) {
     return !(a == b);
   }
+  // Whether every entry is within `epsilon` of `other`'s.
+  //
+  // other: the matrix to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every entry is within epsilon.
+  // Example: EXPECT_TRUE(util::AllTrue(m.IsApprox(expected)));
   constexpr Mask IsApprox(const Matrix& other, float epsilon = 1e-5F) const {
     using std::abs;
     using xsimd::abs;
@@ -196,11 +259,20 @@ class Matrix {
     }
     return result;
   }
+  // Whether every entry is within `epsilon` of zero.
+  //
+  // epsilon: the largest magnitude allowed.
+  // Returns: a mask, set where every entry is.
+  // Example: if (util::AllTrue(m.IsZero())) { ... }
   constexpr Mask IsZero(float epsilon = 1e-8F) const {
     return this->IsApprox(Matrix::Zero(), epsilon);
   }
 
-  // Conversion
+  // Every entry converted to U.
+  //
+  // U: the new element type.
+  // Returns: the converted matrix.
+  // Example: auto d = m.Cast<double>();
   template <typename U>
   constexpr Matrix<U, M, N> Cast() const {
     Matrix<U, M, N> result;
@@ -265,7 +337,13 @@ class Matrix {
   constexpr Matrix Clamp(const Matrix& lo, const Matrix& hi) const {
     return Max(lo).Min(hi);
   }
-  // Per-lane choice between two matrices, elementwise
+  // Picks each entry from if_true or if_false, per lane.
+  //
+  // mask: which lanes take if_true.
+  // if_true: the matrix where the mask is set.
+  // if_false: the matrix where it isn't.
+  // Returns: the per-lane choice.
+  // Example: auto m = Matrix<float, 3, 1>::Select(mask, a, b);
   static constexpr Matrix Select(
       const Mask& mask, const Matrix& if_true, const Matrix& if_false
   ) {
@@ -317,7 +395,12 @@ class Matrix {
     return *this;
   }
 
-  // Matrix Operations
+  // The matrix product.
+  //
+  // P: the right-hand side's columns.
+  // other: the right-hand side.
+  // Returns: this * other, M x P.
+  // Example: auto v = s * qd;
   template <std::size_t P>
   constexpr Matrix<T, M, P> operator*(const Matrix<T, N, P>& other) const {
     Matrix<T, M, P> result;
@@ -332,6 +415,10 @@ class Matrix {
     }
     return result;
   }
+  // The transpose, as a copy.
+  //
+  // Returns: an N x M matrix.
+  // Example: auto st = s.Transpose();
   constexpr Matrix<T, N, M> Transpose() const {
     Matrix<T, N, M> result;
     for (std::size_t i = 0; i < M; ++i) {
@@ -341,6 +428,10 @@ class Matrix {
     }
     return result;
   }
+  // Transposes a square matrix in place.
+  //
+  // Returns: this matrix.
+  // Example: m.TransposeInPlace();
   constexpr Matrix& TransposeInPlace() {
     static_assert(
         M == N,
@@ -356,6 +447,10 @@ class Matrix {
     }
     return *this;
   }
+  // The sum of every entry squared (the squared Frobenius norm).
+  //
+  // Returns: the sum.
+  // Example: T length_squared = v.NormSquared();
   constexpr T NormSquared() const {
     T sum = T{0};
     for (std::size_t i = 0; i < M * N; ++i) {
@@ -363,15 +458,27 @@ class Matrix {
     }
     return sum;
   }
+  // The Frobenius norm: a vector's length.
+  //
+  // Returns: the norm.
+  // Example: T length = v.Norm();
   constexpr T Norm() const {
     using std::sqrt;
     using xsimd::sqrt;
     return sqrt(NormSquared());
   }
+  // This scaled to unit norm, as a copy.
+  //
+  // Returns: this / Norm().
+  // Example: auto axis = v.Normalize();
   constexpr Matrix Normalize() const {
     Matrix result = *this;
     return result.NormalizeInPlace();
   }
+  // Scales this to unit norm, in place.
+  //
+  // Returns: this matrix.
+  // Example: v.NormalizeInPlace();
   constexpr Matrix& NormalizeInPlace() {
     T norm = Norm();
     assert(!util::AnyTrue(norm < T{1e-9}) && "Cannot normalize a zero vector");
@@ -380,6 +487,13 @@ class Matrix {
     }
     return *this;
   }
+  // The determinant, for a 2x2, 3x3 or 6x6 matrix. The 6x6 one goes by its
+  // blocks' Schur complement, which needs the top-left 3x3 block invertible:
+  // true of every spatial-inertia-like operator, the only 6x6 used.
+  //
+  // Returns: the determinant.
+  // Requires: for 6x6, an invertible top-left 3x3 block.
+  // Example: T det = m.Determinant();
   constexpr T Determinant() const {
     static_assert(M == N, "Determinant is only defined for square matrices");
     static_assert(
@@ -422,7 +536,10 @@ class Matrix {
     }
   }
 
-  // Square Matrix Operations
+  // The sum of the diagonal.
+  //
+  // Returns: the trace.
+  // Example: T tr = m.Trace();
   constexpr T Trace() const {
     static_assert(M == N, "Trace is only defined for square matrices");
     T sum = T{0};
@@ -431,6 +548,11 @@ class Matrix {
     }
     return sum;
   }
+  // Inverts a 2x2, 3x3 or 6x6 matrix in place.
+  //
+  // Returns: this matrix.
+  // Requires: an invertible matrix; for 6x6, see Inverse6x6InPlace.
+  // Example: m.InverseInPlace();
   constexpr Matrix& InverseInPlace() {
     static_assert(M == N, "InverseInPlace is only defined for square matrices");
     static_assert(
@@ -446,13 +568,23 @@ class Matrix {
       return Inverse6x6InPlace();
     }
   }
+  // The inverse, as a copy (InverseInPlace).
+  //
+  // Returns: the inverse.
+  // Requires: an invertible matrix.
+  // Example: auto d_inv = d.Inverse();
   constexpr Matrix Inverse() const {
     Matrix result = *this;
     result.InverseInPlace();
     return result;
   }
 
-  // Vector Operations
+  // The outer product of two column vectors.
+  //
+  // P: the other vector's length.
+  // other: the right-hand vector.
+  // Returns: this * other^T, M x P.
+  // Example: auto uut = u.OuterProduct(u);
   template <std::size_t P>
   constexpr Matrix<T, M, P> OuterProduct(const Matrix<T, P, 1>& other) const {
     static_assert(N == 1, "Outer product is only defined for vectors");
@@ -465,6 +597,11 @@ class Matrix {
     return result;
   }
 
+  // The dot product of two vectors.
+  //
+  // other: the other vector.
+  // Returns: the sum of the entries' products.
+  // Example: T d = a.Dot(b);
   constexpr T Dot(const Matrix& other) const {
     static_assert(M == 1 || N == 1, "Dot product is only defined for vectors");
     T sum = T{0};
@@ -474,7 +611,10 @@ class Matrix {
     return sum;
   }
 
-  // Inverse helper functions
+  // Inverts a 2x2 matrix in place, by its adjugate.
+  //
+  // Returns: this matrix.
+  // Example: m.Inverse2x2InPlace();
   constexpr Matrix& Inverse2x2InPlace() {
     static_assert(
         M == 2 && N == 2, "Inverse2x2InPlace is only defined for 2x2 matrices"
@@ -494,6 +634,10 @@ class Matrix {
 
     return *this;
   }
+  // Inverts a 3x3 matrix in place, by its adjugate.
+  //
+  // Returns: this matrix.
+  // Example: m.Inverse3x3InPlace();
   constexpr Matrix& Inverse3x3InPlace() {
     static_assert(
         M == 3 && N == 3, "Inverse3x3InPlace is only defined for 3x3 matrices"
@@ -533,6 +677,13 @@ class Matrix {
 
     return *this;
   }
+  // Inverts a 6x6 matrix in place, blockwise through the Schur complement of
+  // its top-left 3x3 block P. Valid for every spatial-inertia-like SPD
+  // operator, the only 6x6 matrix used.
+  //
+  // Returns: this matrix.
+  // Requires: P and its Schur complement invertible.
+  // Example: m.Inverse6x6InPlace();
   constexpr Matrix& Inverse6x6InPlace() {
     static_assert(
         M == 6 && N == 6, "Inverse6x6InPlace is only defined for 6x6 matrices"
@@ -578,7 +729,12 @@ class Matrix {
     return *this;
   }
 
-  // Binary Operations
+  // Zeroes every row whose bit in `m` is clear, per lane, in place.
+  //
+  // MaskT: a MaskLike with M bits.
+  // m: which rows to keep.
+  // Returns: this matrix.
+  // Example: s.ApplyMaskRowsInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M)
   constexpr Matrix& ApplyMaskRowsInPlace(MaskT m) {
@@ -589,12 +745,24 @@ class Matrix {
     }
     return *this;
   }
+  // Every row whose bit in `m` is clear zeroed, as a copy.
+  //
+  // MaskT: a MaskLike with M bits.
+  // m: which rows to keep.
+  // Returns: the masked matrix.
+  // Example: auto masked = s.ApplyMaskRows(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M)
   constexpr Matrix ApplyMaskRows(MaskT m) const {
     Matrix result = *this;
     return result.ApplyMaskRowsInPlace(m);
   }
+  // Zeroes every column whose bit in `m` is clear, per lane, in place.
+  //
+  // MaskT: a MaskLike with N bits.
+  // m: which columns to keep.
+  // Returns: this matrix.
+  // Example: s.ApplyMaskColsInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == N)
   constexpr Matrix& ApplyMaskColsInPlace(MaskT m) {
@@ -605,6 +773,12 @@ class Matrix {
     }
     return *this;
   }
+  // Every column whose bit in `m` is clear zeroed, as a copy.
+  //
+  // MaskT: a MaskLike with N bits.
+  // m: which columns to keep.
+  // Returns: the masked matrix.
+  // Example: auto masked = s.ApplyMaskCols(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == N)
   constexpr Matrix ApplyMaskCols(MaskT m) const {
@@ -612,7 +786,15 @@ class Matrix {
     return result.ApplyMaskColsInPlace(m);
   }
 
-  // Mask Operations
+  // Inverts the block of rows and columns `m` keeps, in place, leaving the rest
+  // zero: each dropped row and column becomes identity before inverting, so the
+  // matrix stays invertible, and zero after.
+  //
+  // MaskT: a MaskLike with M bits.
+  // m: which rows and columns are active.
+  // Returns: this matrix.
+  // Requires: the active block is invertible.
+  // Example: d.MaskedInverseInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M && M == N)
   constexpr Matrix& MaskedInverseInPlace(MaskT m) {
@@ -631,6 +813,13 @@ class Matrix {
     }
     return InverseInPlace();
   }
+  // The inverse of the block `m` keeps, as a copy (MaskedInverseInPlace).
+  //
+  // MaskT: a MaskLike with M bits.
+  // m: which rows and columns are active.
+  // Returns: the masked inverse.
+  // Requires: the active block is invertible.
+  // Example: auto d_inv = d.MaskedInverse(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M && M == N)
   constexpr Matrix MaskedInverse(MaskT m) const {
@@ -661,24 +850,35 @@ class Matrix {
   }
 
  private:
+  // Every entry as a tuple, row-major (ToTuple).
+  //
+  // Is: 0 .. M * N - 1.
+  // Returns: the tuple.
+  // Example: auto t = ToTupleImpl(std::make_index_sequence<M * N>{});
   template <std::size_t... Is>
   constexpr auto ToTupleImpl(std::index_sequence<Is...>) const {
     return std::make_tuple(data_[Is]...);
   }
 
-  // Shared precondition check for the 6x6 Schur-complement Determinant()/
-  // Inverse6x6InPlace() blocks: a 3x3 block's determinant must be
-  // meaningfully nonzero for that block to be safely inverted/used as a
-  // pivot.
+  // Whether a 3x3 block's determinant is far enough from zero to pivot on: the
+  // 6x6 Determinant and Inverse6x6InPlace's precondition.
+  //
+  // det: the block's determinant.
+  // Returns: a mask, set where |det| is above a small threshold.
+  // Example: assert(util::AllTrue(IsNonSingularDeterminant(p.Determinant())));
   static constexpr Mask IsNonSingularDeterminant(T det) {
     using std::abs;
     using xsimd::abs;
     return abs(det) >= T{1e-9};
   }
 
-  std::array<T, M * N> data_{};
+  std::array<T, M * N> data_{};  // every entry, row-major
 };
 
+// An R x C block of a Matrix, read and written in place: a pointer, the
+// matrix's row stride and the block's corner. Transposed swaps how it indexes,
+// so a transpose is free. Valid while its matrix lives.
+// Example: m.Block<3, 3>(0, 3) = r * skew;
 template <
     util::ArithmeticLike T,
     std::size_t R,
@@ -690,6 +890,13 @@ class MatrixBlock {
   using ElemRef = std::conditional_t<IsConst, const T&, T&>;
 
  public:
+  // A view of the block at (row_start, col_start) of row-major storage.
+  //
+  // data: the matrix's first entry.
+  // stride: the matrix's columns.
+  // row_start: the block's first row.
+  // col_start: the block's first column.
+  // Example: MatrixBlock<float, 3, 3> b(m.data(), 6, 0, 3);
   constexpr MatrixBlock(
       DataPtr data,
       std::size_t stride,
@@ -701,6 +908,12 @@ class MatrixBlock {
         row_start_(row_start),
         col_start_(col_start) {}
 
+  // The block's entry (i, j), in place.
+  //
+  // i: the row, within the block.
+  // j: the column, within the block.
+  // Returns: a reference into the matrix.
+  // Example: float x = block(1, 2);
   constexpr ElemRef operator()(std::size_t i, std::size_t j) const {
     if constexpr (Transposed) {
       return data_[(row_start_ + j) * stride_ + (col_start_ + i)];
@@ -709,12 +922,22 @@ class MatrixBlock {
     }
   }
 
+  // The same block, transposed, without copying.
+  //
+  // Returns: a C x R view of the same entries.
+  // Example: auto bt = block.Transpose();
   constexpr MatrixBlock<T, C, R, IsConst, !Transposed> Transpose() const {
     return MatrixBlock<T, C, R, IsConst, !Transposed>(
         data_, stride_, row_start_, col_start_
     );
   }
 
+  // The block times a matrix.
+  //
+  // P: the right-hand side's columns.
+  // other: the right-hand side.
+  // Returns: block * other, R x P.
+  // Example: auto v = m.Block<3, 3>(0, 0) * w;
   template <std::size_t P>
   constexpr Matrix<T, R, P> operator*(const Matrix<T, C, P>& other) const {
     Matrix<T, R, P> result;
@@ -730,6 +953,11 @@ class MatrixBlock {
     return result;
   }
 
+  // Overwrites the block's entries with `rhs`'s.
+  //
+  // rhs: the new entries.
+  // Returns: this view.
+  // Example: m.Block<3, 3>(0, 0) = Matrix<float, 3, 3>::Identity();
   constexpr MatrixBlock& operator=(const Matrix<T, R, C>& rhs) {
     for (std::size_t i = 0; i < R; ++i) {
       for (std::size_t j = 0; j < C; ++j) {
@@ -740,26 +968,30 @@ class MatrixBlock {
   }
 
  private:
-  DataPtr data_;
-  std::size_t stride_;
-  std::size_t row_start_, col_start_;
+  DataPtr data_;           // the matrix's first entry
+  std::size_t stride_;     // the matrix's columns
+  std::size_t row_start_;  // the block's first row
+  std::size_t col_start_;  // the block's first column
 };
-// Matrix<T, M, N> takes three template parameters, but Assembler's Target
-// needs a single-scalar-parameter template -- this curries M and N so each
-// shape has its own Assembler, the same way ActivationMaskFor does for a
-// mask's width (activation_mask.hpp).
+// Matrix at shape M x N, as a template on the scalar alone: an Assembler's
+// target must take one scalar parameter, so this curries M and N, as
+// ActivationMaskFor does for a mask's width.
+// Example: using Assembler = Assembler<MatrixFor<6, 6>::Target, T>;
 template <std::size_t M, std::size_t N>
 struct MatrixFor {
   template <typename T>
   using Target = Matrix<T, M, N>;
 };
 
+// A 6x6 matrix: a joint's motion subspace, or an articulated inertia.
 template <typename T>
 using Matrix6x6 = Matrix<T, 6, 6>;
 
+// A 3x3 matrix: a rotation, or a rotational inertia.
 template <typename T>
 using Matrix3x3 = Matrix<T, 3, 3>;
 
+// A 2x2 matrix.
 template <typename T>
 using Matrix2x2 = Matrix<T, 2, 2>;
 

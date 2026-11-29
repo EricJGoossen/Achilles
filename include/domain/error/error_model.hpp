@@ -33,6 +33,8 @@ namespace achilles::domain::error {
 // resolution, and latency -- the terms a datasheet (and an Allan-variance plot)
 // specifies. Every stage defaults to off, so a default ErrorModel is an ideal
 // part; configure only the terms a part actually has.
+// Example: auto reading = ErrorModel<float>::Apply(params, state, rng, dt,
+// truth);
 template <ErrorValueLike V, std::size_t MaxDelaySamples = 16>
 struct ErrorModel {
   using Scale = ScaleError<V>;
@@ -44,15 +46,17 @@ struct ErrorModel {
   using Resolution = Quantize<V>;
   using Latency = Delay<V, MaxDelaySamples>;
 
+  // Its settings: every stage defaults to off.
+  // Example: ErrorModel<float>::Params{.bias = {.bias = 0.01F}}
   struct Params {
-    typename Scale::Params scale{};
-    typename Bias::Params bias{};
-    typename Walk::Params walk{};
-    typename Noise::Params noise{};
-    typename PerSampleNoise::Params sample_noise{};
-    typename Range::Params range{};
-    typename Resolution::Params resolution{};
-    typename Latency::Params latency{};
+    typename Scale::Params scale{};                  // gain error
+    typename Bias::Params bias{};                    // fixed offset
+    typename Walk::Params walk{};                    // wandering bias
+    typename Noise::Params noise{};                  // white noise, by density
+    typename PerSampleNoise::Params sample_noise{};  // white noise, per sample
+    typename Range::Params range{};                  // measurement range
+    typename Resolution::Params resolution{};        // finite resolution
+    typename Latency::Params latency{};              // delay, in samples
 
     // Each stage's .arow setting, read by interface::AttachmentSettings.
     static constexpr auto kSettings = std::tuple{
@@ -78,6 +82,9 @@ struct ErrorModel {
 
     // What's wrong with these params -- a delay the ring can't hold -- or
     // nothing.
+    //
+    // Returns: what's wrong, or nothing.
+    // Example: if (auto why = params.WhyInvalid()) { ... }
     std::optional<std::string> WhyInvalid() const {
       if (latency.samples >= MaxDelaySamples) {
         return "delay_samples must be below " +
@@ -87,17 +94,27 @@ struct ErrorModel {
     }
   };
 
+  // What it keeps between samples: each stage's own state.
   struct State {
-    typename Scale::State scale{};
-    typename Bias::State bias{};
-    typename Walk::State walk{};
-    typename Noise::State noise{};
-    typename PerSampleNoise::State sample_noise{};
-    typename Range::State range{};
-    typename Resolution::State resolution{};
-    typename Latency::State latency{};
+    typename Scale::State scale{};                  // gain error
+    typename Bias::State bias{};                    // fixed offset
+    typename Walk::State walk{};                    // wandering bias
+    typename Noise::State noise{};                  // white noise, by density
+    typename PerSampleNoise::State sample_noise{};  // white noise, per sample
+    typename Range::State range{};                  // measurement range
+    typename Resolution::State resolution{};        // finite resolution
+    typename Latency::State latency{};              // delay, in samples
   };
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: the value through every stage, in order.
+  // Example: v = ErrorModel<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params, State& state, Rng& rng, float dt, const V& value
   ) {

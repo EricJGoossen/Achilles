@@ -11,15 +11,23 @@
 
 namespace achilles::policy::scan {
 
-// Pairs each lane group of a pair ordering with its partners (see
-// domain::PairTopology): one call per group, handed the partners' lane
-// group as a third index (ArgIndex::kPartner) and which lanes are pairs at
-// all as a fourth (ArgIndex::kStructure). A row-indexed argument naming
-// kPartner reads that lane group of the other ordering, lane for lane with
-// the pairs.
+// A PairTraversal's visit: each lane group of a pair ordering with its
+// partners, handed the partners' lane group as a third index
+// (ArgIndex::kPartner) and which lanes are pairs as a fourth
+// (ArgIndex::kStructure).
+// Example: using Scan = PairScan;
 struct PairScan : BaseScan {
-  static constexpr bool kBatchable = true;
+  static constexpr bool kBatchable = true;  // runs a lane group at a time
 
+  // Calls once per group, with its partners' group and which lanes are pairs.
+  //
+  // Stride: rows per group.
+  // Callable: callable as callable(group, source, partner_group, structure).
+  // callable: what's called.
+  // pairs: the pair topology.
+  // group: the group visited.
+  // source: its source row, broadcast.
+  // Example: PairScan::Visit<8>(invoke, pairs, group, source);
   template <size_t Stride, typename Callable, typename... Rest>
   static constexpr void Visit(
       const Callable& callable,

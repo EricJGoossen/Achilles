@@ -20,19 +20,32 @@ namespace achilles::domain::error {
 // have been taken, the oldest one it has). At most MaxSamples - 1 -- the
 // capacity is fixed so the state's size is, but the delay itself is
 // runtime configuration.
+// Example: auto v = Delay<float>::Apply(params, state, rng, dt, value);
 template <ErrorValueLike V, std::size_t MaxSamples = 16>
 struct Delay {
   static_assert(MaxSamples >= 1);
 
+  // Its settings; the default is off.
+  // Example: Delay<float>::Params{.samples = 3}
   struct Params {
-    std::uint32_t samples = 0;
+    std::uint32_t samples = 0;  // how many samples late, below MaxSamples
   };
+  // What it keeps between samples: the last MaxSamples values, as a ring.
   struct State {
-    std::array<V, MaxSamples> ring{};
-    std::uint32_t head = 0;
-    std::uint32_t filled = 0;
+    std::array<V, MaxSamples> ring{};  // the last MaxSamples values
+    std::uint32_t head = 0;            // where the next value goes
+    std::uint32_t filled = 0;          // how many values it holds
   };
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: the value from `samples` samples ago.
+  // Example: v = Delay<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params,
       State& state,

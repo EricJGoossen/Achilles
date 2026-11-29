@@ -19,17 +19,18 @@
 
 namespace achilles::engine::op_invoker {
 
-// One Op, walked by one Traversal. `Step` below runs a pack of these
-// back-to-back, so an algorithm's outer loop is just the ordered list of
-// (Op, Traversal) passes it's made of. Traversal is never defaulted: name
-// policy::traversal::TreeTraversal<Direction::kForward> (or whichever)
-// explicitly at every OpWalk.
+// One Op, walked by one Traversal: a pass. Step runs a pack of these back to
+// back, so an algorithm's outer loop is just its ordered list of passes. The
+// traversal is never defaulted.
+// Example: OpWalk<PropagateVelocityOp, TreeTraversal<Direction::kForward,
+// kLanes>>
 template <spec::OpLike Op, policy::traversal::TraversalLike Traversal>
 struct OpWalk {
-  using OpType = Op;
-  using TraversalType = Traversal;
+  using OpType = Op;                // the math
+  using TraversalType = Traversal;  // the walk
 };
 
+// Guarantees T is a pass: an OpLike OpType and a TraversalLike TraversalType.
 template <typename T>
 concept OpWalkLike =
     requires {
@@ -38,20 +39,17 @@ concept OpWalkLike =
     } && spec::OpLike<typename T::OpType> &&
     policy::traversal::TraversalLike<typename T::TraversalType>;
 
-// `op` is borrowed, not owned: OpInvoker only ever reads through it
-// (operator() is const), so there's no reason for RunPass or the invoker
-// underneath to hold its own copy of what could be a large,
-// per-pass-configured Op.
+// Runs one pass: Initialize once at the base row if the Op has one (seeding
+// what its root iteration reads as a parent), then the traversal's Apply. The
+// Op is borrowed, never copied.
 //
-// If OpType declares Initialize (see OpHasInit,
-// engine/spec/op_contract.hpp), it's called once at the traversal's base
-// row before the main per-target Apply runs -- seeding whatever Apply reads
-// from its own parent index on the first (root) iteration, e.g. the world
-// transform/velocity a root joint's PropagateVelocityOp reads as
-// x_world_parent/v_parent (see algorithms/aba/aba_ops.hpp for the real
-// example). Not every Op needs this, so it's gated on OpHasInit rather than
-// called unconditionally -- an Op without Initialize simply skips straight to
-// Apply.
+// PassT: the pass.
+// View: the View the Op runs over.
+// Args: what the Step was given after the view.
+// view: the View.
+// op: the pass's Op.
+// args: the traversal's rows, and anything else.
+// Example: RunPass<OpWalk<Op, Traversal>>(view, op, topology);
 template <OpWalkLike PassT, typename View, typename... Args>
   requires spec::OpFitsViewLike<typename PassT::OpType, View>
 void RunPass(
@@ -64,34 +62,45 @@ void RunPass(
   PassT::TraversalType::Apply(invoker, args...);
 }
 
-// Pairs each of `Passes` with the actual Op instance to run it with -- e.g.
-// a PropagateVelocityOp carrying real base-transform/base-velocity state
-// for whichever of its passes needs Initialize. No default constructor for
-// a non-empty pack: every pass must be given a real instance, there's no
-// implicit Op{} to fall back on.
+// Pairs each pass with the Op instance to run it with -- one carrying real
+// configuration, say. No default constructor: every pass is given a real
+// instance.
+// Example: Ops<OpWalk<A, T>, OpWalk<B, T>>{A(config), B{}}
 template <OpWalkLike... Passes>
 struct Ops {
-  using PassList = util::TypeList<Passes...>;
+  using PassList = util::TypeList<Passes...>;  // its passes, in order
 
+  // Each pass's Op, in pass order.
+  //
+  // ops: the instances.
+  // Example: Ops<OpWalk<KickOp, Linear>>{KickOp(dt)}
   explicit Ops(typename Passes::OpType... ops)
       : instances_(std::move(ops)...) {}
 
-  // The Op instances, in pass order (see JoinOps).
+  // The Op instances, in pass order (JoinOps).
   const std::tuple<typename Passes::OpType...>& Instances() const {
     return instances_;
   }
 
  private:
-  std::tuple<typename Passes::OpType...> instances_;
+  std::tuple<typename Passes::OpType...> instances_;  // one per pass
 
+  // Step runs its instances.
   template <OpWalkLike... P, typename View, typename... Args>
     requires(spec::OpFitsViewLike<typename P::OpType, View> && ...)
   friend void Step(const Ops<P...>& ops, View view, const Args&... args);
 };
 
-// `ops` is a real value carrying each pass's actual Op instance -- Passes
-// is deduced from it, so a call site names no template arguments at all:
-// Step(Ops<...>{...}, view, args...).
+// Runs every pass in order over one View: one Step's whole loop. Passes is
+// deduced from `ops`, so a call names no template arguments.
+//
+// Passes: the passes.
+// View: the View.
+// Args: everything the passes' traversals take: a topology, a count, pairs.
+// ops: the passes and their Ops.
+// view: the View.
+// args: what each traversal is handed, whole.
+// Example: engine::op_invoker::Step(Ops<...>{...}, view, topology);
 template <OpWalkLike... Passes, typename View, typename... Args>
   requires(spec::OpFitsViewLike<typename Passes::OpType, View> && ...)
 void Step(const Ops<Passes...>& ops, View view, const Args&... args) {
@@ -103,8 +112,15 @@ void Step(const Ops<Passes...>& ops, View view, const Args&... args) {
   );
 }
 
-// Every Ops' passes, in order, as one Ops -- so a Step built from several
-// lists (one generated per segment, say) is still one Step call.
+// Every Ops' passes, in order, as one Ops, so a Step built from several lists
+// (one per segment, say) is still one Step call.
+//
+// Passes: the first's passes.
+// Rest: more Ops.
+// first: the first passes.
+// rest: the rest, in order.
+// Returns: one Ops of them all.
+// Example: Step(JoinOps(ReadOps(), ObserveOps()), view, rows, scene);
 template <OpWalkLike... Passes, typename... Rest>
 auto JoinOps(const Ops<Passes...>& first, const Rest&... rest) {
   using Joined = util::ApplyT<
@@ -115,7 +131,8 @@ auto JoinOps(const Ops<Passes...>& first, const Rest&... rest) {
   );
 }
 
-// Keeps every type (SegmentOps' default filter).
+// Keeps every type: SegmentOps' default filter.
+// Example: SegmentOps<ReadOp, Kinds, LinkedSegmentTraversal>(dt)
 template <typename T>
 struct KeepAll : std::true_type {};
 
@@ -125,6 +142,10 @@ namespace detail {
 // rejects T. A struct rather than a conditional, so a rejected T's Op is
 // never named.
 template <
+    // Segment K's pass -- Op<T> over TraversalAt<K> -- or none when Keep
+    // rejects T. A struct rather than a conditional, so a rejected T's Op is
+    // never named. Example: detail::SegmentPass<ReadOp, Traversal, Encoder, 0,
+    // true>::Type
     template <typename>
     class Op,
     template <size_t>
@@ -133,14 +154,19 @@ template <
     size_t K,
     bool Kept>
 struct SegmentPass {
-  using Type = util::TypeList<>;
+  using Type = util::TypeList<>;  // no pass
 
+  // A rejected type's (no) Op.
+  //
+  // Returns: an empty tuple.
+  // Example: SegmentPass<...>::Make(dt)
   template <typename... Args>
   static std::tuple<> Make(const Args&... /*args*/) {
     return {};
   }
 };
 
+// A kept type's pass: Op<T> over segment K.
 template <
     template <typename>
     class Op,
@@ -149,8 +175,14 @@ template <
     typename T,
     size_t K>
 struct SegmentPass<Op, TraversalAt, T, K, true> {
-  using Type = util::TypeList<OpWalk<Op<T>, TraversalAt<K>>>;
+  using Type = util::TypeList<OpWalk<Op<T>, TraversalAt<K>>>;  // its pass
 
+  // A kept type's Op, built from `args`.
+  //
+  // Args: Op<T>'s constructor arguments.
+  // args: the arguments.
+  // Returns: the Op.
+  // Example: SegmentPass<...>::Make(dt)
   template <typename... Args>
   static std::tuple<Op<T>> Make(const Args&... args) {
     return {Op<T>(args...)};
@@ -159,6 +191,7 @@ struct SegmentPass<Op, TraversalAt, T, K, true> {
 
 template <
     template <typename>
+    // Every segment's pass, for each type of List (SegmentOpsFor below).
     class Op,
     template <size_t>
     class TraversalAt,
@@ -170,6 +203,7 @@ struct SegmentOpsFor;
 
 template <
     template <typename>
+    // The Ops of every kept type of List, each over its own segment index.
     class Op,
     template <size_t>
     class TraversalAt,
@@ -189,6 +223,12 @@ struct SegmentOpsFor<
           typename SegmentPass<Op, TraversalAt, Ts, Ks, Keep<Ts>::value>::
               Type...>>;
 
+  // Every kept type's Op, each built from `args`.
+  //
+  // Args: every Op's constructor arguments.
+  // args: the arguments.
+  // Returns: the Ops.
+  // Example: SegmentOpsFor<...>::Make(dt)
   template <typename... Args>
   static Type Make(const Args&... args) {
     return std::make_from_tuple<Type>(std::tuple_cat(
@@ -208,6 +248,20 @@ struct SegmentOpsFor<
 // rest keep their own segment index. Every Op is built from the same
 // `args`. Hand the result to Step like any Ops (JoinOps to run several).
 template <
+    // One pass per type T_K of List that Keep accepts, each running Op<T_K>
+    // over only segment K (TraversalAt<K>): for an algorithm over a
+    // ListOrdering of List, each list running an Op written for it alone.
+    // Rejected types get no pass; the rest keep their segment index. Every Op
+    // is built from `args`.
+    //
+    // Op: the per-type Op template.
+    // List: the segment types, in segment order.
+    // TraversalAt: the per-segment traversal template.
+    // Keep: which types get a pass.
+    // Args: every Op's constructor arguments.
+    // args: the arguments.
+    // Returns: the Ops.
+    // Example: SegmentOps<ReadOp, SensorKinds, LinkedSegmentTraversal>(dt)
     template <typename>
     class Op,
     typename List,

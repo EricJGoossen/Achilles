@@ -16,51 +16,51 @@
 
 namespace achilles::policy::ordering {
 
-// Every attachment (domain::JointAttachment) whose list is `list`,
-// as the joint it's linked to: archetype by archetype, instance by instance, in
-// each archetype's own declaration order -- the order ListOrdering numbers its
-// rows in.
+// Every attachment whose list is `list`, as the joint it's on: archetype by
+// archetype, instance by instance, in each archetype's declaration order --
+// the order ListOrdering numbers its rows in.
+//
+// tree: every archetype.
+// list: the kind's kListName.
+// Returns: each entry's joint.
+// Example: auto encoders = CollectAttachments(tree, "encoder");
 std::vector<domain::layout::JointRef> CollectAttachments(
     std::span<const Archetype> tree, std::string_view list
 );
 
-// Shared by every ListOrdering: one row per entry of each of `lists`, list
-// by list, each linked to the row its entry names in `link_layout` (the
-// link ordering's own JointLayout). List k's rows are segment k of the
-// plan's topology, and its entry j is "instance k, joint j" of the plan's
-// own JointLayout. Padding rows, after every list, link to the link
-// ordering's base row.
+// Every ListOrdering's plan: one row per entry of each list, list by list,
+// each linked to its joint's row in `link_layout`. List k is segment k of the
+// topology and instance k of the layout. Padding rows, after every list, link
+// to the link ordering's base row.
+//
+// lists: each list's entries, as joints.
+// link_layout: the link ordering's layout.
+// lane_size: the lane width.
+// Returns: the plan.
+// Example: return BuildListPlan(lists, link_plan.Layout(), lane_size);
 domain::topology::OrderingPlan BuildListPlan(
     std::span<const std::vector<domain::layout::JointRef>> lists,
     const domain::layout::JointLayout& link_layout,
     std::size_t lane_size
 );
 
-// A list's tag: names the list (Tag::kListName) the attachments it orders
-// were declared under.
+// Guarantees Tag names a list: its kListName.
 template <typename Tag>
 concept ListTagLike = requires {
   { Tag::kListName } -> std::convertible_to<std::string_view>;
 };
 
-// Rows that aren't joints: one per attachment the archetypes declare under
-// each of Lists' kListName (see CollectAttachments for the order within a
-// list), list by list in Lists' order, padded to a lane multiple --
-// sensors, say, rather than bodies. Lists is a util::TypeList of tags. Each
-// list's rows are one segment of the topology
-// (domain::JointTopology::SegmentBegin), so a pass can walk one list's rows
-// alone (SegmentTraversal, policy/traversal/). Each row's topology
-// entry is its *link*: the row, in LinkOrdering's own row space, of the
-// joint that entry is attached to -- handed as a pass's source index, so an
-// Op over a list can read any field ordered by LinkOrdering at the entry's
-// joint, the way a TreeTraversal hands a joint's parent.
-//
-// Plans LinkOrdering again to find those rows rather than looking up its
-// plan: a policy's Build is a pure function of the archetypes, so this
-// lands on the exact rows the sim's own LinkOrdering plan does.
+// Rows that aren't joints: one per attachment declared under each of Lists'
+// kListName, list by list, padded to a lane multiple. Each list is one
+// segment of the topology, so a pass can walk one list alone
+// (SegmentTraversal). Each row's entry is its link: its joint's row in
+// LinkOrdering, handed as a pass's source index. Plans LinkOrdering again to
+// find those rows, since Build is a pure function of the archetypes.
+// Example: using Ordering = ListOrdering<TopologicalOrdering, AttachmentKinds>;
 template <OrderingPolicyLike LinkOrdering, typename Lists>
 struct ListOrdering;
 
+// ListOrdering over the lists Tags... name.
 template <OrderingPolicyLike LinkOrdering, ListTagLike... Tags>
   requires(sizeof...(Tags) > 0)
 struct ListOrdering<LinkOrdering, util::TypeList<Tags...>> {
@@ -70,6 +70,12 @@ struct ListOrdering<LinkOrdering, util::TypeList<Tags...>> {
   // boundaries.
   using Topology = domain::topology::SegmentedTopology;
 
+  // Plans every list's rows against LinkOrdering's own plan.
+  //
+  // tree: every archetype.
+  // lane_size: the lane width.
+  // Returns: the plan.
+  // Example: OrderingPlan plan = Ordering::Build(archetypes, 8);
   static domain::topology::OrderingPlan Build(
       std::span<const Archetype> tree, std::size_t lane_size
   ) {

@@ -17,13 +17,26 @@
 namespace achilles::domain::error {
 
 // A fixed offset (a gyro's turn-on bias, an encoder's zero offset).
+// Example: auto v = ConstantBias<float>::Apply(params, state, rng, dt, value);
 template <ErrorValueLike V>
 struct ConstantBias {
+  // Its settings; the default is off.
+  // Example: ConstantBias<float>::Params{.bias = 0.01F}
   struct Params {
-    V bias{};
+    V bias{};  // the offset, in reading units
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: value plus the bias.
+  // Example: v = ConstantBias<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params,
       State& /*state*/,

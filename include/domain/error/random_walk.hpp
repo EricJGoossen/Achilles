@@ -20,17 +20,30 @@ namespace achilles::domain::error {
 // an accelerometer's bias instability as a random walk). `density` is the
 // walk's strength in reading-units per sqrt(second); each sample the bias
 // takes a step of density * sqrt(dt) standard deviations.
+// Example: auto v = RandomWalk<float>::Apply(params, state, rng, dt, value);
 template <ErrorValueLike V>
 struct RandomWalk {
+  // Its settings; the default is off.
+  // Example: RandomWalk<float>::Params{.density = 0.001F}
   struct Params {
-    float density = 0.0F;
-    V initial{};
+    float density = 0.0F;  // the noise density, reading units per sqrt(s)
+    V initial{};           // the bias it starts from
   };
+  // What it keeps between samples: the bias it has wandered to.
   struct State {
-    V bias{};
-    bool started = false;
+    V bias{};              // the bias it has wandered to
+    bool started = false;  // whether it has taken its initial bias
   };
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: value plus the wandering bias.
+  // Example: v = RandomWalk<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params, State& state, Rng& rng, float dt, const V& value
   ) {

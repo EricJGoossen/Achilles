@@ -25,108 +25,99 @@
 
 namespace achilles::engine {
 
-// Per-field sharing / ordering / indexing / layout intent, read out of the
-// same Traits<F> the Assembler already lives in. SharedAs, Ordering and
-// Indexing are detected optionally -- exactly the way op_contract detects an
-// Op's optional Initialize (OpHasInit) -- but Layout is mandatory: every field
-// must say explicitly how it is laid out. Adding an algorithm stays "new
-// enum + new Traits + new Ops":
+// A field's optional policies, read out of the same Traits<F> its
+// Assembler lives in: SharedAs, Ordering, Indexing and Buffering are
+// detected, each with a default; Layout is mandatory. A new ordering or
+// layout is a new policy type, never a branch here.
 //
-//   struct JointPositionSlot;  // tag, lives in a shared header
-//   template <> struct SomeFieldTraits<Field::kFixedJointTransform> {
+// clang-format off
+//   template <> struct SomeFieldTraits<Field::kJointPosition> {
 //     using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
-//     using SharedAs  = JointPositionSlot;                     // opt
-//     using Ordering  = policy::ordering::TopologicalOrdering;               //
-//     opt using Indexing  = policy::indexing::RowIndexing; // opt using
-//     Buffering = policy::buffering::DoubleBuffering<Group, Side>;         //
-//     opt using Layout    = policy::layout::PlanarLayout;                //
-//     mandatory
+//     using SharedAs  = JointPositionSlot;                     // optional
+//     using Ordering  = policy::ordering::TopologicalOrdering;  // optional
+//     using Indexing  = policy::indexing::RowIndexing;          // optional
+//     using Buffering = policy::buffering::SingleBuffering;     // optional
+//     using Layout    = policy::layout::PlanarLayout;           // required
 //   };
-//
-// No SharedAs -> private to this field. No Ordering -> topology::
-// LinearOrdering (every instance stands alone -- see
-// policy/ordering/linear_ordering.hpp). No Indexing ->
-// policy::indexing::RowIndexing (see policy/indexing/base_indexing.hpp). No
-// Buffering -> SingleBuffering (see policy/buffering/base_buffering.hpp).
-// Layout has no default -- omitting it is a compile error. None of these
-// require touching engine/.
-//
-// Ordering is a policy TYPE, not a value (see
-// policy::ordering::OrderingPolicyLike): the kind itself --
-// policy::ordering::LinearOrdering, policy::ordering::TopologicalOrdering
-// -- owns the algorithm that sequences and pads a field's instances, the
-// same way Layout's policy type owns a field's byte layout. A new ordering
-// kind is a new policy struct, not a new branch in a shared builder.
+// clang-format on
 
-// Distinct link-time address per tag, no RTTI needed -- the shared-slot
-// registry key SimAllocator dedups on.
+// One address per SharedAs tag, with no RTTI: the key SimAllocator dedups
+// shared slots on.
 template <typename Tag>
 inline constexpr char kSlotStorage = 0;
 
+// A SharedAs tag's identity.
+//
+// Tag: the slot tag.
+// Returns: its unique address.
+// Example: if (SlotId<JointPositionSlot>() == key) { ... }
 template <typename Tag>
 constexpr const void* SlotId() noexcept {
   return &kSlotStorage<Tag>;
 }
 
+// Detects whether field F shares its block through a SharedAs slot; without
+// one it's private to the field.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 concept FieldHasSlot = requires { typename Traits<F>::SharedAs; };
 
 namespace detail {
 
-// Each optional policy a Traits<F> may declare, as the util::DetectedOrT
-// probe for it (util/tmp.hpp).
+// A Traits' declared Ordering, for util::DetectedOrT to detect.
 template <typename T>
 using DeclaredOrdering = typename T::Ordering;
+// A Traits' declared Indexing, for util::DetectedOrT to detect.
 template <typename T>
 using DeclaredIndexing = typename T::Indexing;
+// A Traits' declared Buffering, for util::DetectedOrT to detect.
 template <typename T>
 using DeclaredBuffering = typename T::Buffering;
 
-// Identity aliases whose constraint rejects a declared policy that doesn't
-// satisfy its concept, naming that concept in the error.
+// P itself, constrained so a declared policy that isn't an ordering fails
+// naming OrderingPolicyLike.
 template <policy::ordering::OrderingPolicyLike P>
 using CheckedOrdering = P;
+// P itself, constrained to IndexingPolicyLike.
 template <policy::indexing::IndexingPolicyLike P>
 using CheckedIndexing = P;
+// P itself, constrained to BufferingPolicyLike.
 template <policy::buffering::BufferingPolicyLike P>
 using CheckedBuffering = P;
 
 }  // namespace detail
 
+// Field F's ordering: its declared one, or LinearOrdering (every instance
+// stands alone).
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldOrderingT = detail::CheckedOrdering<util::DetectedOrT<
     policy::ordering::LinearOrdering,
     detail::DeclaredOrdering,
     Traits<F>>>;
 
-// Optional, like Ordering: no Indexing -> policy::indexing::RowIndexing (one
-// value per row, every field's shape before index spaces existed). A field that
-// holds one value per lane group (e.g. a broad phase's overlap bits) names
-// policy::indexing::GroupIndexing instead -- see
-// policy/indexing/base_indexing.hpp.
+// Field F's index space: its declared one, or RowIndexing (one value per row).
+// A field holding one value per lane group names GroupIndexing instead.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldIndexingT = detail::CheckedIndexing<util::DetectedOrT<
     policy::indexing::RowIndexing,
     detail::DeclaredIndexing,
     Traits<F>>>;
 
-// Optional, like Indexing: no Buffering -> SingleBuffering (one block, read in
-// place). A field one side writes while another reads the previous value
-// names DoubleBuffering<Group, Side> instead -- see
-// policy/buffering/base_buffering.hpp.
+// Field F's buffering: its declared one, or SingleBuffering (one block, read in
+// place). A field one side writes while another reads the last value names
+// DoubleBuffering instead.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldBufferingT = detail::CheckedBuffering<util::DetectedOrT<
     policy::buffering::SingleBuffering,
     detail::DeclaredBuffering,
     Traits<F>>>;
 
+// Detects whether field F declares its Layout, which every field must.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 concept FieldHasLayout = requires { typename Traits<F>::Layout; };
 
-// No fallback: every field must name its own Layout explicitly. The primary
-// template exists only to hold the static_assert that fires with a clear
-// message when Traits<F>::Layout is missing, rather than the caller hitting
-// a raw "no member named Type" error out of FieldLayoutT below.
+// Field F's layout, with no fallback: this primary template only fails, with
+// a clear message, when Traits<F>::Layout is missing.
+// Example: using Layout = typename ResolvedFieldLayout<E, T, F>::Type;
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 struct ResolvedFieldLayout {
   static_assert(
@@ -136,26 +127,25 @@ struct ResolvedFieldLayout {
   );
 };
 
+// A field that declares its Layout: that one, checked LayoutPolicyLike.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
   requires FieldHasLayout<EnumT, Traits, F>
 struct ResolvedFieldLayout<EnumT, Traits, F> {
-  using Type = typename Traits<F>::Layout;
+  using Type = typename Traits<F>::Layout;  // the declared layout
   static_assert(
       policy::layout::LayoutPolicyLike<Type>,
       "Traits<F>::Layout must satisfy LayoutPolicyLike."
   );
 };
 
+// Field F's declared layout.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 using FieldLayoutT = typename ResolvedFieldLayout<EnumT, Traits, F>::Type;
 
-// The name a field is addressed by in user-authored scene data (see
-// domain/archetype/archetype.hpp's domain::JointField and SimAllocator's
-// Populate pass) -- optional, like SharedAs/Ordering: an algorithm-internal
-// scratch or output field (e.g. ABA's kJointAcceleration) is never
-// user-supplied and simply declares no kName, so SimAllocator's Populate
-// pass skips it entirely rather than looking for scene data that will
-// never exist.
+// Detects whether field F has a kName: the name the .arow gives its data in
+// (domain::layout::JointField). A field nobody supplies, such as ABA's
+// kJointAcceleration, declares none, and SimAllocator's populate pass skips
+// it.
 template <typename EnumT, template <EnumT> class Traits, EnumT F>
 concept FieldHasName = requires {
   { Traits<F>::kName } -> std::convertible_to<std::string_view>;

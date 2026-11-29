@@ -16,20 +16,33 @@ namespace achilles::domain::topology {
 // (policy::ordering::PairOrdering): a lane group of its rows shares one
 // source, and lane t's partner is row t of one lane group of the other
 // ordering -- or kNoPartner, for a padding lane (a pair that isn't one).
+// Example: std::size_t partner = pairs.Partner(row);
 class PairTopology : public JointTopology {
  public:
+  // A padding lane's partner: no pair at all.
   static constexpr size_t kNoPartner = static_cast<size_t>(-1);
 
+  // The pairs over `rows`' sources and `partners`.
+  //
+  // rows: each row's source.
+  // partners: each row's partner, or kNoPartner.
+  // Example: PairTopology pairs(plan.Topology(), plan.partners);
   PairTopology(JointTopology rows, std::span<const size_t> partners)
       : JointTopology(rows), partners_(partners) {}
 
+  // The row `row` is paired with.
+  //
+  // row: one of this topology's rows.
+  // Returns: its partner, or kNoPartner.
+  // Requires: row is in range.
+  // Example: std::size_t partner = pairs.Partner(row);
   size_t Partner(size_t row) const {
     assert(row < partners_.size());
     return partners_[row];
   }
 
  private:
-  std::span<const size_t> partners_;
+  std::span<const size_t> partners_;  // per row, its partner
 };
 static_assert(TopologyLike<PairTopology>);
 

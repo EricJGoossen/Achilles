@@ -56,15 +56,23 @@ using domain::archetype::Archetype;
 
 namespace detail {
 
-// Recovers EnumT and the Traits template-template parameter from a concrete
-// Algorithm<EnumT, Traits> via partial-specialization pattern matching.
+// Builds one Algorithm's View, recovering EnumT and Traits from
+// Algorithm<EnumT, Traits> by partial specialization.
+// Example: auto view = AlgorithmBuilder<ABAAlgorithm>::Carve(arena, slots,
+// ...);
 template <typename AlgorithmT>
 struct AlgorithmBuilder;
 
+// The builder of one Algorithm<EnumT, Traits>.
 template <typename EnumT, template <EnumT> class Traits>
 struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
   using View = typename engine::Algorithm<EnumT, Traits>::View;
 
+  // The most lanes any field's layout needs.
+  //
+  // Is: every field's index.
+  // Returns: the lane count, at least 1.
+  // Example: MaxLaneCount(std::make_index_sequence<N>{})
   template <std::size_t... Is>
   static constexpr std::size_t MaxLaneCount(std::index_sequence<Is...>) {
     std::size_t result = 1;
@@ -76,6 +84,11 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
     return result;
   }
 
+  // The largest alignment any field's layout needs.
+  //
+  // Is: every field's index.
+  // Returns: the alignment, in bytes, at least 1.
+  // Example: MaxAlignment(std::make_index_sequence<N>{})
   template <std::size_t... Is>
   static constexpr std::size_t MaxAlignment(std::index_sequence<Is...>) {
     std::size_t result = 1;
@@ -87,17 +100,31 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
     return result;
   }
 
+  // The most lanes any of this Algorithm's fields needs.
+  //
+  // Returns: the lane count.
+  // Example: AlgorithmBuilder<A>::RequiredLaneSize()
   static constexpr std::size_t RequiredLaneSize() {
     return MaxLaneCount(
         std::make_index_sequence<static_cast<std::size_t>(EnumT::kCount)>{}
     );
   }
+  // The largest alignment any of this Algorithm's fields needs.
+  //
+  // Returns: the alignment, in bytes.
+  // Example: AlgorithmBuilder<A>::RequiredAlignment()
   static constexpr std::size_t RequiredAlignment() {
     return MaxAlignment(
         std::make_index_sequence<static_cast<std::size_t>(EnumT::kCount)>{}
     );
   }
 
+  // Arena bytes Carve will take for this Algorithm's fields.
+  //
+  // counted: (out) shared slots counted so far.
+  // plans: every ordering's plan.
+  // Returns: the byte count.
+  // Example: AlgorithmBuilder<A>::MeasureExact(counted, plans)
   static std::size_t MeasureExact(
       MeasureSlotSet& counted, const PlanMap& plans
   ) {
@@ -109,6 +136,11 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
   }
 
   // The View's row count per ordering its fields use (View::Orderings).
+  //
+  // Orderings: the View's orderings.
+  // plans: every ordering's plan.
+  // Returns: one count per ordering.
+  // Example: RowCountsOf(typename View::Orderings{}, plans)
   template <typename... Orderings>
   static typename View::RowCounts RowCountsOf(
       util::TypeList<Orderings...> /*orderings*/, const PlanMap& plans
@@ -116,6 +148,18 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
     return {plans.at(engine::SlotId<Orderings>()).ViewInstanceCount()...};
   }
 
+  // Carves every field's block, then seeds, fills and replicates them, and
+  // wraps them in a View.
+  //
+  // ParityTuple: SimContext's parity tuple.
+  // Is: every field's index.
+  // arena: the arena.
+  // slots: (out) every shared slot carved.
+  // plans: every ordering's plan.
+  // archetypes: the loaded archetypes.
+  // parities: every buffer group's parity.
+  // Returns: the View.
+  // Example: CarveView(std::make_index_sequence<N>{}, arena, slots, ...)
   template <typename ParityTuple, std::size_t... Is>
   static View CarveView(
       std::index_sequence<Is...>,
@@ -144,22 +188,15 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
         FieldBuilder<EnumT, Traits, static_cast<EnumT>(Is)>::template RowSlot<
             Is>(segments[Is])...
     };
-    // Seed after every field's block exists, so a shared field carved once
-    // by an earlier algorithm still gets seeded exactly once here too (a
-    // second SeedPadding call over the same memory is idempotent -- it
-    // rewrites the same seed values -- so this is safe even for shared
-    // fields visited from more than one Algorithm).
+    // Seed after every block exists. Seeding a shared field again from a
+    // second Algorithm rewrites the same values, so it's harmless.
     (FieldBuilder<EnumT, Traits, static_cast<EnumT>(Is)>::SeedPadding(
          type_bases[Is],
          row_counts[Is],
          FieldBuilder<EnumT, Traits, static_cast<EnumT>(Is)>::RowsFor(plans)
      ),
      ...);
-    // Populate after seeding, so real archetype data always wins over a
-    // padding seed for any row that happens to be both (never possible
-    // today -- ToSorted only ever names a real row -- but keeping the
-    // order this way costs nothing and stays correct if that ever
-    // changes).
+    // Populate after seeding, so archetype data wins over a padding seed.
     (FieldBuilder<EnumT, Traits, static_cast<EnumT>(Is)>::Populate(
          type_bases[Is],
          row_counts[Is],
@@ -184,6 +221,18 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
     );
   }
 
+  // Builds this Algorithm's View in the arena.
+  //
+  // ParityTuple: SimContext's parity tuple.
+  // arena: the arena.
+  // slots: (out) every shared slot carved; the first Algorithm naming a tag
+  // carves it.
+  // plans: every ordering's plan.
+  // archetypes: the loaded archetypes.
+  // parities: every buffer group's parity.
+  // Returns: the View.
+  // Example: AlgorithmBuilder<A>::Carve(arena, slots, plans, archetypes,
+  // parities)
   template <typename ParityTuple>
   static View Carve(
       memory::Arena& arena,

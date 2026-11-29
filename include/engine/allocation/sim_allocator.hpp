@@ -55,64 +55,80 @@ namespace achilles::engine::allocation {
 
 using domain::archetype::Archetype;
 
-// Owns the Arena for one sim. One JointTopology/JointLayout per distinct
-// ordering policy any hosted field names; one View per hosted algorithm.
-// Archetypes are runtime, supplied once at construction; to resize,
-// destroy this SimAllocator and build a new one -- there's no in-place
-// resize.
+// Owns one sim's arena and builds everything in it: one topology and layout
+// per ordering any hosted field names, one parity per buffer group, one View
+// per hosted Algorithm. Archetypes are given once; to resize, build a new
+// SimAllocator.
+// Example: auto state = SimAllocator<ABAAlgorithm, EulerAlgorithm>::Build(set);
 template <engine::AlgorithmLike... Algorithms>
 class SimAllocator {
-  // Reuses SimContext's own computation (engine/context/sim_context.hpp)
-  // rather than keeping a second, independent copy here that this file's
-  // BuildPlanMap/BuildTopologyTuple and SimContext's own topology tuple
-  // could silently drift out of sync against.
+  // SimContext's own list, so the plans and SimContext's topology tuple agree.
   using UsedOrderings = context::UsedOrderingsFor<Algorithms...>;
 
  public:
+  // The built sim: the arena and the context viewing it, moved out together.
+  // Example: auto [arena, context] = SimAllocator<A>::Build(set);
   struct State {
-    engine::memory::Arena arena;
-    context::SimContext<Algorithms...> context;
+    engine::memory::Arena arena;                 // owns every block
+    context::SimContext<Algorithms...> context;  // views the arena
   };
 
-  // Builds every topology/layout/View from archetypes; archetypes need not
-  // outlive this call.
+  // Builds every topology, layout, parity and View from `archetypes`, which
+  // need not outlive the call.
+  //
+  // archetypes: the loaded archetypes.
+  // Example: SimAllocator<A> allocator(archetypes);
   explicit SimAllocator(const domain::archetype::ArchetypeSet& archetypes)
       : plans_(BuildPlans(archetypes)),
         state_({{MeasureBytes(), RequiredAlignment()}, BuildContext(archetypes)}
         ) {}
 
-  // Constructs and immediately extracts -- convenience for the common case.
+  // Builds and extracts in one call.
+  //
+  // archetypes: the loaded archetypes.
+  // Returns: the built sim.
+  // Example: auto state = SimAllocator<A>::Build(archetypes);
   static State Build(const domain::archetype::ArchetypeSet& archetypes) {
     return SimAllocator(archetypes).Extract();
   }
 
-  // Cheap fresh copy; doesn't borrow from this SimAllocator, only the Arena.
+  // A fresh copy of the context; it borrows only the arena.
+  //
+  // Returns: the context.
+  // Example: auto context = allocator.SimContext();
   context::SimContext<Algorithms...> SimContext() const {
     return state_.context;
   }
 
-  // Rvalue-qualified: can't Extract() a SimAllocator still meant for use.
+  // Moves the built sim out; rvalue-only, so a SimAllocator still in use can't
+  // be emptied.
+  //
+  // Returns: the built sim.
+  // Example: auto state = std::move(allocator).Extract();
   State Extract() && { return std::move(state_); }
 
-  // Forwards to the built SimContext's own LayoutFor.
+  // Forwards to SimContext::LayoutFor.
   template <policy::layout::LayoutPolicyLike PolicyT>
   domain::layout::JointLayout LayoutFor() const {
     return state_.context.template LayoutFor<PolicyT>();
   }
 
-  // Forwards to the built SimContext's own TopologyFor.
+  // Forwards to SimContext::TopologyFor.
   template <policy::layout::LayoutPolicyLike PolicyT>
   policy::ordering::TopologyOfT<PolicyT> TopologyFor() const {
     return state_.context.template TopologyFor<PolicyT>();
   }
 
-  // Forwards to the built SimContext's own ViewFor.
+  // Forwards to SimContext::ViewFor.
   template <engine::AlgorithmLike AlgorithmT>
   typename AlgorithmT::View ViewFor() const {
     return state_.context.template ViewFor<AlgorithmT>();
   }
 
-  // Largest lane size any hosted algorithm requires.
+  // The most lanes any hosted Algorithm needs.
+  //
+  // Returns: the lane count, at least 1.
+  // Example: SimAllocator<A, B>::RequiredLaneSize()
   static constexpr std::size_t RequiredLaneSize() {
     return std::max(
         {std::size_t{1},
@@ -120,7 +136,10 @@ class SimAllocator {
     );
   }
 
-  // Largest alignment any hosted algorithm requires.
+  // The largest alignment any hosted Algorithm needs.
+  //
+  // Returns: the alignment, in bytes, at least 1.
+  // Example: SimAllocator<A, B>::RequiredAlignment()
   static constexpr std::size_t RequiredAlignment() {
     return std::max(
         {std::size_t{1},
@@ -129,8 +148,11 @@ class SimAllocator {
   }
 
  private:
-  // Plans one row order per distinct ordering policy named by any hosted
-  // field.
+  // Plans one row order per ordering any hosted field names.
+  //
+  // archetypes: the loaded archetypes.
+  // Returns: the plans.
+  // Example: plans_(BuildPlans(archetypes))
   static detail::PlanMap BuildPlans(
       const domain::archetype::ArchetypeSet& archetypes
   ) {
@@ -139,7 +161,11 @@ class SimAllocator {
     );
   }
 
-  // Exact byte cost per field, deduped across shared slots.
+  // The arena's exact size: every field, shared slots once, plus every plan's
+  // arrays and every parity, each with alignment slack.
+  //
+  // Returns: the byte count.
+  // Example: memory::Arena arena(MeasureBytes(), RequiredAlignment());
   std::size_t MeasureBytes() const {
     detail::MeasureSlotSet counted;
     std::size_t total =
@@ -154,10 +180,13 @@ class SimAllocator {
     return total;
   }
 
-  // Everything SimContext holds, carved out of state_.arena (already
-  // constructed by the time state_'s second member is -- see the
-  // constructor): the topologies, one parity per buffer group, then every
-  // View, each handed its fields' groups' parities.
+  // Carves everything SimContext holds out of state_.arena, already built by
+  // then: the topologies, one parity per buffer group, then every View with its
+  // fields' parities.
+  //
+  // archetypes: the loaded archetypes.
+  // Returns: the context.
+  // Example: state_({arena, BuildContext(archetypes)})
   context::SimContext<Algorithms...> BuildContext(
       const domain::archetype::ArchetypeSet& archetypes
   ) {
@@ -176,7 +205,12 @@ class SimAllocator {
     );
   }
 
-  // Value-initialized, so every group starts out reading half 0.
+  // Carves one group's parity, value-initialized so the group starts reading
+  // half 0.
+  //
+  // Group: the buffer group.
+  // Returns: its slot.
+  // Example: CarveParity(BufferParitySlot<Group>{})
   template <typename Group>
   context::BufferParitySlot<Group> CarveParity(
       context::BufferParitySlot<Group> /*group*/
@@ -190,16 +224,24 @@ class SimAllocator {
     )};
   }
 
-  // Allocates one JointTopology and JointLayout per distinct ordering
-  // policy in the Arena, wrapped into the exact tuple shape
-  // SimContext<Algorithms...> expects.
+  // Places every ordering's topology and layout in the arena, in SimContext's
+  // tuple shape.
+  //
+  // Returns: the topologies.
+  // Example: auto topologies = BuildTopologies();
   context::TopologyTupleFor<Algorithms...> BuildTopologies() {
     return detail::BuildTopologyTuple<UsedOrderings>::Build(
         plans_, state_.arena
     );
   }
 
-  // Pack order is left-to-right: first algorithm naming a SharedAs tag owns it.
+  // Builds every hosted Algorithm's View, left to right: the first Algorithm
+  // naming a SharedAs tag carves its slot.
+  //
+  // archetypes: the loaded archetypes.
+  // parities: every buffer group's parity.
+  // Returns: one View per Algorithm.
+  // Example: BuildViews(archetypes, parities, std::make_index_sequence<N>{})
   template <std::size_t... Is>
   std::tuple<typename Algorithms::View...> BuildViews(
       const domain::archetype::ArchetypeSet& archetypes,
@@ -214,25 +256,24 @@ class SimAllocator {
     );
   }
 
-  detail::PlanMap plans_;
-  State state_;
+  detail::PlanMap plans_;  // scratch: every ordering's plan
+  State state_;            // the arena and context being built
 };
 
-// Builds SimAllocator<Algorithms...> from a util::TypeList<Algorithms...>
-// instead of a caller restating the pack -- lets every hosted Algorithm be
-// registered exactly once (see e.g. algorithms/registry.hpp) and reused
-// here for the Sim type itself. Nothing downstream needs its own separate
-// registration: engine::op_invoker::Step's own Algorithms... pack is deduced
-// from whichever SimAllocator it's given, so building the Sim type this way is
-// the only place the registered list has to be named at all.
+// SimAllocator<Algorithms...> from a util::TypeList<Algorithms...>, so the
+// hosted list is named once (algorithms/registry.hpp) and reused for the sim's
+// type.
+// Example: using Allocator = SimAllocatorForT<RegisteredAlgorithms>;
 template <typename List>
 struct SimAllocatorFor;
 
+// The SimAllocator of one TypeList.
 template <engine::AlgorithmLike... Algorithms>
 struct SimAllocatorFor<util::TypeList<Algorithms...>> {
   using Type = SimAllocator<Algorithms...>;
 };
 
+// The SimAllocator of a TypeList of Algorithms (SimAllocatorFor).
 template <typename List>
 using SimAllocatorForT = typename SimAllocatorFor<List>::Type;
 

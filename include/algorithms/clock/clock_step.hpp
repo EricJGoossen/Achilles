@@ -27,12 +27,19 @@
 
 namespace achilles::algorithms::clock {
 
-// Ends a tick: the state has reached the time the tick took it to. Last in
+// Ends a tick: the clock reaches the time the tick took the state to. Last in
 // every integrator's list (step_lists.hpp), so everything in the tick reads
 // the time it started from, and a tick that throws doesn't count.
+// Example: context.Step<util::TypeList<..., clock::TickStep>>(dt, config);
 struct TickStep {
   using FieldEnum = ClockField;
 
+  // Advances the sim clock by dt.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // dt: the tick's length, in s.
+  // Example: TickStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,

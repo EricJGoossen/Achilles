@@ -14,14 +14,19 @@
 
 namespace achilles::engine::memory {
 
-// A handle to one scalar of a double-buffered field's *write* half: always
-// the half the read side is not on, whichever that is this tick. Holds only
-// pointers into the Arena (the scalar's address within the first half, and
-// its group's BufferParity), so it is cheap to copy and stays valid exactly
-// as long as the Arena that owns that memory.
+// A handle to one scalar of a double-buffered field's write half: whichever
+// half the read side isn't on this tick. Holds only pointers into the arena,
+// so it's cheap to copy and valid as long as the arena.
+// Example: view.WriteSlot(row, leaf).Add(effort);
 template <typename ScalarT>
 class BufferedScalar {
  public:
+  // A handle to one scalar.
+  //
+  // first_element: its address in the first half.
+  // block_bytes: one half's bytes.
+  // parity: its group's parity.
+  // Example: BufferedScalar<float> slot(element, block_bytes, parity);
   BufferedScalar(
       std::byte* first_element,
       std::size_t block_bytes,
@@ -31,10 +36,17 @@ class BufferedScalar {
         block_bytes_(block_bytes),
         parity_(parity) {}
 
-  // Accumulates into the next swap's value.
+  // Adds onto the next swap's value.
+  //
+  // value: what's added.
+  // Example: slot.Add(effort);
   void Add(ScalarT value) const { *Address() += value; }
 
  private:
+  // Where the scalar is in the write half right now.
+  //
+  // Returns: its address.
+  // Example: *Address() += value;
   ScalarT* Address() const {
     return std::bit_cast<ScalarT*>(
         first_element_ +
@@ -42,9 +54,9 @@ class BufferedScalar {
     );
   }
 
-  std::byte* first_element_;
-  std::size_t block_bytes_;
-  const policy::buffering::BufferParity* parity_;
+  std::byte* first_element_;  // its address in the first half
+  std::size_t block_bytes_;   // one half's bytes
+  const policy::buffering::BufferParity* parity_;  // its group's parity
 };
 
 }  // namespace achilles::engine::memory

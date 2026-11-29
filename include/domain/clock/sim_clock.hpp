@@ -12,12 +12,17 @@ namespace achilles::domain::clock {
 // starting state's time, and between ticks the time the state has reached.
 // Kept in double so a long run at a fine dt doesn't lose ticks to rounding (the
 // physics itself runs in float).
+// Example: SimClock clock; Advance(&clock, 0.002F);
 struct SimClock {
-  double time = 0.0;
-  std::uint64_t tick = 0;
+  double time = 0.0;       // s since Init
+  std::uint64_t tick = 0;  // ticks since Init
 };
 
-// One tick of `dt` has passed.
+// Records that one tick of `dt` has passed.
+//
+// clock: (out) the clock to advance.
+// dt: the tick's length, in s.
+// Example: Advance(&clock, dt);
 inline void Advance(SimClock* clock, float dt) {
   clock->time += static_cast<double>(dt);
   ++clock->tick;

@@ -21,51 +21,43 @@ inline constexpr std::size_t kNoParent =
     std::numeric_limits<std::size_t>::max();
 
 // One joint of one instance of one archetype, by the names the .arow files
-// use: `instance` counts that archetype's copies from 0. How a caller names a
-// joint; ArchetypeSet::RowOf is what turns it into a row.
+// use: how a caller names a joint. ArchetypeSet::RowOf turns it into a row.
+// Example: JointAddress{"arm", "elbow", 2}
 struct JointAddress {
-  std::string archetype;
-  std::string joint;
-  std::size_t instance = 0;
+  std::string archetype;     // the archetype's name
+  std::string joint;         // the joint's name in it
+  std::size_t instance = 0;  // which of the archetype's copies, from 0
 };
 
-// One joint of one instance, by number rather than by name: which
-// instance, numbering every archetype's instances end to end, in order --
-// two instances of one archetype get two different values -- and which of
-// its joints.
+// One joint of one instance, by number rather than by name.
+// Example: JointRef{.instance_index = 3, .joint_index = 0}
 struct JointRef {
-  std::size_t instance_index;
-  std::size_t joint_index;
+  std::size_t instance_index;  // every archetype's instances, end to end
+  std::size_t joint_index;     // the joint, local to its archetype
 };
 
-// One named field's flattened per-(instance, joint) scalar data for one
-// Archetype, as read from the user (e.g. a .arow file) -- see
-// interface/archetype_loader.hpp for the reader that builds these.
-// `name` is resolved against a specific Algorithm<EnumT, Traits>'s
-// Traits<F>::kName only once SimAllocator binds this Archetype against a
-// concrete Algorithm pack (see SimAllocator's Archetype-taking
-// constructor); Archetype itself, and whatever builds it, never needs to
-// know about any EnumT.
-//
-// `values` is laid out instance-major, then joint-major, then leaf-minor --
-// element (instance i, joint j, leaf l) lives at
-// `(i * joint_count + j) * scalars_per_leaf + l` -- matching the
-// instance-major-then-local-joint indexing tree_structure/root_parents
-// already use. `scalars_per_leaf` must equal the bound field's own
-// Assembler::kNumFields, and the leaves themselves must be given in that
-// Assembler's own flattening order (e.g. a Transform field is [translation.x,
-// .y, .z, rotation.w, .x, .y, .z] -- Quaternion's own ToTuple() is (W(), X(),
-// Y(), Z()), scalar-first, not scalar-last) -- there is no generic
-// domain-type reflection to derive this automatically, so whatever builds a
-// JointField is responsible for matching each field's own Assembler's leaf
-// order.
+// One named field's data for one archetype, as the .arow gave it
+// (interface/archetype_loader.hpp). Its name is matched to an algorithm's
+// field kName only when SimAllocator binds the archetype. Its leaves follow
+// the field's Assembler order -- a Transform is translation x, y, z, then
+// rotation w, x, y, z -- which whatever builds it must match.
+// Example: JointField{"joint_velocity", 6, {0, 0, 1, 0, 0, 0}}
 struct JointField {
-  std::string name;
-  std::size_t scalars_per_leaf = 0;
+  std::string name;                  // the field's kName
+  std::size_t scalars_per_leaf = 0;  // its Assembler's kNumFields
+  // Instance-major, then joint, then leaf: (i, j, l) at
+  // (i * joint_count + j) * scalars_per_leaf + l.
   std::vector<double> values;
 
-  // One value: leaf `leaf` of joint `joint` of instance `instance`, in an
-  // archetype with `joint_count` joints.
+  // One value of the field.
+  //
+  // instance: the archetype's instance.
+  // joint: the joint, local to the archetype.
+  // leaf: the leaf, in Assembler order.
+  // joint_count: the archetype's joints.
+  // Returns: that leaf's value.
+  // Requires: the index lies inside `values`.
+  // Example: double x = field.At(0, 2, 0, joints);
   double At(
       std::size_t instance,
       std::size_t joint,
@@ -88,17 +80,23 @@ struct JointField {
 // read by whatever the list's entries are. What an entry *is* stays out of
 // here: the archetype only records names and numbers, so new kinds never change
 // this type.
+// Example: JointAttachment{"encoder", 1, "elbow_encoder", {{"axis", {1, 0,
+// 0}}}, "sensor"}
 struct JointAttachment {
-  std::string list;
-  std::size_t joint = 0;
-  std::string name;
-  std::vector<std::pair<std::string, std::vector<double>>> config;
-  // What its file declared it as, the key naming it: "sensor" or "actuator".
-  // Its kind has to agree (DeclaredAs).
+  std::string list;       // its kind's kListName
+  std::size_t joint = 0;  // the joint it's on, local to the archetype
+  std::string name;       // what it goes by
+  std::vector<std::pair<std::string, std::vector<double>>> config;  // settings
+  // What its file declared it as: "sensor" or "actuator". Its kind has to
+  // agree (DeclaredAs).
   std::string key;
 
-  // Whether its file declared it as `expected` ("sensor" or "actuator") -- a
-  // `sensor:` file naming an actuator's kind, or the reverse, isn't.
+  // Whether its file declared it as `expected`: a `sensor:` file naming an
+  // actuator's kind, or the reverse, isn't.
+  //
+  // expected: "sensor" or "actuator".
+  // Returns: whether it matches.
+  // Example: if (!attachment.DeclaredAs("sensor")) { throw ...; }
   bool DeclaredAs(std::string_view expected) const { return key == expected; }
 };
 

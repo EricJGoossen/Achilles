@@ -12,6 +12,10 @@
 
 namespace achilles::domain::math {
 
+// A 6-vector of T, a scalar or a batch: the storage under every spatial
+// vector (Dual), and a joint's generalized coordinates. Its components are A
+// to F, which Dual names roll, pitch, yaw, x, y, z.
+// Example: Vector6<float> qd(0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F);
 template <util::ArithmeticLike T>
 class Vector6 {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -70,6 +74,12 @@ class Vector6 {
   friend constexpr Mask operator!=(const Vector6& a, const Vector6& b) {
     return a.data_ != b.data_;
   }
+  // Whether this is within `epsilon` of `other`, component by component.
+  //
+  // other: the vector to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every component is within epsilon.
+  // Example: EXPECT_TRUE(util::AllTrue(v.IsApprox(expected)));
   constexpr Mask IsApprox(const Vector6& other, float epsilon = 1e-5) const {
     return data_.IsApprox(other.data_, epsilon);
   }
@@ -134,13 +144,23 @@ class Vector6 {
     return *this;
   }
 
-  // Geometry
+  // This vector's component along `other`: zero where `other` is.
+  //
+  // other: the direction to project onto, any length.
+  // Returns: the projection.
+  // Example: Vector6<float> along = v.ProjectOnto(axis);
   constexpr Vector6 ProjectOnto(const Vector6& other) const {
     T sq = other.SquaredNorm();
     return util::Select(sq > T{0}, other * (Dot(other) / sq), Vector6::Zero());
   }
 
-  // Interpolation
+  // Linear interpolation from `a` to `b`.
+  //
+  // a: the value at t = 0.
+  // b: the value at t = 1.
+  // t: how far along.
+  // Returns: a + (b - a) t.
+  // Example: Vector6<float> mid = Vector6<float>::Lerp(a, b, 0.5F);
   static constexpr Vector6 Lerp(const Vector6& a, const Vector6& b, T t) {
     return a + (b - a) * t;
   }
@@ -153,7 +173,7 @@ class Vector6 {
   }
 
  private:
-  Matrix<T, 6, 1> data_;
+  Matrix<T, 6, 1> data_;  // A to F
 };
 
 }  // namespace achilles::domain::math

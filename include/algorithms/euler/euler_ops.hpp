@@ -8,11 +8,18 @@
 
 namespace achilles::algorithms::euler {
 
+// Integrates a joint's velocity by its acceleration over one tick:
+// qd += qdd * dt.
+// Example: Ops<OpWalk<IntegrateVelocityOp, Linear>>{IntegrateVelocityOp(dt)}
 struct IntegrateVelocityOp {
   using FieldEnum = EulerField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op integrating over `dt`.
+  //
+  // dt: the step's length, in s.
+  // Example: IntegrateVelocityOp op(0.002F);
   explicit IntegrateVelocityOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 1> kInputs = {
@@ -22,10 +29,12 @@ struct IntegrateVelocityOp {
       ArgData{FieldEnum::kJointVelocity, ArgIndex::kTarget},
   };
 
+  // Adds qdd * dt onto the velocity.
+  // Example: op(qdd, &qd);
   void operator()(const Acceleration& qdd, Velocity* qd_out) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the step, in s
 };
 static_assert(
     engine::spec::OpLike<IntegrateVelocityOp>,
@@ -36,21 +45,20 @@ static_assert(
     "IntegrateVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
-// Integrates the joint's velocity into its pose by composing on the SE(3)
-// manifold rather than adding into raw coordinates: qd (in the joint's own
-// generalized coordinates) is lifted into a real spatial twist via S, then
-// exponentiated into an incremental Transform and composed onto the
-// existing pose. This is the position-side counterpart of
-// IntegrateVelocityOp, but composition (`*`) replaces addition because a
-// pose isn't a vector space the way a velocity is -- see
-// domain/spatial/transform.hpp's Exp and aba_ops.cpp's PropagateVelocityOp,
-// which consumes kJointPosition directly as x_joint with no Exp step of its
-// own.
+// Integrates a joint's pose by its velocity on SE(3): lifts qd into a twist
+// through S, exponentiates it over dt and composes it onto the pose. A pose
+// isn't a vector space, so composition replaces addition
+// (domain/spatial/transform.hpp's Exp).
+// Example: Ops<OpWalk<IntegratePositionOp, Linear>>{IntegratePositionOp(dt)}
 struct IntegratePositionOp {
   using FieldEnum = EulerField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op integrating over `dt`.
+  //
+  // dt: the step's length, in s.
+  // Example: IntegratePositionOp op(0.002F);
   explicit IntegratePositionOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 2> kInputs = {
@@ -61,12 +69,14 @@ struct IntegratePositionOp {
       ArgData{FieldEnum::kJointPosition, ArgIndex::kTarget},
   };
 
+  // Composes the pose with Exp(S qd dt).
+  // Example: op(S, qd, &x_joint);
   void operator()(
       const MotionSubspace& S, const Velocity& qd, Transform* x_joint_out
   ) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the step, in s
 };
 static_assert(
     engine::spec::OpLike<IntegratePositionOp>,

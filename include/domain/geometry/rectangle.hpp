@@ -13,11 +13,11 @@
 
 namespace achilles::domain::geometry {
 
-// A flat rectangle in space: its center, its unit normal, and two in-plane
-// unit axes u, v with a half-extent along each -- a box's face, which is
-// what face-contact clipping works on. A zero half-extent is allowed (a
-// capsule's or a sphere's degenerate "face" is a segment or a point), and
-// every query still answers it without a special case.
+// A flat rectangle in space: its center, unit normal, and two in-plane unit
+// axes u, v with a half-extent along each -- a box's face, which face-contact
+// clipping works on. A zero half-extent (a capsule's or sphere's degenerate
+// face) still answers every query.
+// Example: Rectangle<Batch> face = box.FaceAlong(normal);
 template <util::ArithmeticLike T>
 class Rectangle {
   using Vector3 = math::Vector3<T>;
@@ -26,13 +26,23 @@ class Rectangle {
  public:
   using ScalarType = T;
 
-  // A segment's part inside this rectangle's prism, and which lanes have
-  // any part inside at all.
+  // A segment's part inside a rectangle's prism, and which lanes have any part
+  // inside at all.
+  // Example: Clipped c = face.Clip(edge);
   struct Clipped {
-    Segment<T> segment;
-    Mask valid;
+    Segment<T> segment;  // the surviving part
+    Mask valid;          // lanes with any part inside
   };
 
+  // A rectangle from its parts.
+  //
+  // center: its center.
+  // normal: its unit normal.
+  // u: its first unit in-plane axis.
+  // v: its second unit in-plane axis.
+  // half_u: its half-extent along u.
+  // half_v: its half-extent along v.
+  // Example: Rectangle<float> face(c, n, u, v, hu, hv);
   constexpr Rectangle(
       const Vector3& center,
       const Vector3& normal,
@@ -48,7 +58,13 @@ class Rectangle {
         half_u_(half_u),
         half_v_(half_v) {}
 
-  // Per-lane choice between two rectangles
+  // Picks a whole rectangle per lane.
+  //
+  // mask: which lanes take if_true.
+  // if_true: the rectangle where the mask is set.
+  // if_false: the rectangle where it isn't.
+  // Returns: the per-lane choice.
+  // Example: auto face = Rectangle<Batch>::Select(mask, a, b);
   static constexpr Rectangle Select(
       const Mask& mask, const Rectangle& if_true, const Rectangle& if_false
   ) {
@@ -66,36 +82,54 @@ class Rectangle {
   constexpr const Vector3& Center() const { return center_; }
   constexpr const Vector3& Normal() const { return normal_; }
 
-  // c + u h_u s_u + v h_v s_v, corner i of 4, counter-clockwise from (+, +)
+  // Corner i of 4, counter-clockwise from (+u, +v): c + u h_u s_u + v h_v s_v.
+  //
+  // i: 0 .. 3.
+  // Returns: the corner.
+  // Example: auto p = face.Corner(0);
   constexpr Vector3 Corner(std::size_t i) const {
     constexpr std::array<float, 4> kSignU = {1.0F, -1.0F, -1.0F, 1.0F};
     constexpr std::array<float, 4> kSignV = {1.0F, 1.0F, -1.0F, -1.0F};
     return center_ + u_ * (half_u_ * T(kSignU[i])) +
            v_ * (half_v_ * T(kSignV[i]));
   }
-  // corner i -> corner i + 1
+  // Edge i, from corner i to corner i + 1.
+  //
+  // i: 0 .. 3.
+  // Returns: the edge.
+  // Example: Segment<Batch> edge = face.Edge(i);
   constexpr Segment<T> Edge(std::size_t i) const {
     return Segment<T>(Corner(i), Corner((i + 1) % 4));
   }
 
-  // Geometry
-  // (p - c) . n, signed height of p above the rectangle's plane
+  // The signed height of `p` above the rectangle's plane: (p - c) . n.
+  //
+  // p: the point.
+  // Returns: the height, positive on the normal's side.
+  // Example: T depth = -face.Height(p);
   constexpr T Height(const Vector3& p) const {
     return (p - center_).Dot(normal_);
   }
 
-  // p + dir ((c - p) . n / (dir . n)), where the line through p along dir
-  // meets the rectangle's plane. dir must not lie in the plane.
+  // Where the line through `p` along `dir` meets the rectangle's plane:
+  // p + dir ((c - p) . n / (dir . n)).
+  //
+  // p: a point on the line.
+  // dir: the line's direction.
+  // Returns: the intersection.
+  // Requires: dir does not lie in the plane.
+  // Example: auto on_face = face.Hit(p, normal);
   constexpr Vector3 Hit(const Vector3& p, const Vector3& dir) const {
     return p + dir * ((center_ - p).Dot(normal_) / dir.Dot(normal_));
   }
 
-  // The part of `segment` inside the rectangle's prism -- between its four
-  // side planes, at any height -- by Liang-Barsky: each side pair bounds
-  // the segment parameter to an interval, and the segment survives where
-  // all of them and [0, 1] overlap. A segment parallel to a side pair is
-  // bounded by +-1/epsilon there, i.e. kept whole when between the pair
-  // and dropped when outside it.
+  // The part of `segment` inside the rectangle's prism -- between its four side
+  // planes, at any height -- by Liang-Barsky: each side pair bounds the segment
+  // parameter, and it survives where all of them and [0, 1] overlap.
+  //
+  // segment: the segment to clip.
+  // Returns: the surviving part, and which lanes have one.
+  // Example: Clipped inside = reference.Clip(incident.Edge(i));
   constexpr Clipped Clip(const Segment<T>& segment) const {
     T lo(0);
     T hi(1);
@@ -111,7 +145,16 @@ class Rectangle {
   }
 
  private:
-  // -h <= (p(t) - c) . axis <= h, intersected into [lo, hi]
+  // Narrows [lo, hi] to where `segment` satisfies -h <= (p(t) - c) . axis <= h.
+  // A degenerate side pair (h = 0) gets a little slack, since it's only hit to
+  // rounding.
+  //
+  // segment: the segment.
+  // axis: the side pair's axis.
+  // half: its half-extent.
+  // lo: (out) the interval's start, narrowed.
+  // hi: (out) the interval's end, narrowed.
+  // Example: Interval(segment, u_, half_u_, lo, hi);
   constexpr void Interval(
       const Segment<T>& segment,
       const Vector3& axis,
@@ -134,12 +177,12 @@ class Rectangle {
     hi = xsimd::min(hi, xsimd::max(t0, t1));
   }
 
-  Vector3 center_;
-  Vector3 normal_;
-  Vector3 u_;
-  Vector3 v_;
-  T half_u_;
-  T half_v_;
+  Vector3 center_;  // c
+  Vector3 normal_;  // n, a unit vector
+  Vector3 u_;       // the first in-plane unit axis
+  Vector3 v_;       // the second in-plane unit axis
+  T half_u_;        // h_u, along u
+  T half_v_;        // h_v, along v
 };
 
 }  // namespace achilles::domain::geometry

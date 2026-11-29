@@ -19,9 +19,15 @@
 
 namespace achilles::domain::spatial {
 
+// A 6x6 spatial inertia operator, or its inverse (InertiaOperator below).
 template <util::ArithmeticLike T, bool Inverted = false>
 class InertiaOperator;
 
+// A rigid body's spatial inertia, stored sparsely: its mass, its first mass
+// moment h (mass times the center of mass), and its rotational inertia about
+// its own origin, over T, a scalar or a batch. Built only physically valid.
+// Example: Inertia<float> body(1.0F, Vector3<float>::Zero(), 0.1F, 0.1F, 0.1F,
+// 0, 0, 0);
 template <util::ArithmeticLike T>
 class Inertia {
   constexpr static std::size_t kNumInertiaElements = 6;
@@ -33,7 +39,18 @@ class Inertia {
  public:
   using ScalarType = T;
 
-  // Constructors
+  // A body from its ten parameters.
+  //
+  // mass: in kg.
+  // h: mass times the center of mass, in kg m.
+  // Ixx: rotational inertia about the origin, in kg m^2, as are the rest.
+  // Iyy: about y.
+  // Izz: about z.
+  // Ixy: the xy product.
+  // Ixz: the xz product.
+  // Iyz: the yz product.
+  // Requires: a physically realizable body (IsPhysicallyValid).
+  // Example: Inertia<float> body(1.0F, h, 0.1F, 0.1F, 0.1F, 0, 0, 0);
   constexpr Inertia() : mass_(), h_(), inertias_() {}
   constexpr Inertia(
       T mass, const Vector3& h, T Ixx, T Iyy, T Izz, T Ixy, T Ixz, T Iyz
@@ -46,6 +63,13 @@ class Inertia {
     );
   }
 
+  // A body from its mass, h and rotational inertia matrix.
+  //
+  // mass: in kg.
+  // h: mass times the center of mass, in kg m.
+  // i: the rotational inertia about the origin, in kg m^2.
+  // Requires: `i` symmetric, and a physically realizable body.
+  // Example: Inertia<float> body(mass, h, i_origin);
   constexpr Inertia(T mass, const Vector3& h, const Matrix3x3& i)
       : mass_(mass),
         h_(h),
@@ -96,6 +120,10 @@ class Inertia {
   constexpr T Iyy() const { return inertias_[3]; }
   constexpr T Iyz() const { return inertias_[4]; }
   constexpr T Izz() const { return inertias_[5]; }
+  // The dense 6x6 spatial inertia matrix.
+  //
+  // Returns: [I, h x; -h x, m 1] in angular-first order.
+  // Example: auto m = inertia.AsMatrix();
   constexpr Matrix6x6 AsMatrix() const {
     Matrix6x6 result;
     result.SetSubmatrix(0, 0, RotationalMatrix());
@@ -104,6 +132,10 @@ class Inertia {
     result.SetSubmatrix(3, 3, mass_ * Matrix3x3::Identity());
     return result;
   }
+  // The rotational inertia about the origin, as a symmetric 3x3 matrix.
+  //
+  // Returns: I_o, in kg m^2.
+  // Example: auto i_o = inertia.RotationalMatrix();
   constexpr Matrix3x3 RotationalMatrix() const {
     // clang-format off
         return Matrix3x3{
@@ -113,6 +145,10 @@ class Inertia {
         };
     // clang-format on
   }
+  // The same inertia as a dense articulated operator, to accumulate into.
+  //
+  // Returns: the operator.
+  // Example: InertiaOperator<float> i_a = inertia.AsArticulated();
   constexpr InertiaOperator<T> AsArticulated() const {
     return InertiaOperator<T>(AsMatrix());
   };
@@ -129,6 +165,12 @@ class Inertia {
   friend constexpr Mask operator!=(const Inertia& a, const Inertia& b) {
     return !(a == b);
   }
+  // Whether every parameter is within `epsilon` of `other`'s.
+  //
+  // other: the inertia to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every parameter is.
+  // Example: EXPECT_TRUE(util::AllTrue(i.IsApprox(expected)));
   constexpr Mask IsApprox(const Inertia& other, float epsilon = 1e-5) const {
     using std::abs;
     using xsimd::abs;
@@ -139,6 +181,11 @@ class Inertia {
     }
     return result;
   }
+  // Whether every parameter is within `epsilon` of zero.
+  //
+  // epsilon: the largest magnitude allowed.
+  // Returns: a mask, set where every parameter is.
+  // Example: if (util::AllTrue(i.IsZero())) { ... }
   constexpr Mask IsZero(float epsilon = 1e-8) const {
     return this->IsApprox(Inertia::Zero(), epsilon);
   }
@@ -230,17 +277,31 @@ class Inertia {
     return *this;
   }
 
-  // Inertia Operations
+  // The momentum of the body moving at `v`.
+  //
+  // v: its velocity.
+  // Returns: I v.
+  // Example: auto h = inertia.Apply(v);
   constexpr SpatialMomentum<T> Apply(const SpatialVelocity<T>& v) const {
     Vector3 f = mass_ * v.Linear() + v.Angular().Cross(h_);
     Vector3 tau = RotationalMatrix() * v.Angular() + h_.Cross(v.Linear());
     return {tau, f};
   }
+  // The force accelerating the body at `v`.
+  //
+  // v: its acceleration.
+  // Returns: I a.
+  // Example: auto f = inertia.Apply(a);
   constexpr SpatialForce<T> Apply(const SpatialAcceleration<T>& v) const {
     Vector3 f = mass_ * v.Linear() + v.Angular().Cross(h_);
     Vector3 tau = RotationalMatrix() * v.Angular() + h_.Cross(v.Linear());
     return {tau, f};
   }
+  // The inverse spatial inertia, in closed form from the sparse parameters.
+  //
+  // Returns: I^-1.
+  // Requires: a positive mass.
+  // Example: auto i_inv = inertia.Inverse();
   constexpr InertiaOperator<T, true> Inverse() const {
     assert(util::AllTrue(mass_ > T{0}));
 
@@ -269,6 +330,13 @@ class Inertia {
   }
 
  private:
+  // A symmetric 3x3 matrix's eigenvalues, in closed form and branch-free per
+  // lane: an isotropic matrix, where the formula is 0/0, takes a safe divisor,
+  // and a min/max sorting network orders them.
+  //
+  // A: the symmetric matrix.
+  // Returns: its eigenvalues, ascending.
+  // Example: auto eig = SymmetricEigenvalues(i_com);
   static constexpr std::array<T, 3> SymmetricEigenvalues(const Matrix3x3& A) {
     using std::sqrt, std::acos, std::cos, std::min, std::max;
     using xsimd::sqrt, xsimd::acos, xsimd::cos, xsimd::min, xsimd::max;
@@ -312,6 +380,13 @@ class Inertia {
     return {sorted_lo, sorted_mid, sorted_hi};
   }
 
+  // Whether this is a realizable rigid body: positive mass, and a rotational
+  // inertia about the center of mass that's positive semidefinite and meets the
+  // triangle inequality.
+  //
+  // epsilon: the tolerance on each check.
+  // Returns: a mask, set where it's valid.
+  // Example: assert(util::AllTrue(inertia.IsPhysicallyValid()));
   constexpr Mask IsPhysicallyValid(float epsilon = 1e-8) const {
     Mask valid = (mass_ > T{0});
     Matrix3x3 I_com =
@@ -324,11 +399,16 @@ class Inertia {
     return valid;
   }
 
-  T mass_;
-  Vector3 h_;
+  T mass_;     // m, kg
+  Vector3 h_;  // m c, kg m
+  // I_o about the origin, kg m^2: xx, xy, xz, yy, yz, zz.
   std::array<T, kNumInertiaElements> inertias_;
 };
 
+// A dense 6x6 spatial inertia operator: an articulated body's inertia, or
+// (Inverted) its inverse, over T, a scalar or a batch. Inverted is part of the
+// type, so only the right Apply overloads exist for each.
+// Example: InertiaOperator<float> i_a = body.AsArticulated();
 template <util::ArithmeticLike T, bool Inverted>
 class InertiaOperator {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -363,6 +443,11 @@ class InertiaOperator {
   }
   constexpr Matrix6x6 AsMatrix() const { return data_; }
   constexpr bool IsInverse() const { return Inverted; }
+  // The same inertia as a rigid body's sparse parameters.
+  //
+  // Returns: the Inertia.
+  // Requires: rigid-body block structure (IsSparseRepresentable).
+  // Example: Inertia<float> body = i_a.AsSparse();
   constexpr Inertia<T> AsSparse() const {
     static_assert(!Inverted, "Cannot convert InverseInertia to Inertia");
     assert(
@@ -398,6 +483,11 @@ class InertiaOperator {
       const {
     return data_.IsApprox(other.data_, epsilon);
   }
+  // Whether every entry is within `epsilon` of zero.
+  //
+  // epsilon: the largest magnitude allowed.
+  // Returns: a mask, set where every entry is.
+  // Example: if (util::AllTrue(i_a.IsZero())) { ... }
   constexpr Mask IsZero(float epsilon = 1e-8) const {
     return data_.IsZero(epsilon);
   }
@@ -450,11 +540,20 @@ class InertiaOperator {
     return *this;
   }
 
-  // Inertia Operations - these are not valid for inverse inertia
+  // The momentum at velocity `v`. Not for an inverse.
+  //
+  // v: the velocity.
+  // Returns: I v.
+  // Example: auto h = i_a.Apply(v);
   constexpr SpatialMomentum<T> Apply(const SpatialVelocity<T>& v) const {
     static_assert(!Inverted, "Cannot apply InverseInertia to SpatialVelocity");
     return (data_ * v).template As<SpatialMomentum>();
   }
+  // The force at acceleration `v`. Not for an inverse.
+  //
+  // v: the acceleration.
+  // Returns: I a.
+  // Example: auto f = i_a.Apply(a);
   constexpr SpatialForce<T> Apply(const SpatialAcceleration<T>& v) const {
     static_assert(
         !Inverted, "Cannot apply InverseInertia to SpatialAcceleration"
@@ -462,11 +561,20 @@ class InertiaOperator {
     return (data_ * v).template As<SpatialForce>();
   }
 
-  // Inertia Operations - these are only valid for inverse inertia
+  // The velocity carrying momentum `v`. Only for an inverse.
+  //
+  // v: the momentum.
+  // Returns: I^-1 h.
+  // Example: auto v = i_inv.Apply(h);
   constexpr SpatialVelocity<T> Apply(const SpatialMomentum<T>& v) const {
     static_assert(Inverted, "Cannot apply InertiaOperator to SpatialMomentum");
     return (data_ * v).template As<SpatialVelocity>();
   }
+  // The acceleration force `v` gives. Only for an inverse.
+  //
+  // v: the force.
+  // Returns: I^-1 f.
+  // Example: auto a = i_inv.Apply(f);
   constexpr SpatialAcceleration<T> Apply(const SpatialForce<T>& v) const {
     static_assert(
         Inverted, "Cannot apply InertiaOperator to SpatialAcceleration"
@@ -493,9 +601,22 @@ class InertiaOperator {
     data_.TransposeInPlace();
     return *this;
   }
+  // The inverse operator.
+  //
+  // Returns: I^-1, or I for an inverse.
+  // Requires: an invertible operator.
+  // Example: auto i_inv = i_a.Inverse();
   constexpr InertiaOperator<T, !Inverted> Inverse() const {
     return InertiaOperator<T, !Inverted>(data_.Inverse());
   }
+  // The inverse of the block of rows and columns `m` keeps, the rest zero
+  // (Matrix::MaskedInverse).
+  //
+  // MaskT: a MaskLike with 6 bits.
+  // m: which rows and columns are active.
+  // Returns: the masked inverse.
+  // Requires: the active block is invertible.
+  // Example: auto d_inv = d.MaskedInverse(active);
   template <math::MaskLike MaskT>
     requires(MaskT::Size() == 6)
   constexpr InertiaOperator<T, !Inverted> MaskedInverse(const MaskT& m) const {
@@ -503,6 +624,13 @@ class InertiaOperator {
   }
 
  private:
+  // Whether this has a rigid body's block structure, so AsSparse can hold it:
+  // m times identity bottom right, a symmetric top left, a skew top right, and
+  // its transpose bottom left.
+  //
+  // epsilon: the tolerance on each check.
+  // Returns: a mask, set where it does.
+  // Example: if (util::AllTrue(i_a.IsSparseRepresentable())) { ... }
   constexpr Mask IsSparseRepresentable(float epsilon = 1e-6) const {
     using std::abs;
     using xsimd::abs;
@@ -543,14 +671,14 @@ class InertiaOperator {
     return valid;
   }
 
-  Matrix6x6 data_;
+  Matrix6x6 data_;  // the dense operator
 };
 
-// InertiaOperator<T, Inverted> takes two template parameters, but
-// Assembler's Target needs a single-scalar-parameter template -- these
-// alias templates curry Inverted so each shape has its own Assembler.
+// An articulated inertia, as a template on the scalar alone: an Assembler's
+// target must take one scalar parameter, so this curries Inverted.
 template <typename T>
 using ArticulatedInertiaOperator = InertiaOperator<T, false>;
+// An inverse articulated inertia, curried the same way.
 template <typename T>
 using InvertedArticulatedInertiaOperator = InertiaOperator<T, true>;
 

@@ -11,38 +11,44 @@
 
 namespace achilles::domain::topology {
 
+// Each row's source index, as its ordering planned it: a parent for a tree
+// ordering, a link into another ordering for a list one. What a traversal
+// walks. A view over an array it doesn't own, so it's trivially copyable.
+// Example: std::size_t parent = topology[row];
 class JointTopology {
  public:
-  // `lane_size` is the real SIMD lane width the caller padded `parents` to
-  // -- e.g. domain::topology::OrderingPlan's own lane_size, which follows
-  // whatever MathematicalT the hosted algorithms actually use (see
-  // SimAllocator::RequiredLaneSize()). Taken explicitly rather than
-  // re-derived from a hardcoded batch type, since a batch's own lane count
-  // depends on its element width (a xsimd::batch<double> has half the
-  // lanes of a same-register xsimd::batch<float>) -- hardcoding one here
-  // would silently validate padding built for a different lane count.
+  // A topology over `parents`. Checks nothing: only the planner knows which
+  // invariants its rows promise (IsForwardSafe, IsBatchSafe).
   //
-  // Holds whatever per-row source index its ordering planned -- a parent
-  // for a tree ordering, a link into another ordering for a list one -- so
-  // it checks nothing on construction: only the planner knows which
-  // invariants its rows promise (see IsBatchSafe).
+  // parents: each padded row's source, or the base row.
+  // lane_size: the lane width `parents` was padded to (OrderingPlan's), taken
+  //   as given: a batch's lane count follows its element width, so a hardcoded
+  //   one would validate padding built for another.
+  // Example: JointTopology topology(plan.parents, plan.lane_size);
   JointTopology(std::span<const size_t> parents, size_t lane_size)
       : parents_(parents), lane_size_(lane_size) {}
 
+  // How many rows it holds, padding included.
   size_t Size() const { return parents_.size(); }
 
+  // Row i's source.
+  //
+  // i: the row.
+  // Returns: its source row.
+  // Requires: i < Size().
+  // Example: std::size_t parent = topology[row];
   size_t operator[](size_t i) const {
     assert(i < parents_.size());
     return parents_[i];
   }
 
-  // True when every row's parent either comes strictly earlier or is out
-  // of range (the reserved base row) -- what a single forward
-  // TreeTraversal pass (policy/traversal/) needs to see a
-  // joint's parent fully computed before the joint itself.
-  // TopologicalOrdering guarantees this by construction; LinearOrdering
-  // only when its archetypes have no real intra-archetype dependencies
-  // (see policy::ordering::LinearOrdering).
+  // Whether every row's parent comes strictly earlier or is out of range (the
+  // base row): what one forward TreeTraversal needs to see a parent computed
+  // before its child. TopologicalOrdering guarantees it; LinearOrdering only
+  // with no dependencies within an archetype.
+  //
+  // Returns: true if forward-safe.
+  // Example: assert(plan.Topology().IsForwardSafe());
   bool IsForwardSafe() const {
     size_t size = Size();
     for (size_t row = 0; row < size; ++row) {
@@ -54,11 +60,13 @@ class JointTopology {
     return true;
   }
 
-  // True when no row and its source land in the same lane group -- what a
-  // batched TreeTraversal needs so a lane group never reads a parent it is
-  // itself still writing. Only meaningful when the sources are parents in
-  // this same row space, so it's the tree orderings' planner that asserts
-  // it (Ordering::BuildFromLocalOrders), not every topology.
+  // Whether no row and its source share a lane group: what a batched
+  // TreeTraversal needs, so a group never reads a parent it is still writing.
+  // Only meaningful for parents in the same row space, so the tree orderings
+  // assert it, not every topology.
+  //
+  // Returns: true if batch-safe.
+  // Example: assert(plan.Topology().IsBatchSafe());
   bool IsBatchSafe() const {
     size_t lane_size = lane_size_;
 
@@ -79,8 +87,8 @@ class JointTopology {
   }
 
  private:
-  std::span<const size_t> parents_;
-  size_t lane_size_;
+  std::span<const size_t> parents_;  // per row, its source
+  size_t lane_size_;                 // the lane width it's padded to
 };
 static_assert(TopologyLike<JointTopology>);
 

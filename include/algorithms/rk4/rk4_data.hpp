@@ -27,6 +27,7 @@
 
 namespace achilles::algorithms::rk4 {
 
+// RK4's fields: four ABA blocks and its own per-tick scratch.
 enum class RK4Field : uint8_t {
   // --- Model/kinematic inputs ---
   kJointSubspace,      // S
@@ -47,14 +48,16 @@ enum class RK4Field : uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<RK4Field>);
 
+// How each RK4Field is stored (the specializations below). The first four are
+// ABA's own blocks (aba_data.hpp), so every stage state written into q and qd
+// is what ABA reads next. The scratch fields are private and unnamed: never
+// loaded, meaningless between ticks.
+// Example: RK4FieldTraits<RK4Field::kVelocitySum>::Ordering
 template <RK4Field F>
 struct RK4FieldTraits;
 
-// The first four fields are SharedAs-aliased onto ABA's own blocks
-// (aba_data.hpp): every stage state this algorithm writes into
-// kJointPosition/kJointVelocity is exactly what ABA's next evaluation
-// reads. The scratch fields are private and unnamed -- neither loaded from
-// a scene nor meaningful between ticks.
+// S: ABA's kJointSubspace block.
+// Example: auto S = view.Field<RK4Field::kJointSubspace>();
 template <>
 struct RK4FieldTraits<RK4Field::kJointSubspace> {
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
@@ -63,6 +66,8 @@ struct RK4FieldTraits<RK4Field::kJointSubspace> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_subspace";
 };
+// qdd: ABA's kJointAcceleration block.
+// Example: auto qdd = view.Field<RK4Field::kJointAcceleration>();
 template <>
 struct RK4FieldTraits<RK4Field::kJointAcceleration> {
   using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
@@ -71,6 +76,8 @@ struct RK4FieldTraits<RK4Field::kJointAcceleration> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_acceleration";
 };
+// q: ABA's kJointPosition block.
+// Example: auto q = view.Field<RK4Field::kJointPosition>();
 template <>
 struct RK4FieldTraits<RK4Field::kJointPosition> {
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
@@ -79,6 +86,8 @@ struct RK4FieldTraits<RK4Field::kJointPosition> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_position";
 };
+// qd: ABA's kJointVelocity block.
+// Example: auto qd = view.Field<RK4Field::kJointVelocity>();
 template <>
 struct RK4FieldTraits<RK4Field::kJointVelocity> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
@@ -87,24 +96,32 @@ struct RK4FieldTraits<RK4Field::kJointVelocity> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_velocity";
 };
+// q_n, private scratch.
+// Example: auto q_start = view.Field<RK4Field::kStartPosition>();
 template <>
 struct RK4FieldTraits<RK4Field::kStartPosition> {
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// qd_n, private scratch.
+// Example: auto qd_start = view.Field<RK4Field::kStartVelocity>();
 template <>
 struct RK4FieldTraits<RK4Field::kStartVelocity> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// The weighted sum of k_v, private scratch.
+// Example: auto qd_sum = view.Field<RK4Field::kVelocitySum>();
 template <>
 struct RK4FieldTraits<RK4Field::kVelocitySum> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// The weighted sum of k_a, private scratch.
+// Example: auto qdd_sum = view.Field<RK4Field::kAccelerationSum>();
 template <>
 struct RK4FieldTraits<RK4Field::kAccelerationSum> {
   using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
@@ -113,12 +130,15 @@ struct RK4FieldTraits<RK4Field::kAccelerationSum> {
 };
 static_assert(engine::spec::FieldTraitsLike<RK4Field, RK4FieldTraits>);
 
+// RK4's View.
 using RK4View = engine::view::ViewFactory<RK4Field, RK4FieldTraits>;
 static_assert(engine::spec::ViewLike<RK4View, RK4Field>);
 
+// The topology RK4's rows follow.
 using RK4Topology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<RK4Topology>);
 
+// Classical RK4, as hosted (registry.hpp).
 using RK4Algorithm = engine::Algorithm<RK4Field, RK4FieldTraits>;
 static_assert(engine::AlgorithmLike<RK4Algorithm>);
 

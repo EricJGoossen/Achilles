@@ -27,6 +27,7 @@
 
 namespace achilles::algorithms::midpoint {
 
+// Implicit midpoint's fields: four ABA blocks and its own per-tick scratch.
 enum class MidpointField : uint8_t {
   // --- Model/kinematic inputs ---
   kJointSubspace,      // S
@@ -46,14 +47,16 @@ enum class MidpointField : uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<MidpointField>);
 
+// How each MidpointField is stored (the specializations below). The first four
+// are ABA's own blocks (aba_data.hpp), so every trial written into q and qd is
+// what ABA reads next. The scratch fields are private and unnamed: never
+// loaded, meaningless between ticks.
+// Example: MidpointFieldTraits<MidpointField::kNextVelocity>::Ordering
 template <MidpointField F>
 struct MidpointFieldTraits;
 
-// The first four fields are SharedAs-aliased onto ABA's own blocks
-// (aba_data.hpp): every trial this algorithm writes into kJointPosition/
-// kJointVelocity is exactly what ABA's next evaluation reads. The scratch
-// fields are private and unnamed -- neither loaded from a scene nor
-// meaningful between ticks.
+// S: ABA's kJointSubspace block.
+// Example: auto S = view.Field<MidpointField::kJointSubspace>();
 template <>
 struct MidpointFieldTraits<MidpointField::kJointSubspace> {
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
@@ -62,6 +65,8 @@ struct MidpointFieldTraits<MidpointField::kJointSubspace> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_subspace";
 };
+// qdd: ABA's kJointAcceleration block.
+// Example: auto qdd = view.Field<MidpointField::kJointAcceleration>();
 template <>
 struct MidpointFieldTraits<MidpointField::kJointAcceleration> {
   using Assembler = algorithms::SpatialAccelerationAssembler<ScalarOperationT>;
@@ -70,6 +75,8 @@ struct MidpointFieldTraits<MidpointField::kJointAcceleration> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_acceleration";
 };
+// q: ABA's kJointPosition block.
+// Example: auto q = view.Field<MidpointField::kJointPosition>();
 template <>
 struct MidpointFieldTraits<MidpointField::kJointPosition> {
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
@@ -78,6 +85,8 @@ struct MidpointFieldTraits<MidpointField::kJointPosition> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_position";
 };
+// qd: ABA's kJointVelocity block.
+// Example: auto qd = view.Field<MidpointField::kJointVelocity>();
 template <>
 struct MidpointFieldTraits<MidpointField::kJointVelocity> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
@@ -86,18 +95,24 @@ struct MidpointFieldTraits<MidpointField::kJointVelocity> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_velocity";
 };
+// q_n, private scratch.
+// Example: auto q_start = view.Field<MidpointField::kStartPosition>();
 template <>
 struct MidpointFieldTraits<MidpointField::kStartPosition> {
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// qd_n, private scratch.
+// Example: auto qd_start = view.Field<MidpointField::kStartVelocity>();
 template <>
 struct MidpointFieldTraits<MidpointField::kStartVelocity> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// The estimate of qd_{n+1}, private scratch.
+// Example: auto qd_next = view.Field<MidpointField::kNextVelocity>();
 template <>
 struct MidpointFieldTraits<MidpointField::kNextVelocity> {
   using Assembler = algorithms::SpatialVelocityAssembler<ScalarOperationT>;
@@ -107,13 +122,16 @@ struct MidpointFieldTraits<MidpointField::kNextVelocity> {
 static_assert(engine::spec::
                   FieldTraitsLike<MidpointField, MidpointFieldTraits>);
 
+// Implicit midpoint's View.
 using MidpointView =
     engine::view::ViewFactory<MidpointField, MidpointFieldTraits>;
 static_assert(engine::spec::ViewLike<MidpointView, MidpointField>);
 
+// The topology implicit midpoint's rows follow.
 using MidpointTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<MidpointTopology>);
 
+// Implicit midpoint, as hosted (registry.hpp).
 using MidpointAlgorithm = engine::Algorithm<MidpointField, MidpointFieldTraits>;
 static_assert(engine::AlgorithmLike<MidpointAlgorithm>);
 

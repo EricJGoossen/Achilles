@@ -19,13 +19,28 @@ namespace achilles::domain::error {
 
 // Drag of a constant size against the motion, smoothed through zero rate so
 // the step it would take at rest doesn't chatter an explicit integrator.
+// Example: auto v = CoulombFriction::Apply(params, state, rng, dt, rate,
+// value);
 struct CoulombFriction {
+  // Its settings; the default is off.
+  // Example: CoulombFriction::Params{.level = 0.05F}
   struct Params {
-    float level = 0.0F;
+    float level = 0.0F;      // its size, in the effort's unit
     float smoothing = 2.0F;  // the rate over which it ramps up (tanh)
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // rate: the actuator's rate along its axis: rad/s for a torque, m/s for a
+  // force. value: the value coming in. Returns: value minus level tanh(rate /
+  // smoothing). Example: v = CoulombFriction::Apply(params, state, rng, dt,
+  // rate, v);
   static float Apply(
       const Params& params,
       State& /*state*/,

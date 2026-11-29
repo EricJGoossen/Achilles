@@ -12,6 +12,10 @@
 
 namespace achilles::domain::math {
 
+// N bits in one StorageT, per lane: which of a joint's N subspace columns are
+// active, for one row or a batch of rows. Bits past N are always zero.
+// Example: ActivationMask<std::int32_t, 6> mask(true, false, true, false,
+// false, false);
 template <util::StorageLike StorageT, std::size_t N>
   requires(N > 0 && N <= sizeof(util::StorageLaneT<StorageT>) * 8)
 class ActivationMask {
@@ -34,12 +38,26 @@ class ActivationMask {
 
   // Constructors
   constexpr ActivationMask() : m_() {}
+  // Takes the bits of `m`, dropping any past N.
+  //
+  // m: the bits, bit i for column i.
+  // Example: ActivationMask<std::int32_t, 6> mask(0b101);
   constexpr explicit ActivationMask(StorageT m) : m_(m & kValidMask) {}
+  // Sets bit i where values[i] is true.
+  //
+  // values: one per bit.
+  // Example: ActivationMask<std::int32_t, 3> mask(std::array{true, false,
+  // true});
   constexpr explicit ActivationMask(std::array<bool, N> values) : m_(0) {
     for (std::size_t i = 0; i < N; i++) {
       m_ |= static_cast<StorageT>(values[i]) << i;
     }
   }
+  // Sets bit i where the i-th argument is true.
+  //
+  // Bools: N types convertible to bool.
+  // values: one per bit.
+  // Example: ActivationMask<std::int32_t, 3> mask(true, false, true);
   template <typename... Bools>
     requires(sizeof...(Bools) == N && (std::convertible_to<Bools, bool> && ...))
   constexpr explicit ActivationMask(Bools... values) : m_(0) {
@@ -67,6 +85,11 @@ class ActivationMask {
 
   // Access
   constexpr std::tuple<StorageT> ToTuple() const { return std::make_tuple(m_); }
+  // Whether bit i is set, per lane.
+  //
+  // i: the bit.
+  // Returns: a mask, set in lanes where bit i is.
+  // Example: if (util::AnyTrue(mask[2])) { ... }
   constexpr BatchMask operator[](std::size_t i) const {
     return (m_ & static_cast<Lane>(Lane{1} << i)) != 0;
   }
@@ -85,7 +108,15 @@ class ActivationMask {
   ) {
     return !(a == b);
   }
+  // Whether all N bits are set, per lane.
+  //
+  // Returns: a mask, set in lanes with every bit set.
+  // Example: bool full = util::AllTrue(mask.AllTrue());
   constexpr BatchMask AllTrue() const { return m_ == kValidMask; }
+  // Whether no bit is set, per lane.
+  //
+  // Returns: a mask, set in lanes with no bit set.
+  // Example: bool welded = util::AllTrue(mask.AllFalse());
   constexpr BatchMask AllFalse() const { return m_ == 0; }
 
   // Elementwise Operations
@@ -110,18 +141,29 @@ class ActivationMask {
     m_ ^= other.m_;
     return *this;
   }
+  // The complement, within the N bits.
+  //
+  // Returns: every bit of the N flipped.
+  // Example: auto inactive = ~mask;
   constexpr ActivationMask operator~() const {
     return ActivationMask(~m_ & kValidMask);
   }
+  // Flips every bit of the N, in place.
+  //
+  // Returns: this mask.
+  // Example: mask.NegateInPlace();
   constexpr ActivationMask& NegateInPlace() {
     m_ = ~m_ & kValidMask;
     return *this;
   }
 
  private:
-  StorageT m_;
+  StorageT m_;  // bit i for column i; bits past N zero
 };
 
+// Guarantees T is a fixed-width bit mask: named Zero and Ones, per-bit access,
+// a compile-time Size(), comparisons, and the bitwise operators. What
+// Matrix's masked row and column operations take.
 template <typename T>
 concept MaskLike = requires(T a, T ca, const T& other, std::size_t i) {
   // Static constructors
@@ -156,9 +198,9 @@ concept MaskLike = requires(T a, T ca, const T& other, std::size_t i) {
 };
 static_assert(MaskLike<ActivationMask<std::int32_t, 8>>);
 
-// ActivationMask<StorageT, N> takes two template parameters, but
-// Assembler's Target needs a single-scalar-parameter template -- this
-// curries N so each width has its own Assembler.
+// ActivationMask at width N, as a template on the storage alone: an Assembler's
+// target must take one scalar parameter, so this curries N.
+// Example: using Assembler = Assembler<ActivationMaskFor<1>::Target, T>;
 template <std::size_t N>
 struct ActivationMaskFor {
   template <typename StorageT>

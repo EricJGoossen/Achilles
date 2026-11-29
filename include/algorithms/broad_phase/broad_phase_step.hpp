@@ -25,30 +25,28 @@
 
 namespace achilles::algorithms::broad_phase {
 
-// Runs the broad phase for a single archetype: two passes over this Step's
-// own BroadPhaseView, looked up via ViewFor<BroadPhaseView>(). A hand-written
-// Step like aba::ABAStep rather than an base::EveryRowStep, since its
-// pair pass is driven by the topology, not by view.Size().
-//
-// ComputeSweptBoxBoundsOp first: like Euler's steps, it reads/writes each row
-// independently -- a body's world bound depends only on its own already-
-// propagated kWorldTransform, never on its parent's -- so ForwardBatched is
-// a LinearTraversal rather than a TreeTraversal. Then TestBoundsOverlapOp,
-// over PairBatched: every lane group of CollisionPairs
-// (row_sets/collision_pairs.hpp, see policy::traversal::PairTraversal), reading
-// the bounds the first pass just wrote at each pair's two bodies, and handed
-// which lanes are pairs at all. The linear pass walks the TopologicalOrdering
-// topology every body field is ordered by, the pair pass the pairs' own
-// topology. `sim_config` and `dt` are both unused: the broad phase is a pure
+// Runs the broad phase: ComputeSweptBoxBoundsOp linearly over every body (a
+// body's bound needs only its own world pose), then TestBoundsOverlapOp over
+// every lane group of CollisionPairs, reading the bounds just written. A pure
 // function of this tick's pose.
+// Example: BroadPhaseStep::Step(sim_state, config, dt);
 struct BroadPhaseStep {
   using FieldEnum = BroadPhaseField;
 
+  // Every body row, forward, kLanes at a time.
   using ForwardBatched = policy::traversal::
       LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
+  // Every lane group of pairs, forward.
   using PairBatched = policy::traversal::
       PairTraversal<policy::traversal::Direction::kForward, kLanes>;
 
+  // Bounds every body, then marks every overlapping candidate pair.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: unused.
+  // dt: unused.
+  // Example: BroadPhaseStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt

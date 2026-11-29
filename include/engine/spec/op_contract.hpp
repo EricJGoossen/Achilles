@@ -17,15 +17,10 @@
 
 namespace achilles::engine::spec {
 
-// An Op optionally takes values straight from its traversal rather than
-// from any field: `static constexpr std::array<ArgIndex, K>
-// kTraversalInputs` names which slots of the traversal's index tuple to
-// hand over as-is, as operator()'s parameters right after kInputs' (and
-// before kOutputs'), each declared `const T&` for whatever type that slot
-// holds. It's how structural facts only the traversal knows -- which lanes
-// of a pair call are distinct, non-parent/child pairs, see
-// policy::scan::PairStructure -- reach an Op without being stored per row
-// first. Naming a slot the traversal doesn't fill fails to compile at the call.
+// How many values an Op takes straight from its traversal rather than a
+// field: its kTraversalInputs, slots of the traversal's tuple handed over
+// as-is after kInputs' parameters, such as a pair call's PairStructure. None
+// by default.
 template <typename T>
 inline constexpr size_t kTraversalInputCountV = 0;
 
@@ -36,14 +31,13 @@ template <typename T>
     } -> std::same_as<const std::array<ArgIndex, T::kTraversalInputs.size()>&>;
   }
 
+// An Op that declares kTraversalInputs: that many.
 inline constexpr size_t kTraversalInputCountV<T> = T::kTraversalInputs.size();
 
-// An Op: operator() takes one `const P&` per kInputs entry (read-only),
-// then one `const T&` per kTraversalInputs entry (if any), then one `P*`
-// per kOutputs entry (read/write -- loaded before the call and stored after
-// it, or a lane reduction when it resolves to a
-// policy::indexing::BroadcastIndex; see OpInvoker in
-// engine/op_invoker/op_invoker.hpp).
+// Guarantees T is an Op: kInputs and kOutputs as ArgData arrays, and a void
+// operator() taking one `const P&` per input, then one `const T&` per
+// traversal input, then one `P*` per output -- read/write, loaded before the
+// call and stored after, or a lane reduction through a BroadcastIndex.
 template <typename T>
 concept OpLike = requires(T a) {
   requires std::same_as<util::ReturnTypeOfT<decltype(&T::operator())>, void>;
@@ -63,18 +57,11 @@ concept OpLike = requires(T a) {
                    T::kOutputs.size();
 };
 
-// An Op optionally carries a second, narrower contract: Initialize, called
-// once at the reserved base row (see TraversalLike::InitOp) before a
-// pass's real per-target Apply runs, to seed whatever that pass reads from
-// its own parent index on the first (root) iteration -- the world
-// transform/velocity a root joint's PropagateVelocityOp reads as
-// x_world_parent/v_parent, the zeroed articulated-inertia accumulator
-// PropagateInertiaOp accumulates into, and so on (see
-// algorithms/aba/aba_ops.hpp for the real examples). Not every Op needs
-// this -- OpHasInit, not OpLike, gates it -- so op_invoker.hpp can build
-// Initialize-specific cursors only for the Ops that actually declare
-// kInitInputs/kInitOutputs/Initialize, the same way OpLike's shape is
-// checked without requiring every Op to also be OpHasInit.
+// Detects an Op's optional Initialize, with kInitInputs and kInitOutputs:
+// called once at the base row before a pass's Apply, to seed what its first
+// (root) iteration reads as a parent -- a root joint's world transform, a
+// zeroed accumulator. OpInvoker builds Initialize's cursors only for Ops that
+// have one.
 template <typename T>
 concept OpHasInit = requires(T a) {
   requires std::same_as<util::ReturnTypeOfT<decltype(&T::Initialize)>, void>;
@@ -94,10 +81,9 @@ concept OpHasInit = requires(T a) {
                T::kInitInputs.size() + T::kInitOutputs.size();
 };
 
-// The T an Op parameter of type P asks its field to be read as: P's own
-// ScalarType for a domain type that names one (Vector3<float> -> float,
-// Vector3<batch> -> batch), otherwise P itself -- a whole record, read by a
-// LeafAssembler<R> field (engine/assembly/assembler.hpp) as exactly that.
+// The T an Op parameter of type P asks its field to be read as: P itself, a
+// whole record, unless P names a ScalarType.
+// Example: ParamScalarT<Vector3<Batch>>  // Batch
 template <typename P>
 struct ParamScalar {
   using Type = P;
@@ -106,19 +92,24 @@ struct ParamScalar {
 template <typename P>
   requires requires { typename P::ScalarType; }
 
+// A domain type's own ScalarType: Vector3<float> reads as float.
 struct ParamScalar<P> {
   using Type = typename P::ScalarType;
 };
 
+// The T parameter type P is read as (ParamScalar).
 template <typename P>
 using ParamScalarT = typename ParamScalar<P>::Type;
 
-// operator()'s I-th input is expected to be `const P&`, P being exactly
-// what reading field kInputs[I].field as ParamScalarT<P> produces. Checked
-// with `if constexpr` (rather than asserting directly) so a malformed
-// operator() -- wrong reference-ness, or a P its field doesn't read as --
-// makes this consteval function return false instead of hard-erroring,
-// keeping OpFitsViewLike usable as an ordinary bool.
+// Whether operator()'s I-th input is exactly `const P&`, P being what reading
+// kInputs[I].field as ParamScalarT<P> gives. False rather than an error for a
+// malformed parameter, so OpFitsViewLike stays an ordinary bool.
+//
+// Op: the Op.
+// View: the View it runs over.
+// I: the input.
+// Returns: whether it matches.
+// Example: InputArgMatchesView<Op, View, 0>()
 template <typename Op, typename View, size_t I>
 consteval bool InputArgMatchesView() {
   using Declared =
@@ -135,8 +126,14 @@ consteval bool InputArgMatchesView() {
   }
 }
 
-// Same idea for the J-th output, which is expected to be `P*` -- after
-// every kInputs and kTraversalInputs parameter.
+// Whether operator()'s J-th output, after every input and traversal input, is
+// exactly `P*` for kOutputs[J].field.
+//
+// Op: the Op.
+// View: the View it runs over.
+// J: the output.
+// Returns: whether it matches.
+// Example: OutputArgMatchesView<Op, View, 0>()
 template <typename Op, typename View, size_t J>
 consteval bool OutputArgMatchesView() {
   using Declared = std::tuple_element_t<
@@ -153,6 +150,14 @@ consteval bool OutputArgMatchesView() {
   }
 }
 
+// Whether every input and output of operator() matches its field.
+//
+// Op: the Op.
+// View: the View it runs over.
+// InIs: every input.
+// OutIs: every output.
+// Returns: whether they all match.
+// Example: ArgTypesMatchViewImpl<Op, View>(inputs, outputs)
 template <typename Op, typename View, size_t... InIs, size_t... OutIs>
 consteval bool
 ArgTypesMatchViewImpl(std::index_sequence<InIs...>, std::index_sequence<OutIs...>) {
@@ -160,12 +165,14 @@ ArgTypesMatchViewImpl(std::index_sequence<InIs...>, std::index_sequence<OutIs...
          (OutputArgMatchesView<Op, View, OutIs>() && ...);
 }
 
-// Same two checks again, against Initialize/kInitInputs/kInitOutputs
-// instead of operator()/kInputs/kOutputs -- kept as their own functions
-// (rather than generalizing InputArgMatchesView/OutputArgMatchesView to
-// take "which member" and "which arrays" as extra parameters) to match
-// how OpInvoker and OpInitializer keep the two paths separate in
-// op_invoker.hpp.
+// InputArgMatchesView for Initialize's I-th input, against kInitInputs: kept
+// separate, as OpInvoker and OpInitializer keep the two paths.
+//
+// Op: the Op.
+// View: the View it runs over.
+// I: the input.
+// Returns: whether it matches.
+// Example: InitInputArgMatchesView<Op, View, 0>()
 template <typename Op, typename View, size_t I>
 consteval bool InitInputArgMatchesView() {
   using Declared =
@@ -182,6 +189,13 @@ consteval bool InitInputArgMatchesView() {
   }
 }
 
+// OutputArgMatchesView for Initialize's J-th output, against kInitOutputs.
+//
+// Op: the Op.
+// View: the View it runs over.
+// J: the output.
+// Returns: whether it matches.
+// Example: InitOutputArgMatchesView<Op, View, 0>()
 template <typename Op, typename View, size_t J>
 consteval bool InitOutputArgMatchesView() {
   using Declared = std::tuple_element_t<
@@ -198,6 +212,14 @@ consteval bool InitOutputArgMatchesView() {
   }
 }
 
+// Whether every input and output of Initialize matches its field.
+//
+// Op: the Op.
+// View: the View it runs over.
+// InIs: every init input.
+// OutIs: every init output.
+// Returns: whether they all match.
+// Example: InitArgTypesMatchViewImpl<Op, View>(inputs, outputs)
 template <typename Op, typename View, size_t... InIs, size_t... OutIs>
 consteval bool
 InitArgTypesMatchViewImpl(std::index_sequence<InIs...>, std::index_sequence<OutIs...>) {
@@ -205,9 +227,12 @@ InitArgTypesMatchViewImpl(std::index_sequence<InIs...>, std::index_sequence<OutI
          (InitOutputArgMatchesView<Op, View, OutIs>() && ...);
 }
 
-// Only meaningful for an Op that actually has Init -- an Op without one
-// trivially passes, the same way an absent kInitInputs/kInitOutputs
-// simply has nothing to check.
+// Whether Initialize matches its fields; an Op without one trivially passes.
+//
+// Op: the Op.
+// View: the View it runs over.
+// Returns: whether it matches, or true.
+// Example: InitArgsMatchViewIfPresent<Op, View>()
 template <typename Op, typename View>
 consteval bool InitArgsMatchViewIfPresent() {
   if constexpr (OpHasInit<Op>) {
@@ -220,20 +245,11 @@ consteval bool InitArgsMatchViewIfPresent() {
   }
 }
 
-// An Op is well-paired with a View when operator()'s parameter types, in
-// declaration order, match what kInputs/kOutputs says they should be: a
-// `const P&` for each kInputs entry and a `P*` for each kOutputs entry,
-// where P is exactly what reading (or writing) that field as
-// ParamScalarT<P> produces from the View. Nothing about OpLike or the ArgData
-// arrays otherwise enforces this -- reordering kInputs (or kOutputs)
-// without reordering operator()'s parameters the same way compiles fine
-// and silently pairs the wrong field with the wrong parameter, and nothing
-// stops a field's Assembler from producing a type that merely happens to
-// have the right size but is semantically the wrong thing. Checking here
-// turns both mistakes into a compile error at the point an Op is paired
-// with a concrete View. Because P supplies its own scalar, this works
-// unchanged whether an Op mixes scalar and batched fields or uses only one
-// -- there is no separate "batched" version of this check.
+// Guarantees Op pairs with View: operator()'s parameters, in order, are
+// exactly what kInputs and kOutputs read and write from the View, and
+// Initialize's likewise. Otherwise reordering an array without its parameters
+// compiles and silently pairs the wrong field with the wrong parameter.
+// Works unchanged for scalar, batched and mixed Ops.
 template <typename Op, typename View>
 concept OpFitsViewLike =
     OpLike<Op> && spec::ViewLike<View, typename Op::FieldEnum> &&

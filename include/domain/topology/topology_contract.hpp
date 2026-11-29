@@ -7,6 +7,8 @@
 
 namespace achilles::domain::topology {
 
+// Guarantees T is a topology a traversal can walk: a row count, and each
+// row's source by index.
 template <typename T>
 concept TopologyLike = requires(const T& topology) {
   { topology.Size() } -> std::convertible_to<std::size_t>;

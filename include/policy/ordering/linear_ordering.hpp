@@ -15,13 +15,18 @@
 
 namespace achilles::policy::ordering {
 
-// No dependency structure between instances -- every instance stands alone,
-// so nothing needs to be pushed out to a strictly later row than anything
-// else the way TopologicalOrdering pushes a child later than its parent.
-// Consolidate still applies (each archetype's block is placed back to back
-// and lane-padded), just fed identity local orders instead of sorted ones.
-//
+// No dependency between instances: every one stands alone, so nothing is
+// pushed to a later row the way TopologicalOrdering pushes a child after its
+// parent. Each archetype's block is still consolidated and lane-padded, from
+// identity local orders.
+// Example: using Ordering = LinearOrdering;
 struct LinearOrdering : public BaseOrdering {
+  // Plans every archetype's instances in identity order, block by block.
+  //
+  // tree: every archetype.
+  // lane_size: the lane width.
+  // Returns: the plan.
+  // Example: OrderingPlan plan = LinearOrdering::Build(archetypes, 8);
   static domain::topology::OrderingPlan Build(
       std::span<const Archetype> tree, std::size_t lane_size
   );

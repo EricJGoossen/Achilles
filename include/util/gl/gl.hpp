@@ -115,70 +115,77 @@ using MapBufferRangeFn = void* (*)(GLenum,
 using UnmapBufferFn = GLboolean (*)(GLenum);
 using ActiveTextureFn = void (*)(GLenum);
 
-// Every post-1.1 entry point this renderer uses, bundled into one table
-// instead of ~25 separate namespace-scope globals: a GL loader
-// necessarily needs *some* runtime-mutable state (these are resolved by
-// LoadGLFunctions, not known until then), but there's no reason that
-// needs more than one flagged exception to this codebase's own
-// avoid-non-const-global-variables rule (see g_functions below) rather
-// than one per entry point.
+// Every post-1.1 GL entry point the camera GPU calls, resolved at runtime by
+// LoadGLFunctions: one table, so the loader's runtime-mutable state is one
+// global (g_functions) rather than one per entry point.
+// Example: gl::g_functions.bind_buffer(gl::kArrayBuffer, vbo);
 struct FunctionTable {
-  GenVertexArraysFn gen_vertex_arrays = nullptr;
-  BindVertexArrayFn bind_vertex_array = nullptr;
-  DeleteVertexArraysFn delete_vertex_arrays = nullptr;
-  GenBuffersFn gen_buffers = nullptr;
-  BindBufferFn bind_buffer = nullptr;
-  BufferDataFn buffer_data = nullptr;
-  DeleteBuffersFn delete_buffers = nullptr;
-  VertexAttribPointerFn vertex_attrib_pointer = nullptr;
-  EnableVertexAttribArrayFn enable_vertex_attrib_array = nullptr;
-  CreateShaderFn create_shader = nullptr;
-  ShaderSourceFn shader_source = nullptr;
-  CompileShaderFn compile_shader = nullptr;
-  GetShaderivFn get_shaderiv = nullptr;
-  GetShaderInfoLogFn get_shader_info_log = nullptr;
-  DeleteShaderFn delete_shader = nullptr;
-  CreateProgramFn create_program = nullptr;
-  AttachShaderFn attach_shader = nullptr;
-  LinkProgramFn link_program = nullptr;
-  GetProgramivFn get_programiv = nullptr;
-  GetProgramInfoLogFn get_program_info_log = nullptr;
-  UseProgramFn use_program = nullptr;
-  DeleteProgramFn delete_program = nullptr;
-  GetUniformLocationFn get_uniform_location = nullptr;
-  UniformMatrix4fvFn uniform_matrix4fv = nullptr;
-  Uniform3fFn uniform3f = nullptr;
-  Uniform1fFn uniform1f = nullptr;
-  Uniform4fFn uniform4f = nullptr;
-  Uniform1iFn uniform1i = nullptr;
-  BufferSubDataFn buffer_sub_data = nullptr;
-  VertexAttribDivisorFn vertex_attrib_divisor = nullptr;
-  DrawElementsInstancedFn draw_elements_instanced = nullptr;
-  GenFramebuffersFn gen_framebuffers = nullptr;
-  BindFramebufferFn bind_framebuffer = nullptr;
-  DeleteFramebuffersFn delete_framebuffers = nullptr;
-  FramebufferTexture2DFn framebuffer_texture_2d = nullptr;
-  FramebufferRenderbufferFn framebuffer_renderbuffer = nullptr;
-  CheckFramebufferStatusFn check_framebuffer_status = nullptr;
-  GenRenderbuffersFn gen_renderbuffers = nullptr;
-  BindRenderbufferFn bind_renderbuffer = nullptr;
-  RenderbufferStorageFn renderbuffer_storage = nullptr;
-  DeleteRenderbuffersFn delete_renderbuffers = nullptr;
-  DrawBuffersFn draw_buffers = nullptr;
-  ClearBufferfvFn clear_bufferfv = nullptr;
-  MapBufferRangeFn map_buffer_range = nullptr;
-  UnmapBufferFn unmap_buffer = nullptr;
-  ActiveTextureFn active_texture = nullptr;
+  GenVertexArraysFn gen_vertex_arrays = nullptr;        // glGenVertexArrays
+  BindVertexArrayFn bind_vertex_array = nullptr;        // glBindVertexArray
+  DeleteVertexArraysFn delete_vertex_arrays = nullptr;  // glDeleteVertexArrays
+  GenBuffersFn gen_buffers = nullptr;                   // glGenBuffers
+  BindBufferFn bind_buffer = nullptr;                   // glBindBuffer
+  BufferDataFn buffer_data = nullptr;                   // glBufferData
+  DeleteBuffersFn delete_buffers = nullptr;             // glDeleteBuffers
+  VertexAttribPointerFn vertex_attrib_pointer =
+      nullptr;  // glVertexAttribPointer
+  EnableVertexAttribArrayFn enable_vertex_attrib_array =
+      nullptr;                               // glEnableVertexAttribArray
+  CreateShaderFn create_shader = nullptr;    // glCreateShader
+  ShaderSourceFn shader_source = nullptr;    // glShaderSource
+  CompileShaderFn compile_shader = nullptr;  // glCompileShader
+  GetShaderivFn get_shaderiv = nullptr;      // glGetShaderiv
+  GetShaderInfoLogFn get_shader_info_log = nullptr;     // glGetShaderInfoLog
+  DeleteShaderFn delete_shader = nullptr;               // glDeleteShader
+  CreateProgramFn create_program = nullptr;             // glCreateProgram
+  AttachShaderFn attach_shader = nullptr;               // glAttachShader
+  LinkProgramFn link_program = nullptr;                 // glLinkProgram
+  GetProgramivFn get_programiv = nullptr;               // glGetProgramiv
+  GetProgramInfoLogFn get_program_info_log = nullptr;   // glGetProgramInfoLog
+  UseProgramFn use_program = nullptr;                   // glUseProgram
+  DeleteProgramFn delete_program = nullptr;             // glDeleteProgram
+  GetUniformLocationFn get_uniform_location = nullptr;  // glGetUniformLocation
+  UniformMatrix4fvFn uniform_matrix4fv = nullptr;       // glUniformMatrix4fv
+  Uniform3fFn uniform3f = nullptr;                      // glUniform3f
+  Uniform1fFn uniform1f = nullptr;                      // glUniform1f
+  Uniform4fFn uniform4f = nullptr;                      // glUniform4f
+  Uniform1iFn uniform1i = nullptr;                      // glUniform1i
+  BufferSubDataFn buffer_sub_data = nullptr;            // glBufferSubData
+  VertexAttribDivisorFn vertex_attrib_divisor =
+      nullptr;  // glVertexAttribDivisor
+  DrawElementsInstancedFn draw_elements_instanced =
+      nullptr;                                   // glDrawElementsInstanced
+  GenFramebuffersFn gen_framebuffers = nullptr;  // glGenFramebuffers
+  BindFramebufferFn bind_framebuffer = nullptr;  // glBindFramebuffer
+  DeleteFramebuffersFn delete_framebuffers = nullptr;  // glDeleteFramebuffers
+  FramebufferTexture2DFn framebuffer_texture_2d =
+      nullptr;  // glFramebufferTexture2D
+  FramebufferRenderbufferFn framebuffer_renderbuffer =
+      nullptr;  // glFramebufferRenderbuffer
+  CheckFramebufferStatusFn check_framebuffer_status =
+      nullptr;                                     // glCheckFramebufferStatus
+  GenRenderbuffersFn gen_renderbuffers = nullptr;  // glGenRenderbuffers
+  BindRenderbufferFn bind_renderbuffer = nullptr;  // glBindRenderbuffer
+  RenderbufferStorageFn renderbuffer_storage =
+      nullptr;  // glRenderbufferStorage
+  DeleteRenderbuffersFn delete_renderbuffers =
+      nullptr;                                  // glDeleteRenderbuffers
+  DrawBuffersFn draw_buffers = nullptr;         // glDrawBuffers
+  ClearBufferfvFn clear_bufferfv = nullptr;     // glClearBufferfv
+  MapBufferRangeFn map_buffer_range = nullptr;  // glMapBufferRange
+  UnmapBufferFn unmap_buffer = nullptr;         // glUnmapBuffer
+  ActiveTextureFn active_texture = nullptr;     // glActiveTexture
 };
 
+// The process's one table of GL entry points, filled by LoadGLFunctions.
 inline FunctionTable g_functions;
 
-// Resolves every pointer in g_functions via eglGetProcAddress. Must be Returns
-// which one the driver lacks, or nothing.
-// called after a current GL context exists; a second call is a no-op.
-// Throws std::runtime_error naming the first entry point that failed to
-// resolve, rather than leaving a null function pointer for some later draw
-// call to crash on.
+// Resolves every pointer in g_functions through eglGetProcAddress. A second
+// call is a no-op.
+//
+// Returns: which entry point the driver lacks, or nothing.
+// Requires: a current GL context.
+// Example: if (auto missing = gl::LoadGLFunctions()) { ... }
 std::optional<std::string> LoadGLFunctions();
 
 }  // namespace achilles::util::gl

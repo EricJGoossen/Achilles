@@ -12,23 +12,22 @@
 
 namespace achilles::policy::indexing {
 
-// One element for the whole field, whatever the row count -- a quantity the
-// whole sim shares, e.g. a dot product summed over every row, or a step
-// length an iterative solver picks from it. Every index resolves to that
-// one element, by load width:
-//
-//   - a scalar load (LoadLanes = 1) reads/writes it plainly at index 0 --
-//     what an Op driven by a GlobalTraversal (policy/traversal/)
-//     works on, once per pass, to update the value itself;
-//   - a batched load resolves to BroadcastIndex{0}: as an input every lane
-//     reads the one value, and as an output each call's lanes are summed
-//     into it (see BroadcastIndex above) -- how a tree, linear or pair pass
-//     reduces over its rows into it.
-//
-// Nothing here is ever padding: the one element is always real.
+// One element for the whole field: a quantity the whole sim shares, such as a
+// dot product summed over every row. A scalar load reads it plainly at index
+// 0, what a GlobalTraversal's Op updates; a batched load resolves to
+// BroadcastIndex{0}, so every lane reads it and each call's lanes sum into it
+// -- how a tree, linear or pair pass reduces into it. Never padding.
+// Example: using Indexing = GlobalIndexing;
 struct GlobalIndexing : BaseIndexing {
+  // One element, whatever the row count.
   static constexpr std::size_t Count(std::size_t /*rows*/) { return 1; }
 
+  // A scalar load: the one element, plainly.
+  //
+  // Slot: the argument's position in the indices.
+  // LoadLanes: 1.
+  // Returns: 0.
+  // Example: GlobalIndexing::Resolve<0, 1>(indices, rows);
   template <std::size_t Slot, std::size_t LoadLanes>
     requires(LoadLanes == 1)
   static constexpr std::size_t
@@ -36,6 +35,12 @@ struct GlobalIndexing : BaseIndexing {
     return 0;
   }
 
+  // A batched load: the one element, broadcast in and summed out.
+  //
+  // Slot: the argument's position in the indices.
+  // LoadLanes: the batch width, above 1.
+  // Returns: BroadcastIndex{0}.
+  // Example: GlobalIndexing::Resolve<0, 8>(indices, rows);
   template <std::size_t Slot, std::size_t LoadLanes>
     requires(LoadLanes > 1)
   static constexpr BroadcastIndex

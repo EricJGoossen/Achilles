@@ -13,6 +13,11 @@
 
 namespace achilles::domain::spatial {
 
+// The shared shape of every spatial vector: six components, angular first
+// (roll, pitch, yaw), then linear (x, y, z), over T, a scalar or a batch.
+// DerivedT is the CRTP subclass, so arithmetic returns that type and two
+// different spatial quantities never mix by accident.
+// Example: SpatialVelocity<float> v(omega, linear);
 template <template <typename> class DerivedT, util::ArithmeticLike T>
 class Dual {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -23,8 +28,22 @@ class Dual {
 
   constexpr Dual() : data_() {}
   constexpr explicit Dual(const math::Vector6<T>& data) : data_(data) {}
+  // All six components, angular first.
+  //
+  // roll: angular about x.
+  // pitch: angular about y.
+  // yaw: angular about z.
+  // x: linear along x.
+  // y: linear along y.
+  // z: linear along z.
+  // Example: SpatialVelocity<float> v(0, 0, 1, 0, 0, 0);
   constexpr Dual(T roll, T pitch, T yaw, T x, T y, T z)
       : data_(roll, pitch, yaw, x, y, z) {}
+  // The angular half, then the linear half.
+  //
+  // angular: roll, pitch, yaw.
+  // linear: x, y, z.
+  // Example: SpatialForce<float> f(torque, force);
   constexpr Dual(
       const math::Vector3<T>& angular, const math::Vector3<T>& linear
   )
@@ -87,7 +106,12 @@ class Dual {
     return data_.AsMatrix();
   }
 
-  // Conversion
+  // The same six components as another spatial quantity: an explicit
+  // reinterpretation, such as S's column as a velocity.
+  //
+  // OtherDerivedT: the spatial type to read it as.
+  // Returns: the same components, retyped.
+  // Example: auto f = momentum.As<SpatialForce>();
   template <template <typename> class OtherDerivedT>
   constexpr OtherDerivedT<T> As() const {
     return OtherDerivedT<T>(data_);
@@ -100,6 +124,12 @@ class Dual {
   friend constexpr Mask operator!=(const Derived& a, const Derived& b) {
     return a.data_ != b.data_;
   }
+  // Whether every component is within `epsilon` of `other`'s.
+  //
+  // other: the vector to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every component is within epsilon.
+  // Example: EXPECT_TRUE(util::AllTrue(v.IsApprox(expected)));
   constexpr Mask IsApprox(const Derived& other, float epsilon = 1e-5) const {
     return data_.IsApprox(other.data_, epsilon);
   }
@@ -164,13 +194,23 @@ class Dual {
     return static_cast<Derived&>(*this);
   }
 
-  // Geometry
+  // This vector's component along `other`, over all six components.
+  //
+  // other: the direction to project onto, any length.
+  // Returns: the projection.
+  // Example: auto along = v.ProjectOnto(axis);
   constexpr Derived ProjectOnto(const Derived& other) const {
     T sq = other.SquaredNorm();
     return util::Select(sq > T{0}, other * (Dot(other) / sq), Derived::Zero());
   }
 
-  // Interpolation
+  // Linear interpolation from `a` to `b`.
+  //
+  // a: the value at t = 0.
+  // b: the value at t = 1.
+  // t: how far along.
+  // Returns: a + (b - a) t.
+  // Example: auto mid = SpatialVelocity<float>::Lerp(a, b, 0.5F);
   static constexpr Derived Lerp(const Derived& a, const Derived& b, T t) {
     return a + (b - a) * t;
   }
@@ -184,10 +224,10 @@ class Dual {
   }
 
  private:
-  math::Vector6<T> data_;
+  math::Vector6<T> data_;  // roll, pitch, yaw, x, y, z
 };
 
-// Forward declarations of spatial types
+// The spatial types, declared ahead of the operators between them.
 template <util::ArithmeticLike T>
 class SpatialVector;
 template <util::ArithmeticLike T>
@@ -199,18 +239,27 @@ class SpatialMomentum;
 template <util::ArithmeticLike T>
 class SpatialForce;
 
-// Type aliases for spatial types
+// A rotation vector and a translation, as one spatial vector.
+// Example: SpatialPosition<float> p(theta, offset);
 template <util::ArithmeticLike T>
 class SpatialPosition : public Dual<SpatialPosition, T> {
  public:
   using Dual<SpatialPosition, T>::Dual;
 };
 
+// A body's spatial velocity (twist): angular, then linear.
+// Example: SpatialVelocity<float> v(omega, linear);
 template <util::ArithmeticLike T>
 class SpatialVelocity : public Dual<SpatialVelocity, T> {
  public:
   using Dual<SpatialVelocity, T>::Dual;
 
+  // The spatial cross product for forces, v x* f: how a momentum carried along
+  // by this velocity turns into force.
+  //
+  // f: the momentum.
+  // Returns: v x* f.
+  // Example: auto bias = v.CrossForce(inertia.Apply(v));
   constexpr SpatialForce<T> CrossForce(const SpatialMomentum<T>& f) const {
     return {
         this->Angular().Cross(f.Angular()) + this->Linear().Cross(f.Linear()),
@@ -218,6 +267,12 @@ class SpatialVelocity : public Dual<SpatialVelocity, T> {
     };
   }
 
+  // The spatial cross product for motions, v x m: the acceleration from moving
+  // `other` along with this velocity.
+  //
+  // other: the carried velocity.
+  // Returns: this x other.
+  // Example: auto c = v.Cross(s_qd);
   constexpr SpatialAcceleration<T> Cross(const SpatialVelocity& other) const {
     return {
         this->Angular().Cross(other.Angular()),
@@ -227,45 +282,67 @@ class SpatialVelocity : public Dual<SpatialVelocity, T> {
   }
 };
 
+// A body's spatial acceleration: angular, then linear. A joint's generalized
+// acceleration is one too.
+// Example: SpatialAcceleration<float> a(alpha, linear);
 template <util::ArithmeticLike T>
 class SpatialAcceleration : public Dual<SpatialAcceleration, T> {
  public:
   using Dual<SpatialAcceleration, T>::Dual;
 
+  // The velocity this acceleration adds over `dt`.
+  //
+  // dt: the interval, in s.
+  // Returns: a * dt.
+  // Example: qd += qdd.Integrate(dt);
   constexpr SpatialVelocity<T> Integrate(T dt) const {
     return SpatialVelocity<T>(this->AsVector6() * dt);
   }
 };
 
+// A body's spatial momentum: angular, then linear.
+// Example: SpatialMomentum<float> h = inertia.Apply(v);
 template <util::ArithmeticLike T>
 class SpatialMomentum : public Dual<SpatialMomentum, T> {
  public:
   using Dual<SpatialMomentum, T>::Dual;
 };
 
+// A spatial force (wrench): torque, then force. A joint's generalized force is
+// one too.
+// Example: SpatialForce<float> f(torque, force);
 template <util::ArithmeticLike T>
 class SpatialForce : public Dual<SpatialForce, T> {
  public:
   using Dual<SpatialForce, T>::Dual;
   using Dual<SpatialForce, T>::Dot;
 
+  // The power-like pairing of a force with an acceleration.
+  //
+  // a: the acceleration.
+  // Returns: f . a.
+  // Example: T u = f.Dot(a);
   constexpr T Dot(const spatial::SpatialAcceleration<T>& a) const {
     return this->AsVector6().Dot(a.AsVector6());
   }
 };
 
-// The first row of a motion subspace's angular block (roll, pitch, yaw) and
-// of its linear block (x, y, z): Dual's row order is angular first, then
-// linear.
+// The first row of a motion subspace's angular block (roll, pitch, yaw):
+// Dual's row order is angular first.
 inline constexpr std::size_t kAngularRows = 0;
+// The first row of a motion subspace's linear block (x, y, z).
 inline constexpr std::size_t kLinearRows = 3;
 
-// How much each of a joint's generalized coordinates moves along unit
-// direction `axis` (in the joint's frame), within S's angular or linear
-// block (`first_row`): weight_k = sum_i S(first_row + i, k) * axis_i -- the
-// columns of S projected on the axis. An effort along the axis enters
-// coordinate k as effort * weight_k (S^T e); a coordinate rate qd_k moves
-// along the axis at qd_k * weight_k.
+// How much each of a joint's generalized coordinates moves along `axis`,
+// within S's angular or linear block: the columns of S projected on the axis.
+// An effort along the axis enters coordinate k as effort * weight_k (S^T e).
+//
+// T: the scalar.
+// subspace: the joint's motion subspace S.
+// axis: a unit direction, in the joint's frame.
+// first_row: kAngularRows or kLinearRows.
+// Returns: weight_k = sum_i S(first_row + i, k) axis_i, per coordinate.
+// Example: auto w = AxisWeights(s, axis, kAngularRows);
 template <typename T>
 constexpr std::array<T, 6> AxisWeights(
     const math::Matrix<T, 6, 6>& subspace,

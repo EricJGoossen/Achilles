@@ -17,12 +17,26 @@
 namespace achilles::domain::error {
 
 // Drag proportional to the rate.
+// Example: auto v = ViscousFriction::Apply(params, state, rng, dt, rate,
+// value);
 struct ViscousFriction {
+  // Its settings; the default is off.
+  // Example: ViscousFriction::Params{.coefficient = 0.01F}
   struct Params {
-    float coefficient = 0.0F;
+    float coefficient = 0.0F;  // effort per unit rate
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // rate: the actuator's rate along its axis: rad/s for a torque, m/s for a
+  // force. value: the value coming in. Returns: value minus coefficient times
+  // rate. Example: v = ViscousFriction::Apply(params, state, rng, dt, rate, v);
   static float Apply(
       const Params& params,
       State& /*state*/,

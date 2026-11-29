@@ -19,45 +19,13 @@
 
 namespace achilles::engine::op_invoker {
 
-// Wraps an Op -- a callable with `operator()` and two arrays,
-// `static constexpr std::array<ArgData<...>, N> kInputs` and
-// `static constexpr std::array<ArgData<...>, M> kOutputs` -- together with
-// a View. At construction it pulls one FieldCursor per kInputs/kOutputs
-// entry out of the View and keeps those, not the View itself, so the hot
-// loop never repeats the View's pointer/stride lookup. Invoking it with a
-// (target, source) index pair -- source being a TreeTraversal's parent
-// group, a LinearTraversal's own target again, or a PairTraversal's
-// policy::indexing::BroadcastIndex (see policy/traversal/) -- packs both
-// into one tuple, ordered the way ArgIndex numbers them, and:
-//   1. Reads each of kInputs and kOutputs through its cursor, at whichever
-//      element that argument's field's own Indexing policy resolves the
-//      tuple to for its ArgData::index -- see FieldCursor::Resolve. An
-//      output resolved to a policy::indexing::BroadcastIndex starts from zero
-//      instead (FieldCursor::LoadOutput).
-//   2. Calls Op::operator() with the inputs by const reference, then each
-//      slot of the tuple kTraversalInputs names handed over as-is (if the
-//      Op declares any -- see kTraversalInputCountV,
-//      engine/spec/op_contract.hpp), then a pointer to the loaded value of
-//      each of kOutputs.
-//   3. Writes each output back through its cursor, resolved the same way,
-//      in kOutputs order.
-// That is the whole Op contract: inputs are read-only, outputs are always
-// read/write. An output's incoming value is whatever the View holds at that
-// index -- an accumulator to add onto (vi's IntegrateVelocityOp, ABA's
-// PropagateInertiaOp into its parent), a previous value an Op means to
-// read, or stale data an Op simply overwrites. Which of those it is, is the
-// Op's own business to document; the invoker treats them all the same.
-// The one exception is an output resolved to a BroadcastIndex -- a pair
-// pass's kSource row, or a batched read of a GlobalIndexing field: it's a
-// reduction, handed in as zero and stored as row += (sum of its lanes)
-// (see policy::indexing::BroadcastIndex). Its store reads the row at store
-// time, so list it after any group output that might cover the same memory.
-// Initialize (OpInitializer, op_initializer.hpp) follows the same contract.
-//
-// Op is borrowed, not copied: operator() is const, so the invoker never
-// needs its own copy to call through -- it just binds a reference to
-// whatever instance the caller (RunPass) already has, for however
-// large an Op's configured state grows.
+// Runs one Op over a View: built once per pass, it keeps one cursor per
+// argument so the hot loop never repeats the View's lookups. Each call packs
+// the traversal's indices into one tuple (ArgIndex order), loads every input
+// and output at the element its field's Indexing resolves, calls the Op, and
+// stores each output back. Outputs are read/write, except through a
+// BroadcastIndex, where they're reductions. The Op is borrowed, not copied.
+// Example: OpInvoker<PropagateVelocityOp, ABAView> invoker(view, op);
 template <spec::OpLike Op, typename View>
   requires spec::ViewLike<View, typename Op::FieldEnum>
 class OpInvoker : private OpInitializer<Op, View> {
@@ -68,17 +36,27 @@ class OpInvoker : private OpInitializer<Op, View> {
   using OutputSeq = std::make_index_sequence<Op::kOutputs.size()>;
 
  private:
+  // The cursor for the I-th input's field.
   template <size_t I>
   using InputCursor = typename View::template FieldCursor<Op::kInputs[I].field>;
+  // The cursor for the I-th output's field.
   template <size_t I>
   using OutputCursor =
       typename View::template FieldCursor<Op::kOutputs[I].field>;
 
-  // Declared, never defined: used only inside decltype() below to name
-  // the cursor tuple types without restating the index pack.
+  // Declared, never defined: names the input cursor tuple inside decltype.
+  //
+  // Is: every input.
+  // Returns: the tuple type.
+  // Example: decltype(InputCursorsType(InputSeq{}))
   template <size_t... Is>
   static auto InputCursorsType(std::index_sequence<Is...>)
       -> std::tuple<InputCursor<Is>...>;
+  // Declared, never defined: names the output cursor tuple.
+  //
+  // Is: every output.
+  // Returns: the tuple type.
+  // Example: decltype(OutputCursorsType(OutputSeq{}))
   template <size_t... Is>
   static auto OutputCursorsType(std::index_sequence<Is...>)
       -> std::tuple<OutputCursor<Is>...>;
@@ -86,10 +64,22 @@ class OpInvoker : private OpInitializer<Op, View> {
   using InputCursors = decltype(InputCursorsType(InputSeq{}));
   using OutputCursors = decltype(OutputCursorsType(OutputSeq{}));
 
+  // One cursor per input, out of the View.
+  //
+  // Is: every input.
+  // view: the View.
+  // Returns: the cursors.
+  // Example: MakeInputCursors(view, InputSeq{})
   template <size_t... Is>
   static InputCursors MakeInputCursors(View& view, std::index_sequence<Is...>) {
     return InputCursors(view.template Field<Op::kInputs[Is].field>()...);
   }
+  // One cursor per output, out of the View.
+  //
+  // Is: every output.
+  // view: the View.
+  // Returns: the cursors.
+  // Example: MakeOutputCursors(view, OutputSeq{})
   template <size_t... Is>
   static OutputCursors
   MakeOutputCursors(View& view, std::index_sequence<Is...>) {
@@ -97,6 +87,11 @@ class OpInvoker : private OpInitializer<Op, View> {
   }
 
  public:
+  // An invoker over `view`, borrowing `op`.
+  //
+  // view: the View the Op runs over.
+  // op: the Op, outliving this.
+  // Example: OpInvoker<Op, View> invoker(view, op);
   explicit OpInvoker(View& view, const Op& op)
       : OpInitializer<Op, View>(view, op),
         op_(&op),
@@ -104,43 +99,69 @@ class OpInvoker : private OpInitializer<Op, View> {
         output_cursors_(MakeOutputCursors(view, OutputSeq{})) {}
 
  private:
-  // The T to gather/scatter field I as: operator()'s own declared
-  // parameter type at that position names it (ParamScalarT), so a field
-  // that's batched needs no different handling here than one that isn't
-  // -- Load<T>/Store<T> take whichever T the Op actually asked for.
+  // The T the I-th input is gathered as: operator()'s own declared parameter
+  // type names it, so a batched field needs no different handling.
   template <size_t I>
   using InputParam = std::remove_cvref_t<
       std::tuple_element_t<I, util::ArgsOfT<decltype(&Op::operator())>>>;
+  // The T the I-th output is scattered as: its declared pointer's pointee.
   template <size_t I>
   using OutputParam = std::remove_pointer_t<std::tuple_element_t<
       Op::kInputs.size() + spec::kTraversalInputCountV<Op> + I,
       util::ArgsOfT<decltype(&Op::operator())>>>;
 
-  // The K-th kTraversalInputs value: whatever the traversal put in the
-  // tuple slot it names, unchanged -- no cursor, no field.
+  // The K-th kTraversalInputs value: the tuple slot it names, unchanged.
+  //
+  // K: the traversal input.
+  // Indices: the traversal's tuple type.
+  // indices: the traversal's indices.
+  // Returns: the slot's value.
+  // Example: TraversalInputAt<0>(indices)
   template <size_t K, typename Indices>
   static const auto& TraversalInputAt(const Indices& indices) {
     return std::get<static_cast<size_t>(Op::kTraversalInputs[K])>(indices);
   }
 
-  // Gathers/scatters one argument through `cursor` at whatever element its
-  // own field's Indexing policy resolves `indices` to for Index -- the only
-  // place an argument's ArgData::index is ever consulted. An element that
-  // resolves to a policy::indexing::BroadcastIndex picks the cursor's
-  // broadcasting Load overload as an input, and its zeroed LoadOutput /
-  // accumulating Store overloads as an output.
+  // Gathers one argument at the element its field's Indexing resolves
+  // `indices` to for Index: the only place an ArgData::index is read. A
+  // BroadcastIndex picks the broadcasting Load.
+  //
+  // T: the shape read.
+  // Index: the argument's ArgIndex.
+  // cursor: its field's cursor.
+  // indices: the traversal's indices.
+  // Returns: the value.
+  // Example: LoadAt<Batch, ArgIndex::kParent>(cursor, indices)
   template <typename T, spec::ArgIndex Index, typename Cursor, typename Indices>
   static auto LoadAt(const Cursor& cursor, const Indices& indices) {
     return cursor.template Load<T>(
         cursor.template Resolve<T, static_cast<size_t>(Index)>(indices)
     );
   }
+  // What an output starts from: its field's value there, or zero at a
+  // BroadcastIndex.
+  //
+  // T: the shape read.
+  // Index: the argument's ArgIndex.
+  // cursor: its field's cursor.
+  // indices: the traversal's indices.
+  // Returns: the starting value.
+  // Example: LoadOutputAt<Batch, ArgIndex::kTarget>(cursor, indices)
   template <typename T, spec::ArgIndex Index, typename Cursor, typename Indices>
   static auto LoadOutputAt(const Cursor& cursor, const Indices& indices) {
     return cursor.template LoadOutput<T>(
         cursor.template Resolve<T, static_cast<size_t>(Index)>(indices)
     );
   }
+  // Scatters one output back: a plain store, or a reduction at a
+  // BroadcastIndex.
+  //
+  // T: the shape written.
+  // Index: the argument's ArgIndex.
+  // cursor: (out) its field's cursor.
+  // indices: the traversal's indices.
+  // value: the output.
+  // Example: StoreAt<Batch, ArgIndex::kTarget>(cursor, indices, value);
   template <
       typename T,
       spec::ArgIndex Index,
@@ -155,17 +176,11 @@ class OpInvoker : private OpInitializer<Op, View> {
     );
   }
 
-  // -- In place or copied. An argument whose field holds it as a whole
-  // record (FieldCursor::kHoldsRecord), at a plain element index (not a
-  // BroadcastIndex), is handed to the Op as the record in memory itself --
-  // a const reference for an input, a pointer for an output -- rather than
-  // copied in and out, which for a large record (a lidar's beams) would
-  // cost far more than the Op's own work. Everything else -- scalars,
-  // batches, values assembled from several leaves, broadcasts and
-  // reductions -- is gathered and scattered as before. An output whose
-  // field the Op also reads keeps the copy, so it never sees its own write
-  // through that input mid-call.
+  // --- In place or copied ---
 
+  // Whether an argument is handed in place: a whole record at a plain element
+  // index, rather than copied in and out -- which for a large record (a lidar's
+  // beams) would cost far more than the Op's own work.
   template <typename T, spec::ArgIndex Index, typename Cursor, typename Indices>
   static constexpr bool kInPlace =
       Cursor::template kHoldsRecord<T> &&
@@ -176,23 +191,29 @@ class OpInvoker : private OpInitializer<Op, View> {
                        )),
           size_t>;
 
+  // Whether output I's field is also an input: then it keeps the copy, so the
+  // Op never sees its own write through that input mid-call.
   template <size_t I>
   static constexpr bool kOutputAlsoRead =
       std::ranges::any_of(Op::kInputs, [](const auto& input) {
         return input.field == Op::kOutputs[I].field;
       });
 
+  // Input I's cursor type.
   template <size_t I>
   using InputCursorT = std::tuple_element_t<I, InputCursors>;
+  // Output I's cursor type.
   template <size_t I>
   using OutputCursorT = std::tuple_element_t<I, OutputCursors>;
 
+  // Whether input I is handed in place.
   template <size_t I, typename Indices>
   static constexpr bool kInputInPlace = kInPlace<
       spec::ParamScalarT<InputParam<I>>,
       Op::kInputs[I].index,
       InputCursorT<I>,
       Indices>;
+  // Whether output I is written in place.
   template <size_t I, typename Indices>
   static constexpr bool kOutputInPlace =
       !kOutputAlsoRead<I> && kInPlace<
@@ -201,6 +222,12 @@ class OpInvoker : private OpInitializer<Op, View> {
                                  OutputCursorT<I>,
                                  Indices>;
 
+  // Input I as the record in memory.
+  //
+  // I: the input.
+  // indices: the traversal's indices.
+  // Returns: a reference into the field.
+  // Example: InputAt<0>(indices)
   template <size_t I, typename Indices>
     requires kInputInPlace<I, Indices>
   const InputParam<I>& InputAt(const Indices& indices) const {
@@ -211,6 +238,12 @@ class OpInvoker : private OpInitializer<Op, View> {
             static_cast<size_t>(Op::kInputs[I].index)>(indices)
     );
   }
+  // Input I, gathered.
+  //
+  // I: the input.
+  // indices: the traversal's indices.
+  // Returns: its value.
+  // Example: InputAt<0>(indices)
   template <size_t I, typename Indices>
     requires(!kInputInPlace<I, Indices>)
   auto InputAt(const Indices& indices) const {
@@ -219,26 +252,43 @@ class OpInvoker : private OpInitializer<Op, View> {
     );
   }
 
-  // An output the Op writes through: its own copy, stored back after the
-  // call, or the record in memory.
+  // An output the Op writes into its own copy, stored back after the call.
+  // Example: CopiedOutput<Velocity>{loaded}
   template <typename T>
   struct CopiedOutput {
-    T value;
+    T value;  // the Op's copy
   };
+  // An output the Op writes in memory, through the record itself.
+  // Example: InPlaceOutput<LidarScan>{cursor.Ref<LidarScan>(row)}
   template <typename T>
   struct InPlaceOutput {
-    T* record;
+    T* record;  // the record in memory
   };
-  // Where the Op writes either one.
+  // Where the Op writes a copied output: its copy.
+  //
+  // output: the output.
+  // Returns: the copy.
+  // Example: Target(std::get<0>(outputs))
   template <typename T>
   static T* Target(CopiedOutput<T>& output) {
     return &output.value;
   }
+  // Where the Op writes an in-place output: the record.
+  //
+  // output: the output.
+  // Returns: the record.
+  // Example: Target(std::get<0>(outputs))
   template <typename T>
   static T* Target(InPlaceOutput<T>& output) {
     return output.record;
   }
 
+  // Output I, as the record in memory.
+  //
+  // I: the output.
+  // indices: the traversal's indices.
+  // Returns: the record.
+  // Example: OutputAt<0>(indices)
   template <size_t I, typename Indices>
     requires kOutputInPlace<I, Indices>
   InPlaceOutput<OutputParam<I>> OutputAt(const Indices& indices) const {
@@ -249,6 +299,12 @@ class OpInvoker : private OpInitializer<Op, View> {
             static_cast<size_t>(Op::kOutputs[I].index)>(indices)
     )};
   }
+  // Output I, loaded into a copy.
+  //
+  // I: the output.
+  // indices: the traversal's indices.
+  // Returns: the copy.
+  // Example: OutputAt<0>(indices)
   template <size_t I, typename Indices>
     requires(!kOutputInPlace<I, Indices>)
   CopiedOutput<OutputParam<I>> OutputAt(const Indices& indices) const {
@@ -259,11 +315,21 @@ class OpInvoker : private OpInitializer<Op, View> {
     };
   }
 
+  // An in-place output is already written: nothing to store.
+  //
+  // I: the output.
+  // Example: Commit<0>(output, indices);
   template <size_t I, typename Indices>
   void Commit(
       const InPlaceOutput<OutputParam<I>>& /*output*/,
       const Indices& /*indices*/
   ) const {}
+  // Stores a copied output back.
+  //
+  // I: the output.
+  // output: its copy.
+  // indices: the traversal's indices.
+  // Example: Commit<0>(output, indices);
   template <size_t I, typename Indices>
   void Commit(
       const CopiedOutput<OutputParam<I>>& output, const Indices& indices
@@ -273,6 +339,15 @@ class OpInvoker : private OpInitializer<Op, View> {
     );
   }
 
+  // One call: loads every output, calls the Op with its inputs, traversal
+  // inputs and outputs, then stores every output back in kOutputs order.
+  //
+  // Indices: the traversal's tuple type.
+  // InIs: every input.
+  // TrIs: every traversal input.
+  // OutIs: every output.
+  // indices: the traversal's indices.
+  // Example: Invoke(indices, InputSeq{}, TraversalInputSeq{}, OutputSeq{});
   template <typename Indices, size_t... InIs, size_t... TrIs, size_t... OutIs>
   void
   Invoke(const Indices& indices, std::index_sequence<InIs...>, std::index_sequence<TrIs...>, std::index_sequence<OutIs...>)
@@ -289,11 +364,19 @@ class OpInvoker : private OpInitializer<Op, View> {
   }
 
  private:
-  const Op* op_;
-  InputCursors input_cursors_;
-  OutputCursors output_cursors_;
+  const Op* op_;                  // the Op, borrowed
+  InputCursors input_cursors_;    // one per kInputs entry
+  OutputCursors output_cursors_;  // one per kOutputs entry
 
  public:
+  // Runs the Op at one (target, source, ...) from its traversal.
+  //
+  // SourceIndex: a group index or a BroadcastIndex.
+  // Extra: further indices: a scene row, partners, a PairStructure.
+  // target_index: the group visited.
+  // source_index: its source.
+  // extra: the rest, in ArgIndex order.
+  // Example: invoker(group, parent_group);
   template <typename SourceIndex, typename... Extra>
   void operator()(
       size_t target_index, SourceIndex source_index, const Extra&... extra
@@ -308,6 +391,10 @@ class OpInvoker : private OpInitializer<Op, View> {
     );
   }
 
+  // Runs the Op's Initialize at the base row.
+  //
+  // base_index: the base row.
+  // Example: invoker.Initialize(base_row);
   void Initialize(size_t base_index) const
     requires spec::OpHasInit<Op>
   {

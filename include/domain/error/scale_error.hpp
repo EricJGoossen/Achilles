@@ -17,13 +17,26 @@
 namespace achilles::domain::error {
 
 // A per-axis gain error: reads (1 + error) times the truth.
+// Example: auto v = ScaleError<float>::Apply(params, state, rng, dt, value);
 template <ErrorValueLike V>
 struct ScaleError {
+  // Its settings; the default is off.
+  // Example: ScaleError<float>::Params{.error = 0.01F}
   struct Params {
-    V error{};
+    V error{};  // the gain error per axis; 0 is exact
   };
+  // It keeps nothing between samples.
   struct State {};
 
+  // One sample through the effect.
+  //
+  // params: its settings.
+  // state: (out) what it keeps between samples.
+  // rng: the attachment's random stream for this sample.
+  // dt: the time since the last sample, in s.
+  // value: the value coming in.
+  // Returns: (1 + error) times the value.
+  // Example: v = ScaleError<float>::Apply(params, state, rng, dt, v);
   static V Apply(
       const Params& params,
       State& /*state*/,

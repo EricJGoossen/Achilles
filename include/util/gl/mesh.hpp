@@ -10,17 +10,23 @@
 
 namespace achilles::util::gl {
 
-// A lit, indexed triangle mesh on the GPU, drawn instanced: its vertices
-// (interleaved position(3)/normal(3)) and indices (3 per triangle) are
-// uploaded once, and every copy of it drawn is one instance -- a model
-// matrix and a color, uploaded together per draw (SetInstances) -- so a
-// draw costs one call per mesh, however many copies share it.
+// A lit, indexed triangle mesh on the GPU, drawn instanced: its geometry is
+// uploaded once, and every copy drawn is one instance -- a model matrix and a
+// color, uploaded together per draw -- so a draw costs one call per mesh,
+// however many copies share it.
+// Example: SolidMesh mesh(vertices, indices); mesh.SetInstances(i);
+// mesh.Draw();
 class SolidMesh {
  public:
   // Floats per instance: a model matrix, column-major (16), then rgb (3).
   static constexpr std::size_t kInstanceFloats = 19;
 
-  // Uploads `vertices` and `indices`; needs a current GL context.
+  // Uploads the mesh.
+  //
+  // vertices: interleaved position (3) and normal (3) per vertex.
+  // indices: 3 per triangle.
+  // Requires: a current GL context.
+  // Example: SolidMesh cube(geometry::UnitCube().vertices, indices);
   SolidMesh(
       std::span<const float> vertices, std::span<const std::uint32_t> indices
   );
@@ -31,18 +37,23 @@ class SolidMesh {
   SolidMesh(SolidMesh&& other) noexcept;
   SolidMesh& operator=(SolidMesh&& other) noexcept;
 
-  // Replaces the instances Draw() draws: kInstanceFloats per instance.
+  // Replaces the instances Draw() draws.
+  //
+  // instances: kInstanceFloats per instance.
+  // Example: mesh.SetInstances(batch);
   void SetInstances(std::span<const float> instances);
   // One instanced draw of every instance last set; nothing if none.
+  //
+  // Example: mesh.Draw();
   void Draw() const;
 
  private:
-  GLuint vao_ = 0;
-  GLuint vbo_ = 0;
-  GLuint ebo_ = 0;
-  GLuint instance_vbo_ = 0;
-  GLsizei index_count_ = 0;
-  GLsizei instance_count_ = 0;
+  GLuint vao_ = 0;              // its vertex array
+  GLuint vbo_ = 0;              // its vertices
+  GLuint ebo_ = 0;              // its indices
+  GLuint instance_vbo_ = 0;     // its instances, kInstanceFloats each
+  GLsizei index_count_ = 0;     // indices to draw
+  GLsizei instance_count_ = 0;  // instances last set
 };
 
 }  // namespace achilles::util::gl

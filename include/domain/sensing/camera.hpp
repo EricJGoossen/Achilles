@@ -28,75 +28,70 @@
 
 namespace achilles::domain::sensing {
 
-// How many meshes one camera can draw a sample: the fixed capacity that
-// keeps its records a fixed size. Every seen body is one, a cylinder two (its
+// How many meshes one camera can draw a sample: the fixed capacity that keeps
+// its records a fixed size. Every seen body is one, a cylinder two (its
 // stripe).
 inline constexpr std::size_t kCameraMaxInstances = 1024;
 
-// One image a camera keeps: 8-bit RGB triples and a depth per pixel
-// (meters along the camera's view axis, +inf where nothing was hit), rows
-// top to bottom, each row left to right -- MaxW x MaxH of room, of which a
-// camera uses its own width x height.
+// One image a camera keeps: MaxW x MaxH of room, of which a camera uses its
+// own width x height, rows top to bottom, each row left to right.
+// Example: const auto& image = handle.State().images[frame.image];
 template <std::uint32_t MaxW, std::uint32_t MaxH>
 struct CameraImage {
-  std::array<std::uint8_t, std::size_t{3} * MaxW * MaxH> rgb{};
+  std::array<std::uint8_t, std::size_t{3} * MaxW * MaxH> rgb{};  // per pixel
+  // m along the view axis per pixel, +inf where nothing was hit.
   std::array<float, std::size_t{MaxW} * MaxH> depth{};
 };
 
 // What a camera keeps between samples: what it sees this sample, gathered
 // body by body (Observe) for Read to draw; two images, so the one a reader
-// was handed (latest) stays untouched while the next sample is written into
-// the other; and when and from where the image it's waiting on was rendered.
+// was handed (latest) stays untouched while the next is written; and when and
+// from where the image it's waiting on was rendered.
+// Example: const auto& state = sim.Sensor<Camera>("cam").State();
 template <std::uint32_t MaxW, std::uint32_t MaxH>
 struct CameraState {
-  std::array<util::gl::Instance, kCameraMaxInstances> seen{};
-  std::uint32_t seen_count = 0;
-  std::uint32_t seen_bodies = 0;
-  std::array<CameraImage<MaxW, MaxH>, 2> images{};
-  std::uint32_t latest = 0;
-  double pending_time = 0.0;
-  spatial::Transform<float> pending_pose;
+  std::array<util::gl::Instance, kCameraMaxInstances> seen{};  // to draw
+  std::uint32_t seen_count = 0;   // instances in `seen`
+  std::uint32_t seen_bodies = 0;  // bodies seen, for fallback colors
+  std::array<CameraImage<MaxW, MaxH>, 2> images{};  // latest, and the other
+  std::uint32_t latest = 0;   // which of `images` a reader has
+  double pending_time = 0.0;  // when the awaited render was taken, s
+  spatial::Transform<float> pending_pose;  // and from where
 };
 
-// A camera's reading: which of its state's images is the latest, the
-// image's size, and the sim time and world pose it was rendered at (one
-// sample before the reading, for a pipelined camera -- see BasicCamera).
-// Small on purpose: the attachment pipeline copies a reading forward every
-// tick a camera doesn't sample, so the pixels stay in the state, read in
-// place (interface::AttachmentHandle::State). width == 0 until the first
-// image arrives.
+// A camera's reading: which of its state's images is the latest, its size,
+// and when and from where it was rendered (one sample before the reading, when
+// pipelined). Small on purpose: a reading is copied forward every tick a
+// camera doesn't sample, so the pixels stay in the state. width == 0 until
+// the first image.
+// Example: CameraFrame frame = sim.Sensor<Camera>("cam").Read().value;
 struct CameraFrame {
-  std::uint32_t image = 0;
-  std::uint32_t width = 0;
-  std::uint32_t height = 0;
-  double capture_time = 0.0;
-  spatial::Transform<float> world_from_camera;
+  std::uint32_t image = 0;    // which of the state's images
+  std::uint32_t width = 0;    // px; 0 before the first image
+  std::uint32_t height = 0;   // px
+  double capture_time = 0.0;  // when it was rendered, s since Init
+  spatial::Transform<float> world_from_camera;  // from where
 };
 
-// A body's world pose -- what a camera renders from, at its own body, and
-// places every body it sees at -- and how each body looks.
+// A body's world pose: what a camera renders from, at its own body, and places
+// every body it sees at.
 using CameraPose = quantity::WorldTransform;
+// Where a body is drawn, in its frame.
 using CameraVisualPose = quantity::VisualPose;
+// A body's drawn half-extents.
 using CameraVisualExtents = quantity::VisualExtents;
+// A body's drawn color.
 using CameraVisualColor = quantity::VisualColor;
+// A body's drawn shape.
 using CameraVisualShape = quantity::VisualShape;
 
-// A pinhole camera: renders every body it can see (its visual shape) from
-// its mount, on the GPU (util/gl/gpu.hpp), into an RGB image and a depth
-// image. A scanning kind, like Lidar: each sample, Observe runs once per
-// body, adding the body's shape to what the camera sees, and Read draws it
-// all and starts over. Distortion and noise belong in Read too, once
-// modelled, as shared error effects (domain/error).
-//
-// MaxW x MaxH is the room its records keep for one image: a kind's records
-// are a fixed size, so this is part of the kind, and a camera's own
-// width/height is a setting up to it.
-//
-// Rendering is pipelined by default: each sample starts this tick's render
-// and publishes the previous one's, which the GPU finished long ago, so a
-// sample never waits on it -- the image arrives one sample late, as from a
-// real camera, and its CameraFrame::capture_time says when it was taken.
-// `pipelined: false` waits for this tick's image instead.
+// A pinhole camera: renders every body's visual shape it can see from its
+// mount, on the GPU (util/gl/gpu.hpp), into an RGB and a depth image. A
+// scanning kind: Observe gathers each body, Read draws them all. MaxW x MaxH
+// is the room its records keep, and its size is a setting up to it.
+// Pipelined by default: each sample publishes the previous one's render, so
+// it never waits on the GPU and arrives one sample late, as from a real camera.
+// Example: sim.Sensor<Camera>("rig_camera").Read().value;
 template <std::uint32_t MaxW, std::uint32_t MaxH>
 class BasicCamera : public Sensor<
                         BasicCamera<MaxW, MaxH>,
@@ -123,30 +118,38 @@ class BasicCamera : public Sensor<
   using Image = CameraImage<MaxW, MaxH>;
   using State = CameraState<MaxW, MaxH>;
 
-  static constexpr std::string_view kListName = "camera";
+  static constexpr std::string_view kListName = "camera";  // its .arow kind
 
   // How many meshes one body drawn as `shape` takes: a cylinder two, with its
   // stripe; anything else one.
+  //
+  // shape: the body's visual shape.
+  // Returns: its mesh count.
+  // Example: total += MeshesFor(shape);
   static constexpr std::size_t MeshesFor(geometry::VisualShape shape) {
     return shape == geometry::VisualShape::kCylinder ? 2 : 1;
   }
-  static constexpr std::uint32_t kMaxWidth = MaxW;
-  static constexpr std::uint32_t kMaxHeight = MaxH;
+  static constexpr std::uint32_t kMaxWidth = MaxW;   // px of room
+  static constexpr std::uint32_t kMaxHeight = MaxH;  // px of room
 
+  // Its settings.
+  // Example: Camera::Params{.width = 320, .height = 240, .pipelined = false}
   struct Params {
     // Where the camera sits on its body: a pose in the body's frame.
     // Sensor axes: x forward (the view axis), y left, z up -- the image's
     // rows run down -z, its columns along -y.
     spatial::Transform<float> body_from_sensor;
-    std::uint32_t width = MaxW;
-    std::uint32_t height = MaxH;
+    std::uint32_t width = MaxW;   // px, up to MaxW
+    std::uint32_t height = MaxH;  // px, up to MaxH
     // Radians across the image's width; square pixels set the height's.
     float horizontal_fov = std::numbers::pi_v<float> / 2.0F;
     // What it sees, in meters along the view axis.
-    float near = 0.05F;
-    float far = 50.0F;
+    float near = 0.05F;  // m
+    float far = 50.0F;   // m
     // rgb in [0, 1] wherever nothing is hit.
     math::Vector3<float> background{0.08F, 0.09F, 0.11F};
+    // Whether a sample publishes the previous render, never waiting on the
+    // GPU, rather than waiting for its own.
     bool pipelined = true;
   };
 
@@ -162,8 +165,12 @@ class BasicCamera : public Sensor<
       setting::Setting{"pipelined", &Params::pipelined},
   };
 
-  // What's wrong with `params` -- a size past the camera's capacity, a field
-  // of view outside (0, pi), or clip planes out of order -- or nothing.
+  // What's wrong with `params` -- a size past the camera's capacity, a field of
+  // view outside (0, pi), or clip planes out of order -- or nothing.
+  //
+  // params: its settings.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = Camera::WhyInvalid(params)) { throw ...; }
   static std::optional<std::string> WhyInvalid(const Params& params) {
     if (params.width == 0 || params.width > MaxW || params.height == 0 ||
         params.height > MaxH) {
@@ -181,18 +188,27 @@ class BasicCamera : public Sensor<
   }
 
   BasicCamera() = default;
+  // A camera from its settings.
+  //
+  // options: its period.
+  // params: its mount, image and lens.
   // Requires: WhyInvalid(params) is empty.
+  // Example: Camera camera(AttachmentOptions{.period = 1.0F / 30.0F}, params);
   BasicCamera(AttachmentOptions options, const Params& params)
       : Base(options), params_(params) {
     assert(!WhyInvalid(params_) && "Camera: invalid params.");
   }
 
+  // Its settings, as configured.
   const Params& GetParams() const { return params_; }
 
-  // Where `point` (in the camera's own axes, in front of it: x > 0) lands
-  // in its image, as fractions of the image's width and height from its
-  // top-left corner -- outside [0, 1] when out of frame. The lens's one
-  // forward model: distortion belongs here too, once modelled.
+  // Where a point lands in its image, by the lens's one forward model:
+  // distortion belongs here too, once modelled.
+  //
+  // point: in the camera's own axes, in front of it (x > 0).
+  // Returns: fractions of the image's width and height from its top-left
+  //   corner, outside [0, 1] when out of frame.
+  // Example: auto [u, v] = camera.ImagePoint(sensor_from_world.Apply(p));
   std::array<float, 2> ImagePoint(const math::Vector3<float>& point) const {
     return {
         0.5F * (1.0F - (FocalX() * point.Y() / point.X())),
@@ -200,12 +216,20 @@ class BasicCamera : public Sensor<
     };
   }
 
-  // One body: unless its extents are zero, adds its shape -- at its world
-  // pose composed with its visual pose, shifted out along that frame's +Y by
-  // its own half-height (shapes are drawn from the joint outward, the way a
-  // limb hangs off its joint), colored by its color or, when that's zero, a
-  // fallback of its own -- to what this sample sees; a cylinder adds its
-  // stripe too: MeshesFor(shape) of them.
+  // One body of a sample: unless its extents are zero, adds its shape to what
+  // this sample sees -- at its world pose composed with its visual pose,
+  // shifted out along that frame's +y by its half-height (limbs hang off their
+  // joint), colored by its color or a fallback -- and a cylinder's stripe too.
+  //
+  // pose: its own body's pose, unused: Read renders from it.
+  // body_pose: the seen body's pose in world.
+  // visual_pose: where it's drawn, in its frame.
+  // extents: its drawn half-extents.
+  // color: its rgb, or zero for a fallback.
+  // shape: its visual_shape code.
+  // state: (out) what this sample sees.
+  // Example: camera.Observe(tick, own, body, visual, extents, rgb, shape,
+  // &state);
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& /*pose*/,
@@ -244,6 +268,12 @@ class BasicCamera : public Sensor<
 
   // Renders what this sample saw from the camera, then publishes an image:
   // this tick's, or -- pipelined -- the previous sample's.
+  //
+  // tick: this tick, keying the render's buffers.
+  // pose: its own body's pose in world.
+  // state: (out) the images, and what's pending.
+  // out: (out) which image is latest, its size and when it was taken.
+  // Example: camera.Read(tick, pose, &state, &frame);
   void Read(
       const AttachmentTick& tick,
       const Pose& pose,
@@ -284,13 +314,16 @@ class BasicCamera : public Sensor<
   }
 
  private:
-  // Meshes()' order.
+  // Meshes()' order: a box, then a sphere, a cylinder and its stripe.
   static constexpr std::uint32_t kBoxMesh = 0;
-  static constexpr std::uint32_t kSphereMesh = 1;
-  static constexpr std::uint32_t kCylinderMesh = 2;
-  static constexpr std::uint32_t kStripeMesh = 3;
+  static constexpr std::uint32_t kSphereMesh = 1;    // UnitSphere
+  static constexpr std::uint32_t kCylinderMesh = 2;  // UnitCylinder
+  static constexpr std::uint32_t kStripeMesh = 3;    // UnitCylinderStripe
 
   // The unit shapes every camera draws with, as the GPU takes them.
+  //
+  // Returns: in kBoxMesh .. kStripeMesh order.
+  // Example: util::gl::Render(stream, view, Meshes(), instances);
   static std::span<const util::gl::MeshData> Meshes() {
     static const std::array<util::gl::MeshData, 4> kMeshes = {
         ToMeshData(geometry::UnitCube()),
@@ -300,12 +333,25 @@ class BasicCamera : public Sensor<
     };
     return kMeshes;
   }
+  // A unit mesh, as the GPU takes it.
+  //
+  // mesh: the unit mesh.
+  // Returns: its vertices and indices.
+  // Example: ToMeshData(geometry::UnitCube());
   static util::gl::MeshData ToMeshData(const geometry::UnitMesh& mesh) {
     return {mesh.vertices, mesh.indices};
   }
 
-  // Adds one instance of `mesh`: `world_from_shape` scaled by `extents`
-  // along its own axes (the unit mesh spans [-1, 1]^3), colored `rgb`.
+  // Adds one instance of a mesh to what this sample sees: `world_from_shape`
+  // scaled by `extents` along its own axes (the unit mesh spans [-1, 1]^3).
+  //
+  // world_from_shape: where it's drawn.
+  // extents: its half-extents.
+  // rgb: its color.
+  // mesh: which of Meshes().
+  // state: (out) what this sample sees.
+  // Requires: room for one more instance; Simulation::Init checks the scene.
+  // Example: See(world_from_shape, extents, rgb, kBoxMesh, state);
   static void See(
       const spatial::Transform<float>& world_from_shape,
       const Extents& extents,
@@ -337,9 +383,13 @@ class BasicCamera : public Sensor<
     instance.mesh = mesh;
   }
 
-  // A deterministic, reasonably spread-out color for the `index`th body seen
-  // that gives none of its own: golden-ratio hue stepping keeps consecutive
-  // bodies distinct without any random state.
+  // A deterministic, spread-out color for the index-th body seen that gives
+  // none of its own: golden-ratio hue stepping keeps consecutive bodies
+  // distinct with no random state.
+  //
+  // index: which body seen this sample.
+  // Returns: an rgb in [0, 1].
+  // Example: rgb = FallbackColor(state->seen_bodies);
   static math::Vector3<float> FallbackColor(std::uint32_t index) {
     constexpr float kGoldenRatioConjugate = 0.6180339887F;
     const float hue =
@@ -368,9 +418,14 @@ class BasicCamera : public Sensor<
     }
   }
 
-  // The color a cylinder's stripe is drawn in: a darker shade of the body's
-  // own, or -- for a body already too dark for darker to show, like a black
-  // tire -- a lighter one instead.
+  // The color a cylinder's stripe is drawn in: a darker shade of the body's,
+  // or, for a body already too dark for darker to show (a black tire), a
+  // lighter one.
+  //
+  // rgb: the body's color.
+  // Returns: the stripe's.
+  // Example: See(world_from_shape, extents, StripeColor(rgb), kStripeMesh,
+  // state);
   static math::Vector3<float> StripeColor(const math::Vector3<float>& rgb) {
     const float luminance =
         (0.2126F * rgb.X()) + (0.7152F * rgb.Y()) + (0.0722F * rgb.Z());
@@ -394,16 +449,21 @@ class BasicCamera : public Sensor<
       {-1.0F, 0.0F, 0.0F},
   }};
 
-  // The pinhole's focal lengths, in half image widths and half heights.
+  // The pinhole's focal length, in half image widths.
   float FocalX() const {
     return 1.0F / std::tan(0.5F * params_.horizontal_fov);
   }
+  // The pinhole's focal length, in half image heights.
   float FocalY() const {
     return FocalX() * static_cast<float>(params_.width) /
            static_cast<float>(params_.height);
   }
 
   // The view (world to GL eye) and perspective projection, column-major.
+  //
+  // world_from_camera: the camera's pose in world.
+  // Returns: the GPU's view of this render.
+  // Example: util::gl::Render(stream, MakeView(world_from_camera), ...);
   util::gl::CameraView MakeView(
       const spatial::Transform<float>& world_from_camera
   ) const {
@@ -447,7 +507,7 @@ class BasicCamera : public Sensor<
     return view;
   }
 
-  Params params_;
+  Params params_;  // its settings
 };
 
 // The camera kind the sim hosts: room for 640 x 480 images.
