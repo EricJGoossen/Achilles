@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // What each display draws, read straight from its Frame -- no screen, no
 // window: the frame is the whole contract.
 #include <gtest/gtest.h>

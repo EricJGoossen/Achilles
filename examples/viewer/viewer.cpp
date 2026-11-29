@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The viewer: any scene, watched. It loads a .arow (and, optionally, its
 // sim_config.yaml), runs it in real time like every other example
 // (examples/shared/real_time.hpp), and opens one window for every sensor

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 #include "algorithms/contact_solver/contact_solver_ops.hpp"
 
 #include <array>

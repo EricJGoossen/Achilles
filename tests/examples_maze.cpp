@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The maze demo's scene (examples/maze): the robot loads with all six of
 // its sensors, and its lidar, at the start, sees the start cell's walls
 // where maze.arow's drawing puts them.

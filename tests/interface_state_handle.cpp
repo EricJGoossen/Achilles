@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Reading and writing the running sim's own state from outside it
 // (interface::StateHandle, Simulation::State): every listed quantity read,
 // only those listed ReadWrite written.

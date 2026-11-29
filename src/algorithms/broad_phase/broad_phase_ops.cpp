@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 #include "algorithms/broad_phase/broad_phase_ops.hpp"
 
 #include <cmath>

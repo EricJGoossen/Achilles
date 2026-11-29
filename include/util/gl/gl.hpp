@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 #pragma once
 
 // Minimal, hand-rolled OpenGL 3.3 core loader -- exactly the subset of GL

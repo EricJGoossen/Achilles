@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Validates examples/two_joint_arm/two_joint_arm.arow +
 // examples/two_joint_arm/sim_config.yaml -- the scene
 // scripts/run-double-pendulum.sh actually launches -- against an *independent*

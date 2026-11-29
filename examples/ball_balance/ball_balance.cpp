@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The ball-on-plate demo: a plate (plate_rig.arow) on a two-axis pivot
 // driven by two motors, and a ball (ball.arow) on it. The plate starts
 // tipped steeply with the ball at rest on its high corner, and is held

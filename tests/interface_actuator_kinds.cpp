@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Actuator kinds through the real stack: what a command does once the sim runs
 // it -- held or used up, at the kind's own rate, with its error, and restarted
 // by a new configuration.

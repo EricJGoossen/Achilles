@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Attachment: what every sensor and actuator shares -- when an update is due,
 // and what one stamps.
 #include <gtest/gtest.h>
