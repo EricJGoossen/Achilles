@@ -18,8 +18,7 @@ namespace achilles::policy::buffering {
 // SharedAs slot, so they share one block; Side only picks which half a View
 // addresses: the reader half `parity`, the writer the other. Nothing resets on
 // a swap: the write half keeps what it last held.
-// Example: using Buffering = DoubleBuffering<JointTorqueSlot,
-// BufferSide::kRead>;
+// Example: using Buffering = DoubleBuffering<TorqueSlot, BufferSide::kRead>;
 template <typename Group, BufferSide Side>
 struct DoubleBuffering {
   using BufferGroup = Group;                     // whose parity it reads

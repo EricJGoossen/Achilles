@@ -95,8 +95,7 @@ struct SegmentedLayout : PlanarLayout {
   // boundaries: segment k is rows [boundaries[k], boundaries[k + 1]).
   // Returns: [first_0 .. first_{K-1}, offset_0 .. offset_{K-1}, total].
   // Requires: one segment per record type.
-  // Example: auto table =
-  // SegmentedLayout::Segments<A>(layout.InstanceOffsets());
+  // Example: auto table = SegmentedLayout::Segments<A>(offsets);
   template <typename A>
   static std::vector<std::size_t> Segments(
       std::span<const std::size_t> boundaries
@@ -170,8 +169,7 @@ struct SegmentedLayout : PlanarLayout {
   // bases: CursorTableOf's bases.
   // row: the row, in T's segment.
   // Returns: its address.
-  // Example: auto* lidar = SegmentedLayout::CursorElement<A, Lidar>(f, bases,
-  // row);
+  // Example: auto* lidar = SegmentedLayout::CursorElement<A, Lidar>(f, b, row);
   template <typename A, typename T>
   static std::byte* CursorElement(
       std::byte* /*field0*/, const CursorTable<A>& bases, std::size_t row

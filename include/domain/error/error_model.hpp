@@ -33,8 +33,7 @@ namespace achilles::domain::error {
 // resolution, and latency -- the terms a datasheet (and an Allan-variance plot)
 // specifies. Every stage defaults to off, so a default ErrorModel is an ideal
 // part; configure only the terms a part actually has.
-// Example: auto reading = ErrorModel<float>::Apply(params, state, rng, dt,
-// truth);
+// Example: auto reading = ErrorModel<float>::Apply(params, state, rng, dt, x);
 template <ErrorValueLike V, std::size_t MaxDelaySamples = 16>
 struct ErrorModel {
   using Scale = ScaleError<V>;

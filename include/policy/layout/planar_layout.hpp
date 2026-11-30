@@ -71,8 +71,7 @@ struct PlanarLayout : BaseLayout {
   //
   // A: the field's Assembler.
   // Returns: sizeof(A::ScalarType).
-  // Example: std::byte* row = field0 + i *
-  // PlanarLayout::ElementStrideBytes<A>();
+  // Example: std::byte* row = base + i * PlanarLayout::ElementStrideBytes<A>();
   template <typename A>
   static constexpr std::size_t ElementStrideBytes() {
     return sizeof(typename A::ScalarType);

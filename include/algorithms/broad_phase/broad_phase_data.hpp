@@ -49,18 +49,18 @@ using CollisionGroupMask = math::
 // collides.
 enum class BroadPhaseField : uint8_t {
   // --- Model/kinematic inputs ---
-  kWorldTransform,    // x_world -- ABA's own kWorldTransform, read-only here
-  kCollisionPose,     // x_shape (the shape's frame, in the body's own)
-  kCollisionExtents,  // h (inner box half-extents, along the shape's axes)
-  kCollisionRadius,   // r (sweep radius around the inner box)
-  kCollisionMargin,   // m (bound inflation, on every world axis)
+  kWorldTransform,    // x_world, ABA's, read-only here
+  kCollisionPose,     // x_shape: the shape's frame, in the body's
+  kCollisionExtents,  // h: inner box half-extents, m, on the shape's axes
+  kCollisionRadius,   // r: sweep radius around the inner box, m
+  kCollisionMargin,   // m: bound inflation on every world axis, m
   kCollisionGroup,    // groups this body belongs to
   kCollisionMask,     // groups this body collides with
 
   // --- Broad-phase outputs ---
-  kWorldShapePose,     // x_world x_shape (the shape's frame, in the world)
-  kWorldBoundCenter,   // c_world
-  kWorldBoundExtents,  // h_world (half-extents, along the world axes)
+  kWorldShapePose,     // x_world x_shape: the shape's frame, in the world
+  kWorldBoundCenter,   // c_world, m
+  kWorldBoundExtents,  // h_world: half-extents on the world axes, m
   kBoundsOverlap,      // per lane group of pairs, overlap bits
 
   kCount
@@ -78,9 +78,6 @@ struct BroadPhaseFieldTraits;
 // Example: auto x_world = view.Field<BroadPhaseField::kWorldTransform>();
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kWorldTransform> {
-  // SharedAs = WorldTransformSlot so this is ABA's own kWorldTransform
-  // block (aba_data.hpp), not a private, unconnected copy -- nothing in
-  // algorithms::broad_phase itself ever writes it.
   using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = WorldTransformSlot;
   using Ordering = policy::ordering::TopologicalOrdering;

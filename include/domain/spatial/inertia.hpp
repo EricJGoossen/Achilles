@@ -26,8 +26,7 @@ class InertiaOperator;
 // A rigid body's spatial inertia, stored sparsely: its mass, its first mass
 // moment h (mass times the center of mass), and its rotational inertia about
 // its own origin, over T, a scalar or a batch. Built only physically valid.
-// Example: Inertia<float> body(1.0F, Vector3<float>::Zero(), 0.1F, 0.1F, 0.1F,
-// 0, 0, 0);
+// Example: Inertia<float> body(1.0F, h, 0.1F, 0.1F, 0.1F, 0, 0, 0);
 template <util::ArithmeticLike T>
 class Inertia {
   constexpr static std::size_t kNumInertiaElements = 6;

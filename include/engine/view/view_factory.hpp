@@ -21,8 +21,7 @@ namespace achilles::engine::view {
 // Traits: its field traits.
 // Is: every field's index.
 // Returns: the View type, inside decltype only.
-// Example: decltype(MakeViewFromTraits<E,
-// T>(std::make_index_sequence<kCount>{}))
+// Example: decltype(MakeViewFromTraits<E, T>(Indices{}))
 template <typename EnumT, template <EnumT> class Traits, size_t... Is>
 auto MakeViewFromTraits(std::index_sequence<Is...>)
     -> View<

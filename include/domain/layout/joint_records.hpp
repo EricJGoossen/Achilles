@@ -80,8 +80,7 @@ struct JointField {
 // read by whatever the list's entries are. What an entry *is* stays out of
 // here: the archetype only records names and numbers, so new kinds never change
 // this type.
-// Example: JointAttachment{"encoder", 1, "elbow_encoder", {{"axis", {1, 0,
-// 0}}}, "sensor"}
+// Example: JointAttachment{"encoder", 1, "elbow_encoder", {}, "sensor"}
 struct JointAttachment {
   std::string list;       // its kind's kListName
   std::size_t joint = 0;  // the joint it's on, local to the archetype

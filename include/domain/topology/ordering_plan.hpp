@@ -52,8 +52,7 @@ struct OrderingPlan {
   // sorted_rows: see domain::layout::JointLayout's constructor.
   // joints: see domain::layout::JointLayout's constructor.
   // lane_size: the lane width every block is padded to.
-  // Example: return OrderingPlan(sources, partners, offsets, rows, joints,
-  // lanes);
+  // Example: return OrderingPlan(sources, partners, offsets, rows, joints, n);
   OrderingPlan(
       std::vector<std::size_t> parents,
       std::vector<std::size_t> partners,

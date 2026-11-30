@@ -37,11 +37,22 @@ namespace achilles::algorithms::aba {
 // joints) -- a forest with multiple independently-seeded roots needs that
 // first.
 
+// ABA's first pass, root to leaves: each body's transform from its parent, its
+// world transform and spatial velocity, its bias acceleration and force, and
+// its rigid inertia as the articulated inertia's start. Seeds the base row's
+// x_world and v itself (Initialize), as each ABA pass seeds what it reads from
+// a parent; only a single root row is seeded.
+// Example: PropagateVelocityOp op(config.world_base_transform, v_base);
 struct PropagateVelocityOp {
   using FieldEnum = ABAField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op seeding the base row with the base's pose and velocity.
+  //
+  // x_world_base: the base's world transform.
+  // v_base: the base's spatial velocity.
+  // Example: PropagateVelocityOp op(Transform::Identity(), Velocity::Zero());
   PropagateVelocityOp(const Transform& x_world_base, const Velocity& v_base)
       : x_world_base_(x_world_base), v_base_(v_base) {}
 
@@ -51,8 +62,11 @@ struct PropagateVelocityOp {
       ArgData{FieldEnum::kSpatialVelocity, ArgIndex::kTarget},
   };
 
-  // Seeds the base row's world transform/velocity -- what a root joint
-  // reads as x_world_parent/v_parent below.
+  // Seeds the base row: what a root joint reads as x_world_parent and v_parent.
+  //
+  // x_world_out: (out) the base row's world transform.
+  // v_out: (out) the base row's spatial velocity.
+  // Example: op.Initialize(&x_world_base, &v_base);
   void Initialize(Transform* x_world_out, Velocity* v_out) const;
 
   static constexpr std::array<ArgData, 7> kInputs = {
@@ -73,6 +87,8 @@ struct PropagateVelocityOp {
       ArgData{FieldEnum::kArticulatedBiasForce, ArgIndex::kTarget},
   };
 
+  // Computes one body's kinematics from its parent's.
+  // Example: op(S, I, x_world_parent, x_tree, x_joint, qd, v_parent, ...);
   void operator()(
       const MotionSubspace& S,
       const Inertia& I,
@@ -90,8 +106,8 @@ struct PropagateVelocityOp {
   ) const;
 
  private:
-  Transform x_world_base_;
-  Velocity v_base_;
+  Transform x_world_base_;  // the base's world transform
+  Velocity v_base_;         // the base's spatial velocity
 };
 static_assert(
     engine::spec::OpLike<PropagateVelocityOp>,
@@ -106,6 +122,10 @@ static_assert(
     "PropagateVelocityOp must satisfy OpHasInit concept"
 );
 
+// ABA's second pass, leaves to root: each body's U, D^-1 and u terms, folding
+// its articulated inertia and bias force into its parent's. Seeds the base
+// row's accumulators to zero.
+// Example: Ops<OpWalk<PropagateInertiaOp, BackwardBatched>>{{}}
 struct PropagateInertiaOp {
   using FieldEnum = ABAField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
@@ -117,11 +137,11 @@ struct PropagateInertiaOp {
       ArgData{FieldEnum::kArticulatedBiasForce, ArgIndex::kTarget},
   };
 
-  // Zeroes the base row's articulated-inertia/bias-force accumulator --
-  // the value every root joint's own += (in operator() below) starts
-  // from. Always exactly Zero(): unlike PropagateVelocityOp/
-  // PropagateAccelerationOp's Initialize, there's no caller-configurable
-  // state here.
+  // Zeroes the base row's accumulators, which every root joint adds into.
+  //
+  // I_A_base_out: (out) the base row's articulated inertia.
+  // p_base_out: (out) the base row's bias force.
+  // Example: op.Initialize(&I_A_base, &p_base);
   void Initialize(InertiaOperator<false>* I_A_base_out, Force* p_base_out)
       const;
 
@@ -142,6 +162,8 @@ struct PropagateInertiaOp {
       ArgData{FieldEnum::kJointBiasForce, ArgIndex::kTarget},
   };
 
+  // Computes one body's terms and adds its contribution into its parent's.
+  // Example: op(S, mask, x_up, I_A, c, tau, p, &I_A_parent, &U, &D_inv, ...);
   void operator()(
       const MotionSubspace& S,
       const Mat6Mask& mask,
@@ -158,6 +180,7 @@ struct PropagateInertiaOp {
   ) const;
 
  private:
+  // The base row's zero accumulators.
   static inline const InertiaOperator<false> kIABase =
       InertiaOperator<false>::Zero();
   static inline const Force kPBase = Force::Zero();
@@ -175,11 +198,19 @@ static_assert(
     "PropagateInertiaOp must satisfy OpHasInit concept"
 );
 
+// ABA's third pass, root to leaves: each joint's qdd and each body's spatial
+// acceleration from its parent's. Seeds the base row's acceleration, which is
+// where gravity enters, as a fictitious base acceleration.
+// Example: PropagateAccelerationOp op(config.base_acceleration);
 struct PropagateAccelerationOp {
   using FieldEnum = ABAField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op seeding the base row with `a_base`.
+  //
+  // a_base: the base's spatial acceleration (-gravity for a fixed base).
+  // Example: PropagateAccelerationOp op(-gravity);
   explicit PropagateAccelerationOp(const Acceleration& a_base)
       : a_base_(a_base) {}
 
@@ -188,9 +219,10 @@ struct PropagateAccelerationOp {
       ArgData{FieldEnum::kSpatialAcceleration, ArgIndex::kTarget},
   };
 
-  // Seeds the base row's spatial acceleration -- what a root joint reads
-  // as a_parent below; this is how gravity (or any other fictitious base
-  // acceleration) enters the algorithm.
+  // Seeds the base row: what a root joint reads as a_parent.
+  //
+  // a_base_out: (out) the base row's spatial acceleration.
+  // Example: op.Initialize(&a_base);
   void Initialize(Acceleration* a_base_out) const;
 
   static constexpr std::array<ArgData, 7> kInputs = {
@@ -207,6 +239,8 @@ struct PropagateAccelerationOp {
       ArgData{FieldEnum::kSpatialAcceleration, ArgIndex::kTarget},
   };
 
+  // Computes one joint's qdd and its body's acceleration.
+  // Example: op(S, D_inv, U, x_up, c, a_parent, u, &qdd, &a);
   void operator()(
       const Matrix6x6& S,
       const InertiaOperator<true>& D_inv,
@@ -220,7 +254,7 @@ struct PropagateAccelerationOp {
   ) const;
 
  private:
-  Acceleration a_base_;
+  Acceleration a_base_;  // the base's spatial acceleration
 };
 static_assert(
     engine::spec::OpLike<PropagateAccelerationOp>,
@@ -235,9 +269,9 @@ static_assert(
     "PropagateAccelerationOp must satisfy OpHasInit concept"
 );
 
-// Zeroes the write half of kJointTorque (the one actuators accumulate into).
-// Run by SwapTorqueStep right after the halves swap, so it clears what ABA
-// read last tick.
+// Zeroes kJointTorque's write half, the one actuators accumulate into. Run by
+// SwapTorqueStep right after the swap, clearing what ABA read last tick.
+// Example: Ops<OpWalk<ZeroJointTorqueOp, LinearBatched>>{{}}
 struct ZeroJointTorqueOp {
   using FieldEnum = ABAField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
@@ -248,6 +282,8 @@ struct ZeroJointTorqueOp {
       ArgData{FieldEnum::kJointTorqueNext, ArgIndex::kTarget},
   };
 
+  // Zeroes the write half.
+  // Example: op(&tau_next);
   void operator()(Force* next_out) const { *next_out = Force::Zero(); }
 };
 static_assert(

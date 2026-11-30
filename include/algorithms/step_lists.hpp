@@ -25,53 +25,22 @@
 
 namespace achilles::algorithms {
 
-// What the integrators run (step_lists.hpp): each tick's actuators and
-// sensors, and the once-at-Init setup.
+// Every actuator's tick.
 using Actuation = util::TypeList<attachment::DriveStep>;
+// Every sensor's tick: once, where the tick's starting state is evaluated and
+// solved, before anything integrates, so every reading describes the state a
+// caller sees between Step() calls.
 using Sensing = util::TypeList<attachment::ReadStep>;
+// Every attachment's setup, once at Init.
 using AttachmentSetup = util::TypeList<attachment::InitStep>;
 
-// MuJoCo's soft-constraint contact solver (engine_core_constraint.c,
-// engine_solver.c), primal CG flavor (opt.solver = CG): the constrained
-// joint acceleration qacc minimizing Gauss's principle plus each contact
-// row's soft penalty,
-//
-//   1/2 (qacc - qacc_smooth)^T M (qacc - qacc_smooth)
-//     + sum over active rows of 1/2 D (J qacc - aref)^2,  J qacc - aref < 0,
-//
-// where qacc_smooth is ABA's own unconstrained qdd. Solved after the
-// collision pipeline and before Euler, as in mj_step: Euler then integrates the
-// constrained qacc exactly the way it integrates any other.
-//
-// Contacts are pyramidal, condim 3: each of a pair's kSweptBoxContactSlots
-// contacts is kPyramidEdges rows, J_edge = J_n +- mu J_t along the pair's
-// two tangents (mju_makeFrame's), every row sharing its contact's distance,
-// so its impedance and aref position term. A row is active while its
-// contact is (kContactActive) and r = distance - margin < 0.
-//
-// Joint limits (algorithms/joint_limit) are rows in the same cost, one per
-// DOF, mj_instantiateLimit's: J = side e_k on the joint's own DOF k, so
-// J x is side x_k and J^T f is side f on that DOF alone -- every limit pass
-// is a linear one, never a tree pass. A limit row is active while the
-// detector says so (kLimitActive: limited, and r = distance - margin < 0),
-// and its R is mj_makeImpedance's (1 - d) / d dof_invweight0.
-//
-// M is never formed. CG needs M x, M^-1 y, J x and J^T f, and each of those
-// is an O(rows) pass over the tree reusing ABA's velocity-independent
-// factors (x_up, I, U, D^-1): M x is RNEA at zero velocity, M^-1 y is ABA at
-// zero velocity, J x and J^T f read a forward pass's body motion and feed a
-// backward pass's body forces. The same M^-1 as MuJoCo's LDL solve, a
-// different route to it.
-//
-// Fixed iteration counts, MJX-style: no early exit, so every tick runs the
-// same passes and nothing branches on data. kContactSolverIterations CG
-// iterations, each with kLineSearchIterations 1-D Newton steps on the
-// exact (piecewise quadratic) cost along the search direction.
+// CG iterations per solve: fixed, MJX-style, so nothing branches on data.
 inline constexpr std::size_t kContactSolverIterations = 20;
+// 1-D Newton steps per CG iteration, on the exact piecewise-quadratic cost.
 inline constexpr std::size_t kLineSearchIterations = 4;
 
-// One CG iteration (mj_solPrimal's loop body): the direction, the line
-// search along it, and the step.
+// One CG iteration (mj_solPrimal's loop body): the direction, the line search
+// along it, and the step.
 using ContactSolverIteration = util::ConcatT<
     util::TypeList<contact_solver::DirectionStep>,
     util::RepeatListT<
@@ -79,31 +48,25 @@ using ContactSolverIteration = util::ConcatT<
         kLineSearchIterations>,
     util::TypeList<contact_solver::UpdateStep>>;
 
-// The whole solve, for a tick's step list: set up, take the warmstart (or
-// not), kContactSolverIterations iterations, hand qacc back.
+// MuJoCo's soft-constraint solver, primal CG: qacc minimizes Gauss's
+// principle plus each active row's soft penalty, qacc_smooth being ABA's qdd.
+// Contacts are pyramidal, condim 3; joint limits are rows in the same cost. M
+// is never formed: M x, M^-1 y, J x and J^T f are tree passes over ABA's
+// factors. Set up, take the warmstart or not, iterate, hand qacc back; after
+// the collision pipeline and before the integrator, as in mj_step.
 using ContactSolve = util::ConcatT<
     util::TypeList<contact_solver::SetupStep, contact_solver::UpdateStep>,
     util::RepeatListT<ContactSolverIteration, kContactSolverIterations>,
     util::TypeList<contact_solver::FinishStep>>;
 
-// Integrators: each is the ordered list of Steps one tick runs (see
-// engine::spec::StepLike). Every Step is a single pass of its own
-// Algorithm's Ops; aba::ABAStep is the dynamics evaluation qdd = f(q, qd), and
-// each integrator is just where it evaluates that and what it does with the
-// result. ABA's fields are SharedAs-aliased with every integrator's, so
-// each ABAStep reads whatever state the Step before it wrote. Every
-// integrator starts with Effort: the actuators run on the tick's starting
-// state, then aba::SwapTorqueStep hands ABA their torque, so a tick reads
-// exactly what they make of the commands since the previous tick, however many
-// times it evaluates ABA. Every integrator ends with clock::TickStep.
+// Integrators are the Step lists one tick runs; ABA's fields are shared with
+// every integrator's, so each ABAStep reads what the Step before it wrote.
+// Each starts with Effort, the actuators on the tick's starting state, then
+// SwapTorqueStep hands ABA their torque; each ends with clock::TickStep.
 using Effort = util::ConcatT<Actuation, util::TypeList<aba::SwapTorqueStep>>;
 
-// The collision pipeline: the broad phase's candidate pairs, then the
-// narrow phase's contacts for them (algorithms/broad_phase,
-// algorithms/narrow_phase), and every joint's limit rows
-// (algorithms/joint_limit). The two phases read only the world pose ABA
-// last wrote and the limit detector only q, so it runs anywhere after an
-// ABAStep and sees that evaluation's pose.
+// The collision pipeline: broad phase, narrow phase, joint limits. It reads
+// only the pose ABA last wrote and q, so it runs anywhere after an ABAStep.
 using Collision = util::TypeList<
     broad_phase::BroadPhaseStep,
     narrow_phase::NarrowPhaseStep,
@@ -115,12 +78,8 @@ using Collision = util::TypeList<
 // sensor input then describes that one state: the state a caller sees
 // between Step() calls.
 
-// mj_step's order: ABA solves for the unconstrained qdd at (q, qd), the
-// collision pipeline finds this pose's contacts, the contact solver
-// (algorithms/contact_solver) replaces qdd with the constrained qacc, the
-// sensors sample that solved state, Euler's kick integrates qacc into qd, and
-// its position update integrates the updated qd into q for the next tick's ABA
-// to read.
+// mj_step's order: ABA at (q, qd), this pose's contacts, the contact solver's
+// constrained qacc, sensing, then Euler's kick and position update.
 using SemiImplicitEuler = util::ConcatT<
     Effort,
     util::TypeList<aba::ABAStep>,
@@ -129,7 +88,7 @@ using SemiImplicitEuler = util::ConcatT<
     Sensing,
     util::TypeList<euler::VelocityStep, euler::PositionStep, clock::TickStep>>;
 
-// See algorithms/verlet. Sensing follows the first ABA, at (q_n, qd_n).
+// algorithms/verlet's tick. Sensing follows the first ABA, at (q_n, qd_n).
 using VelocityVerlet = util::ConcatT<
     Effort,
     util::TypeList<aba::ABAStep>,
@@ -141,13 +100,13 @@ using VelocityVerlet = util::ConcatT<
         verlet::KickStep<std::ratio<1, 2>>,
         clock::TickStep>>;
 
-// See algorithms/midpoint. Four fixed-point iterations per tick. Midpoint
-// never evaluates ABA at (q_n, qd_n) itself -- its first evaluation is at
-// the first trial, q_n advanced half a step at qd_n -- so sensing follows
-// that one: its inputs lead the tick's starting state by up to dt/2.
+// Fixed-point iterations per implicit-midpoint tick.
 inline constexpr std::size_t kImplicitMidpointIterations = 4;
+// One fixed-point iteration: the trial, ABA at it, the update.
 using MidpointIteration =
     util::TypeList<midpoint::TrialStep, aba::ABAStep, midpoint::UpdateStep>;
+// algorithms/midpoint's tick. It never evaluates ABA at (q_n, qd_n), so
+// sensing follows the first trial, leading the starting state by up to dt/2.
 using ImplicitMidpoint = util::ConcatT<
     Effort,
     util::TypeList<midpoint::BeginStep, midpoint::TrialStep, aba::ABAStep>,
@@ -156,8 +115,8 @@ using ImplicitMidpoint = util::ConcatT<
     util::RepeatListT<MidpointIteration, kImplicitMidpointIterations - 1>,
     util::TypeList<midpoint::CommitStep, clock::TickStep>>;
 
-// See algorithms/rk4. Stage weights 1, 2, 2, 1; stages 2-4 advance from the
-// tick's start by dt/2, dt/2, dt. Sensing follows stage 1, at (q_n, qd_n).
+// algorithms/rk4's tick: weights 1, 2, 2, 1; stages 2-4 advance from the start
+// by dt/2, dt/2, dt. Sensing follows stage 1, at (q_n, qd_n).
 using RungeKutta4 = util::ConcatT<
     Effort,
     util::TypeList<rk4::BeginStep, aba::ABAStep>,
@@ -176,13 +135,16 @@ using RungeKutta4 = util::ConcatT<
         rk4::CommitStep,
         clock::TickStep>>;
 
-// See Integrator::kImplicitFast below.
+// Integrator::kImplicitFast's tick (interface/integrator.hpp): MuJoCo's
+// implicitfast integrates joint damping and actuator and fluid forces
+// implicitly, and drops the Coriolis derivatives. The engine models none of
+// those forces, so its D is zero and the scheme is exactly semi-implicit
+// Euler.
 using ImplicitFast = SemiImplicitEuler;
 
-// What runs once, when a sim is built (interface::Simulation::Init), before
-// its first tick -- MuJoCo's mj_setConst: ABA at the initial pose, then the
-// contact solver's body_invweight0 from its factors, then every sensor's
-// clock, locals and first reading, and every actuator's clock and state.
+// What runs once at Simulation::Init, before the first tick (MuJoCo's
+// mj_setConst): ABA at the initial pose, the contact solver's
+// body_invweight0, then every attachment's setup.
 using Setup = util::ConcatT<
     util::TypeList<aba::ABAStep, contact_solver::InvWeightStep>,
     AttachmentSetup>;

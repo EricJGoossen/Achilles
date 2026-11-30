@@ -169,8 +169,7 @@ class DcMotor : public Actuator<
   // axis: what it turns about, in its joint's frame.
   // params: its constants, losses and error.
   // Requires: WhyInvalid(params) is empty.
-  // Example: DcMotor motor(AttachmentOptions{}, Vector3<float>::UnitZ(),
-  // params);
+  // Example: DcMotor motor(options, Vector3<float>::UnitZ(), params);
   DcMotor() = default;
   // Requires: WhyInvalid(params) is empty.
   DcMotor(

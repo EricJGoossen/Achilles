@@ -18,8 +18,7 @@ namespace achilles::domain::error {
 
 // A transmission's loss: (1 - efficiency) of the effort when it drives the
 // load, nothing when the load back-drives it.
-// Example: auto v = TransmissionLoss::Apply(params, state, rng, dt, rate,
-// value);
+// Example: auto v = TransmissionLoss::Apply(params, state, rng, dt, rate, v0);
 struct TransmissionLoss {
   // Its settings; the default is off.
   // Example: TransmissionLoss::Params{.efficiency = 0.9F}

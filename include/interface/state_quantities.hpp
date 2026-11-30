@@ -18,21 +18,23 @@ namespace achilles::interface {
 
 namespace quantity = domain::attachment::quantity;
 
-// A quantity that can be read and written: state the sim keeps from tick to
-// tick, so a value written stays until the sim itself moves it on.
+// A quantity a state handle can read and write: state the sim keeps from tick
+// to tick, so a written value stays until the sim moves it on.
+// Example: ReadWrite<quantity::JointPosition>
 template <typename Quantity>
 struct ReadWrite {
-  using Type = Quantity;
-  static constexpr bool kWritable = true;
+  using Type = Quantity;                   // the quantity
+  static constexpr bool kWritable = true;  // a handle may write it
 };
 
-// A quantity that can only be read: one the sim works out again every tick
-// from its state (a write would be overwritten, and contradict what it's
-// worked out from), or one it caches as it starts.
+// A quantity a state handle can only read: one the sim works out again every
+// tick from its state, so a write would be overwritten, or one it caches as it
+// starts.
+// Example: ReadOnly<quantity::WorldTransform>
 template <typename Quantity>
 struct ReadOnly {
-  using Type = Quantity;
-  static constexpr bool kWritable = false;
+  using Type = Quantity;                    // the quantity
+  static constexpr bool kWritable = false;  // a handle may not write it
 };
 
 // Every quantity a state handle reaches, and whether it writes it.
@@ -54,11 +56,15 @@ using StateQuantities = util::TypeList<
 
 namespace detail {
 
+// Whether Q is listed in List, and as writable: not, for the empty list.
+// Example: detail::Listing<Q, StateQuantities>::kWritable
 template <typename Q, typename List>
 struct Listing {
   static constexpr bool kReadable = false;
   static constexpr bool kWritable = false;
 };
+// The same, checking Entry, then the rest.
+// Example: detail::Listing<Q, StateQuantities>::kReadable
 template <typename Q, typename Entry, typename... Rest>
 struct Listing<Q, util::TypeList<Entry, Rest...>> {
   using Next = Listing<Q, util::TypeList<Rest...>>;
@@ -69,11 +75,11 @@ struct Listing<Q, util::TypeList<Entry, Rest...>> {
 
 }  // namespace detail
 
-// Whether a state handle can read quantity Q: whether it's listed at all.
+// Whether a state handle can read Q: whether it's listed at all.
 template <typename Q>
 inline constexpr bool kReadableV =
     detail::Listing<Q, StateQuantities>::kReadable;
-// Whether a state handle can write quantity Q: listed ReadWrite.
+// Whether a state handle can write Q: whether it's listed ReadWrite.
 template <typename Q>
 inline constexpr bool kWritableV =
     detail::Listing<Q, StateQuantities>::kWritable;

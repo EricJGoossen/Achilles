@@ -200,8 +200,7 @@ class Assembler {
   // field0: the instance's address in leaf 0.
   // field_stride_bytes: the distance between leaves.
   // Returns: the value, broadcast.
-  // Example: auto g = Vector3Assembler<float>::Broadcast<Batch,
-  // PlanarLayout>(p, s);
+  // Example: auto g = Vector3Assembler<float>::Broadcast<Batch, Planar>(p, s);
   template <typename TargetScalar, typename Layout>
   static Value<TargetScalar> Broadcast(
       const std::byte* field0, size_t field_stride_bytes

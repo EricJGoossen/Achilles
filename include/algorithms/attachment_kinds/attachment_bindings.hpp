@@ -21,11 +21,11 @@ namespace achilles::algorithms::attachment_kinds {
 
 namespace quantity = domain::attachment::quantity;
 
-// One piece of sim state an attachment reads: field F of the hosted Algorithm
-// AlgorithmT, at the joint it's mounted on. F must be shared
-// (Traits<F>::SharedAs) and ordered by joint (TopologicalOrdering): the
-// attachment algorithm names that same slot to read the exact block AlgorithmT
-// keeps, never a copy (see AttachmentFieldTraits, attachment_data.hpp).
+// One piece of sim state an attachment reads: field F of hosted AlgorithmT, at
+// the joint it's mounted on. F must be shared and ordered by joint, so the
+// attachments name the same slot and read AlgorithmT's block, never a copy
+// (AttachmentFieldTraits, attachment_data.hpp).
+// Example: using ClockInput = SimInput<ClockAlgorithm, ClockField::kClock>;
 template <engine::AlgorithmLike AlgorithmT, typename AlgorithmT::Enum F>
 struct SimInput {
   using Source = AlgorithmT;
@@ -33,34 +33,40 @@ struct SimInput {
   static constexpr Enum kField = F;
 };
 
-// The SimInput a kind's declared input resolves to: a domain quantity's is
-// given below, and a SimInput is its own.
+// The input a kind's declared input resolves to: a domain quantity's is given
+// below, and a SimInput or OwnInput is its own.
+// Example: BoundInputT<quantity::WorldTransform>
 template <typename Input>
 struct InputBinding;
 
+// A SimInput binds to itself.
+// Example: BoundInputT<SimInput<ClockAlgorithm, ClockField::kClock>>
 template <engine::AlgorithmLike AlgorithmT, typename AlgorithmT::Enum F>
 struct InputBinding<SimInput<AlgorithmT, F>> {
   using Type = SimInput<AlgorithmT, F>;
 };
 
-// A quantity the attachment algorithm keeps itself, as a field of its own
-// (AttachmentField, attachment_data.hpp) loaded from the .arow, rather than
-// reading another algorithm's: data nothing but an attachment reads, like how
-// a body looks to a camera. Its field is named by kOwnFieldOf there.
+// A quantity the attachments keep as a field of their own
+// (attachment_data.hpp), loaded from the .arow: data only an attachment reads,
+// like how a body looks to a camera. kOwnFieldOf names its field. Example:
+// using Type = OwnInput<quantity::VisualPose>;
 template <typename Quantity>
 struct OwnInput {
   using Value = typename Quantity::Value;
 };
 
+// An OwnInput binds to itself.
+// Example: BoundInputT<OwnInput<quantity::VisualPose>>
 template <typename Quantity>
 struct InputBinding<OwnInput<Quantity>> {
   using Type = OwnInput<Quantity>;
 };
 
+// The input Input binds to (InputBinding).
 template <typename Input>
 using BoundInputT = typename InputBinding<Input>::Type;
 
-// Whether a bound input is one of the attachment algorithm's own fields.
+// Whether a bound input is one of the attachments' own fields.
 template <typename Input>
 inline constexpr bool kIsOwnInput = false;
 template <typename Quantity>
@@ -68,9 +74,13 @@ inline constexpr bool kIsOwnInput<OwnInput<Quantity>> = true;
 
 namespace detail {
 
+// A source field's traits and resolved policies (the specialization below).
+// Example: detail::SourceTraitsOf<ABAAlgorithm, ABAField::kWorldTransform>
 template <typename AlgorithmT, auto F>
 struct SourceTraitsOf;
 
+// Field F's traits and policies in Algorithm<EnumT, Traits>.
+// Example: typename SourceTraitsOf<ABAAlgorithm, kField>::Ordering
 template <
     engine::spec::FieldEnumLike EnumT,
     template <EnumT>
@@ -94,61 +104,85 @@ using InputSource = detail::SourceTraitsOf<
     typename BoundInputT<Input>::Source,
     BoundInputT<Input>::kField>;
 
-// What a kind receives for one input: the source field's value read at its
-// own scalar -- e.g. Transform<float> for ABA's kWorldTransform -- or, for an
-// own input, its quantity's Value (which its field is checked to give).
+// What a kind receives for one input: the source field's value at its own
+// scalar (Transform<float> for ABA's kWorldTransform), or an own input's
+// quantity's Value.
+// Example: InputValueT<quantity::WorldTransform>
 template <typename Input>
 struct InputValueOf {
   using Type = engine::assembly::AssembledT<
       typename InputSource<Input>::Type::Assembler>;
 };
+// An own input's quantity's Value.
+// Example: InputValueT<OwnInput<quantity::VisualPose>>
 template <typename Quantity>
 struct InputValueOf<OwnInput<Quantity>> {
   using Type = typename Quantity::Value;
 };
+// What a kind receives for Input (InputValueOf).
 template <typename Input>
 using InputValueT = typename InputValueOf<Input>::Type;
 
+// ABA's kJointPosition.
+// Example: BoundInputT<quantity::JointPosition>
 template <>
 struct InputBinding<quantity::JointPosition> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointPosition>;
 };
+// ABA's kJointVelocity.
+// Example: BoundInputT<quantity::JointVelocity>
 template <>
 struct InputBinding<quantity::JointVelocity> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointVelocity>;
 };
+// ABA's kJointAcceleration.
+// Example: BoundInputT<quantity::JointAcceleration>
 template <>
 struct InputBinding<quantity::JointAcceleration> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointAcceleration>;
 };
+// ABA's kJointSubspace.
+// Example: BoundInputT<quantity::JointSubspace>
 template <>
 struct InputBinding<quantity::JointSubspace> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kJointSubspace>;
 };
+// ABA's kWorldTransform.
+// Example: BoundInputT<quantity::WorldTransform>
 template <>
 struct InputBinding<quantity::WorldTransform> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kWorldTransform>;
 };
+// ABA's kSpatialVelocity.
+// Example: BoundInputT<quantity::SpatialVelocity>
 template <>
 struct InputBinding<quantity::SpatialVelocity> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kSpatialVelocity>;
 };
+// ABA's kSpatialAcceleration.
+// Example: BoundInputT<quantity::SpatialAcceleration>
 template <>
 struct InputBinding<quantity::SpatialAcceleration> {
   using Type = SimInput<aba::ABAAlgorithm, aba::ABAField::kSpatialAcceleration>;
 };
+// The broad phase's kCollisionPose.
+// Example: BoundInputT<quantity::CollisionPose>
 template <>
 struct InputBinding<quantity::CollisionPose> {
   using Type = SimInput<
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionPose>;
 };
+// The broad phase's kCollisionExtents.
+// Example: BoundInputT<quantity::CollisionExtents>
 template <>
 struct InputBinding<quantity::CollisionExtents> {
   using Type = SimInput<
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionExtents>;
 };
+// The broad phase's kCollisionRadius.
+// Example: BoundInputT<quantity::CollisionRadius>
 template <>
 struct InputBinding<quantity::CollisionRadius> {
   using Type = SimInput<
@@ -156,25 +190,32 @@ struct InputBinding<quantity::CollisionRadius> {
       broad_phase::BroadPhaseField::kCollisionRadius>;
 };
 
-// How a body looks: only cameras read it, so the attachment algorithm keeps it.
+// How a body looks: only cameras read it, so the attachments keep it.
+// Example: BoundInputT<quantity::VisualPose>
 template <>
 struct InputBinding<quantity::VisualPose> {
   using Type = OwnInput<quantity::VisualPose>;
 };
+// An own field, as VisualPose is.
+// Example: BoundInputT<quantity::VisualExtents>
 template <>
 struct InputBinding<quantity::VisualExtents> {
   using Type = OwnInput<quantity::VisualExtents>;
 };
+// An own field, as VisualPose is.
+// Example: BoundInputT<quantity::VisualColor>
 template <>
 struct InputBinding<quantity::VisualColor> {
   using Type = OwnInput<quantity::VisualColor>;
 };
+// An own field, as VisualPose is.
+// Example: BoundInputT<quantity::VisualShape>
 template <>
 struct InputBinding<quantity::VisualShape> {
   using Type = OwnInput<quantity::VisualShape>;
 };
 
-// A quantity's Value is what reading its field gives.
+// Whether a quantity's Value is what reading its field gives.
 template <typename Quantity>
 inline constexpr bool kValueOfItsField =
     std::is_same_v<typename Quantity::Value, InputValueT<Quantity>>;
@@ -189,7 +230,7 @@ static_assert(kValueOfItsField<quantity::CollisionPose>);
 static_assert(kValueOfItsField<quantity::CollisionExtents>);
 static_assert(kValueOfItsField<quantity::CollisionRadius>);
 
-// A quantity named for a truth sensor goes by its field's own name.
+// Whether a truth sensor's quantity goes by its field's own name.
 template <typename Quantity>
 inline constexpr bool kNamedAsItsField =
     InputSource<Quantity>::Type::kName == Quantity::kName;

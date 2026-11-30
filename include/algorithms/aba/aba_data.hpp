@@ -34,16 +34,18 @@
 
 namespace achilles::algorithms::aba {
 
+// The articulated-body algorithm's fields: its model inputs, the per-body
+// state it propagates, its joint-space scratch and its outputs.
 enum class ABAField : uint8_t {
   // --- Model/kinematic inputs ---
   kJointSubspace,        // S
   kJointActivationMask,  // mask
-  kFixedJointTransform,  // x_tree (joint's placement relative to parent body)
+  kFixedJointTransform,  // x_tree: the joint's placement in its parent body
   kRigidBodyInertia,     // I
   kJointPosition,        // q
   kJointVelocity,        // qd
-  kJointTorque,          // tau
-  kJointTorqueNext,      // tau, next tick's (actuators write it)
+  kJointTorque,          // tau, N m or N per joint coordinate
+  kJointTorqueNext,      // tau's write half: actuators accumulate into it
 
   // --- Per-body state, propagated outward then inward  ---
   kParentToBodyTransform,  // x_up (Op1 out; Op2/Op3 in)
@@ -66,23 +68,16 @@ enum class ABAField : uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<ABAField>);
 
+// How each ABAField is stored (the specializations below). Every field is on
+// TopologicalOrdering, since the tree passes need parents before children. A
+// kName is what a .arow field is matched against and what a truth sensor of it
+// is attached under; model inputs and computed state are named, scratch isn't.
+// Example: ABAFieldTraits<ABAField::kJointTorque>::Buffering
 template <ABAField F>
 struct ABAFieldTraits;
 
-// Every ABA field is indexed per joint and every joint's row placement
-// must respect the shared JointTopology's parent/child dependencies (see
-// aba_step.hpp's tree traversal and domain::JointTopology's own batch-
-// safety assertion), so every field below binds
-// Ordering = policy::ordering::TopologicalOrdering -- there is no ABA field
-// that could safely use the (looser, no-cross-batch-dependency) default.
-//
-// kName is a field's one name: what a .arow field is matched
-// against when loading (allocation::SimAllocator's Populate pass), and what a
-// truth sensor of it is attached under (domain/sensing). The model
-// inputs and the state ABA computes (world pose, body velocity, the
-// accelerations) are named; ABA's internal scratch terms (articulated
-// inertia, U, D^-1, bias terms, ...) aren't, and are left to Carve's
-// zero-fill and each Op's own Initialize/Apply.
+// S: each DOF's motion axis, loaded; shared with every integrator.
+// Example: auto S = view.Field<ABAField::kJointSubspace>();
 template <>
 struct ABAFieldTraits<ABAField::kJointSubspace> {
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
@@ -91,6 +86,8 @@ struct ABAFieldTraits<ABAField::kJointSubspace> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_subspace";
 };
+// Which of the six DOFs the joint has, loaded.
+// Example: auto mask = view.Field<ABAField::kJointActivationMask>();
 template <>
 struct ABAFieldTraits<ABAField::kJointActivationMask> {
   using Assembler = ActivationMaskAssembler<6, ScalarOperationT>;
@@ -98,6 +95,8 @@ struct ABAFieldTraits<ABAField::kJointActivationMask> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_activation_mask";
 };
+// x_tree: the joint's placement in its parent body, loaded.
+// Example: auto x_tree = view.Field<ABAField::kFixedJointTransform>();
 template <>
 struct ABAFieldTraits<ABAField::kFixedJointTransform> {
   using Assembler = TransformAssembler<ScalarOperationT>;
@@ -105,6 +104,8 @@ struct ABAFieldTraits<ABAField::kFixedJointTransform> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "fixed_joint_transform";
 };
+// I: the body's rigid inertia, loaded; shared with the contact solver.
+// Example: auto I = view.Field<ABAField::kRigidBodyInertia>();
 template <>
 struct ABAFieldTraits<ABAField::kRigidBodyInertia> {
   using Assembler = InertiaAssembler<ScalarOperationT>;
@@ -113,37 +114,34 @@ struct ABAFieldTraits<ABAField::kRigidBodyInertia> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "rigid_body_inertia";
 };
+// q, loaded: shared with every integrator, which moves it in place
+// (shared_slots.hpp).
+// Example: auto q = view.Field<ABAField::kJointPosition>();
 template <>
 struct ABAFieldTraits<ABAField::kJointPosition> {
-  // SharedAs = JointPositionSlot so Euler's IntegratePositionOp is
-  // mutating this exact block, not a private, unconnected copy (see
-  // shared_slots.hpp).
   using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = JointPositionSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_position";
 };
+// qd, loaded: shared with every integrator, which moves it in place.
+// Example: auto qd = view.Field<ABAField::kJointVelocity>();
 template <>
 struct ABAFieldTraits<ABAField::kJointVelocity> {
-  // SharedAs = JointVelocitySlot so Euler's IntegrateVelocityOp and
-  // IntegratePositionOp both read/write this exact block.
   using Assembler = SpatialVelocityAssembler<ScalarOperationT>;
   using SharedAs = JointVelocitySlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_velocity";
 };
+// tau, the read half: double-buffered so actuators accumulate next tick's
+// torque into the other half while ABA reads this one; SwapTorqueStep swaps
+// them. One element per joint coordinate. Not loaded: a constant force belongs
+// to a passive actuator, not the mechanism.
+// Example: auto tau = view.Field<ABAField::kJointTorque>();
 template <>
 struct ABAFieldTraits<ABAField::kJointTorque> {
-  // Double-buffered (policy/buffering/) so actuators
-  // (algorithms/attachment) accumulate next tick's torque into one half
-  // while this tick's ABA passes read the other; SwapTorqueStep
-  // (aba_step.hpp) swaps them and zeroes the half handed back, so a tick's
-  // torque is exactly what actuators applied for it. Each element is one
-  // generalized joint coordinate (a column of kJointSubspace), not a
-  // spatial axis. Not loaded from the .arow: a force that's always there is
-  // a property of the mechanism (a passive actuator), not a command.
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using SharedAs = JointTorqueSlot;
   using Buffering = policy::buffering::
@@ -151,10 +149,11 @@ struct ABAFieldTraits<ABAField::kJointTorque> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// kJointTorque's write half: what actuators accumulate into, zeroed by
+// SwapTorqueStep.
+// Example: auto tau_next = view.Field<ABAField::kJointTorqueNext>();
 template <>
 struct ABAFieldTraits<ABAField::kJointTorqueNext> {
-  // The same block as kJointTorque, seen from its write side: the half
-  // actuators are accumulating into, which SwapTorqueStep zeroes.
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using SharedAs = JointTorqueSlot;
   using Buffering = policy::buffering::
@@ -162,6 +161,8 @@ struct ABAFieldTraits<ABAField::kJointTorqueNext> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// x_up, private scratch; shared with the contact solver.
+// Example: auto x_up = view.Field<ABAField::kParentToBodyTransform>();
 template <>
 struct ABAFieldTraits<ABAField::kParentToBodyTransform> {
   using Assembler = TransformAssembler<ScalarOperationT>;
@@ -169,17 +170,19 @@ struct ABAFieldTraits<ABAField::kParentToBodyTransform> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// x_world: shared, so sensors and the collision pipeline read the pose
+// ABA computed rather than re-derive it.
+// Example: auto x_world = view.Field<ABAField::kWorldTransform>();
 template <>
 struct ABAFieldTraits<ABAField::kWorldTransform> {
-  // SharedAs = WorldTransformSlot so a read-only consumer (e.g. the
-  // attachments' sensors) can read this exact block rather than re-deriving
-  // world pose from kJointPosition/kFixedJointTransform itself.
   using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = WorldTransformSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "world_transform";
 };
+// v: the body's spatial velocity, shared with readers.
+// Example: auto v = view.Field<ABAField::kSpatialVelocity>();
 template <>
 struct ABAFieldTraits<ABAField::kSpatialVelocity> {
   using Assembler = SpatialVelocityAssembler<ScalarOperationT>;
@@ -188,24 +191,32 @@ struct ABAFieldTraits<ABAField::kSpatialVelocity> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "spatial_velocity";
 };
+// c, private scratch.
+// Example: auto c = view.Field<ABAField::kBiasAcceleration>();
 template <>
 struct ABAFieldTraits<ABAField::kBiasAcceleration> {
   using Assembler = SpatialAccelerationAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// I_A, private scratch.
+// Example: auto I_A = view.Field<ABAField::kArticulatedInertia>();
 template <>
 struct ABAFieldTraits<ABAField::kArticulatedInertia> {
   using Assembler = InertiaOperatorAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// p, private scratch.
+// Example: auto p = view.Field<ABAField::kArticulatedBiasForce>();
 template <>
 struct ABAFieldTraits<ABAField::kArticulatedBiasForce> {
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// U, scratch shared with the contact solver.
+// Example: auto U = view.Field<ABAField::kUTerm>();
 template <>
 struct ABAFieldTraits<ABAField::kUTerm> {
   using Assembler = InertiaOperatorAssembler<ScalarOperationT>;
@@ -213,6 +224,8 @@ struct ABAFieldTraits<ABAField::kUTerm> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// D^-1, scratch shared with the contact solver.
+// Example: auto D_inv = view.Field<ABAField::kDInvTerm>();
 template <>
 struct ABAFieldTraits<ABAField::kDInvTerm> {
   using Assembler = InvertedInertiaOperatorAssembler<ScalarOperationT>;
@@ -220,26 +233,29 @@ struct ABAFieldTraits<ABAField::kDInvTerm> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// u, private scratch.
+// Example: auto u = view.Field<ABAField::kJointBiasForce>();
 template <>
 struct ABAFieldTraits<ABAField::kJointBiasForce> {
   using Assembler = SpatialForceAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// qdd: shared, so every integrator reads the qdd ABA solved.
+// Example: auto qdd = view.Field<ABAField::kJointAcceleration>();
 template <>
 struct ABAFieldTraits<ABAField::kJointAcceleration> {
-  // SharedAs = JointAccelerationSlot so Euler's IntegrateVelocityOp reads
-  // this exact block rather than a private, unconnected copy.
   using Assembler = SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = JointAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_acceleration";
 };
+// a: shared, so the contact solver can update it to the constrained
+// acceleration as it solves.
+// Example: auto a = view.Field<ABAField::kSpatialAcceleration>();
 template <>
 struct ABAFieldTraits<ABAField::kSpatialAcceleration> {
-  // SharedAs = SpatialAccelerationSlot so the contact solver can update it
-  // to the constrained body acceleration as it solves.
   using Assembler = SpatialAccelerationAssembler<ScalarOperationT>;
   using SharedAs = SpatialAccelerationSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
@@ -248,26 +264,26 @@ struct ABAFieldTraits<ABAField::kSpatialAcceleration> {
 };
 static_assert(engine::spec::FieldTraitsLike<ABAField, ABAFieldTraits>);
 
-// ABAAlgorithm (which needs ABAStep) lives in aba_step.hpp -- ABAView and
-// ABATopology don't depend on stepping at all, so they're computed directly
-// here instead of via ABAAlgorithm::View, keeping this file usable (e.g. by
-// aba_ops.hpp's own static_asserts) without pulling in aba_step.hpp.
+// ABA's View.
 using ABAView = engine::view::ViewFactory<ABAField, ABAFieldTraits>;
 static_assert(engine::spec::ViewLike<ABAView, ABAField>);
 
+// The tree ABA's passes walk.
 using ABATopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<ABATopology>);
 
+// ABA, as hosted (registry.hpp).
 using ABAAlgorithm = engine::Algorithm<ABAField, ABAFieldTraits>;
 static_assert(engine::AlgorithmLike<ABAAlgorithm>);
 
-// What ABA seeds its base row with: the base's world pose and velocity, and
-// its acceleration -- minus gravity for the common fixed-base case, or zero
-// for a floating base with gravity applied as a force elsewhere.
+// What ABA seeds its base row with: the base's world pose, velocity and
+// acceleration (minus gravity for a fixed base, or zero for a floating base
+// with gravity applied as a force). interface::SimConfig derives from it.
+// Example: ABAStep::Step(sim_state, ABAConfig{}, dt);
 struct ABAConfig {
-  Transform world_base_transform = Transform::Identity();
-  Velocity base_velocity = Velocity::Zero();
-  Acceleration base_acceleration = Acceleration::Zero();
+  Transform world_base_transform = Transform::Identity();  // base in world
+  Velocity base_velocity = Velocity::Zero();               // rad/s and m/s
+  Acceleration base_acceleration = Acceleration::Zero();   // m/s^2, -gravity
 };
 
 }  // namespace achilles::algorithms::aba

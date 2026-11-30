@@ -8,27 +8,17 @@
 
 namespace achilles::interface {
 
-// Loads SimConfig from a flat YAML file -- unlike
-// interface::LoadArchetypes (ArchetypeLoadError's strict, recursive
-// `includes`-following loader), this never throws: a missing file,
-// unparsable YAML, or a malformed or absent individual field all just fall
-// back to SimConfig::Default(), field by field. Anything given but unusable
-// (a missing or unreadable file, a malformed field) prints a warning naming
-// it; an absent field is simply optional. Adding a new SimConfig
-// field means adding one more `config.new_field = ParseX(...)` line in
-// the .cpp, nothing else -- the same "new field, not new plumbing" shape
-// SimConfig itself documents.
+// Loads SimConfig from a flat YAML file. Never throws: anything absent or
+// unusable falls back to SimConfig::Default(), field by field, and anything
+// given but unusable (an unreadable file, a malformed field) prints a warning
+// naming it. Every key below, and within it, is optional:
+//   world_base_transform: {translation: [x, y, z], rotation: [w, x, y, z]}
+//   base_velocity: {angular: [x, y, z], linear: [x, y, z]}
+//   base_acceleration: {angular: [x, y, z], linear: [x, y, z]}
 //
-// Expected shape (every key, and every key within it, optional):
-//   world_base_transform:
-//     translation: [x, y, z]
-//     rotation: [w, x, y, z]
-//   base_velocity:
-//     angular: [x, y, z]
-//     linear: [x, y, z]
-//   base_acceleration:
-//     angular: [x, y, z]
-//     linear: [x, y, z]
+// path: the YAML file.
+// Returns: the config.
+// Example: SimConfig config = LoadSimConfig("scenes/pendulum/config.yaml");
 SimConfig LoadSimConfig(const std::filesystem::path& path);
 
 }  // namespace achilles::interface

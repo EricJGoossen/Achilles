@@ -45,8 +45,7 @@ struct RowIndexing : BaseIndexing {
   // write: seeds one row.
   // layout: the field's ordering's layout.
   // rows: the View's rows.
-  // Example: RowIndexing::SeedPadding([&](std::size_t r) { ... }, layout,
-  // rows);
+  // Example: RowIndexing::SeedPadding([&](std::size_t r) {}, layout, rows);
   template <typename WriteElement>
   static void SeedPadding(
       const WriteElement& write,

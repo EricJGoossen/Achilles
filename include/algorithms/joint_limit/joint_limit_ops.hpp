@@ -35,8 +35,7 @@ struct DetectJointLimitOp {
   };
 
   // Computes every DOF's distance, side and active bit.
-  // Example: op(S, q, limited, lower, upper, margin, &distance, &side,
-  // &active);
+  // Example: op(S, q, limited, lower, upper, margin, &d, &side, &active);
   void operator()(
       const MotionSubspace& S,
       const Transform& q,

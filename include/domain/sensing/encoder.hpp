@@ -68,8 +68,7 @@ class Encoder : public Sensor<
   };
 
   // Its settings.
-  // Example: Encoder::Params{.axis = Vector3<float>::UnitZ(), .multi_turn =
-  // false}
+  // Example: Encoder::Params{.axis = Vector3<float>::UnitZ()}
   struct Params {
     // In the joint's own frame; any nonzero length.
     domain::math::Vector3<float> axis = domain::math::Vector3<float>::UnitX();

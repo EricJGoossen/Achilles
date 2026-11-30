@@ -213,8 +213,7 @@ class View {
   // F: the field.
   // T: a scalar or batch.
   // Returns: its row count over T's lanes.
-  // Example: for (std::size_t b = 0; b < view.NumBatches<F, Batch>(); ++b) {
-  // ... }
+  // Example: for (std::size_t b = 0; b < view.NumBatches<F, Batch>(); ++b) {}
   template <EnumT F, assembly::FieldShapeLike T>
   size_t NumBatches() const {
     return FieldIndexing<F>::Count(Rows<F>()) / LaneSize<T>();

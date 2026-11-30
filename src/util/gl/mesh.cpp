@@ -18,14 +18,13 @@ static_assert(sizeof(GLuint) == sizeof(std::uint32_t));
 
 namespace {
 
-// glVertexAttribPointer's last parameter is a byte offset encoded as a
-// pointer -- a historical GL API wart every loader/wrapper has to work
-// around somehow. std::bit_cast (same tool gl.cpp's own Load<Fn> uses for
-// its function-pointer conversion, and the one
-// policy/ordering/ already uses for its own pointer casts)
-// stands in for reinterpret_cast here: well-defined as long as both sides are
-// the same size and trivially copyable, which holds for std::size_t/const void*
-// on every platform this project targets.
+// glVertexAttribPointer's byte offset, which GL takes encoded as a pointer.
+// std::bit_cast stands in for reinterpret_cast: well-defined since both
+// sides are the same size and trivially copyable.
+//
+// bytes: the offset into the buffer.
+// Returns: the offset, as GL takes it.
+// Example: ByteOffset(16 * sizeof(GLfloat))
 const void* ByteOffset(std::size_t bytes) {
   return std::bit_cast<const void*>(bytes);
 }

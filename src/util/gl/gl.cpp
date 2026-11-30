@@ -12,8 +12,13 @@ namespace achilles::util::gl {
 
 namespace {
 
-// Null when the driver lacks `name`, which is then noted in `missing` (the
-// first one only).
+// One GL entry point from the driver.
+//
+// Fn: its function pointer type.
+// name: its GL name.
+// missing: (out) the first entry point the driver lacked, if empty before.
+// Returns: the function, or nullptr when the driver lacks it.
+// Example: auto fn = Load<GenVertexArraysFn>("glGenVertexArrays", &missing);
 template <typename Fn>
 Fn Load(const char* name, std::string* missing) {
   auto* proc = eglGetProcAddress(name);
@@ -23,14 +28,9 @@ Fn Load(const char* name, std::string* missing) {
     }
     return nullptr;
   }
-  // eglGetProcAddress returns an opaque function pointer as
-  // __eglMustCastToProperFunctionPointerType (itself a void(*)()) --
-  // converting that to this entry point's real
-  // signature is exactly what every GL loader (GLAD included) needs to
-  // do, and reinterpret_cast is the only standard tool for a function-
-  // pointer-to-function-pointer conversion. std::bit_cast requires equal
-  // size, which holds for every function pointer on any platform this
-  // project targets.
+  // eglGetProcAddress returns an opaque void(*)(); converting it to the
+  // entry point's real signature is what every GL loader does. std::bit_cast
+  // needs equal sizes, which every function pointer has.
   return std::bit_cast<Fn>(proc);
 }
 

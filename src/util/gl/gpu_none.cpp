@@ -21,6 +21,9 @@ std::optional<std::string> WhyUnavailable() {
 namespace {
 
 // Never reached: Simulation::Init refuses a scene with a camera first.
+//
+// Requires: never called.
+// Example: NoGpu();
 void NoGpu() { assert(false && "camera GPU used in a build without one."); }
 
 }  // namespace

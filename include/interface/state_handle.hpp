@@ -23,53 +23,36 @@ class Simulation;
 
 namespace detail {
 
-// The field of the running sim holding quantity Q
-// (algorithms/attachment_kinds/attachment_bindings.hpp): another algorithm's
-// field as it is, an attachment's own input as the attachment algorithm's field
-// holding it. Only the handle itself names it.
+// The field of the running sim holding a bound quantity
+// (attachment_bindings.hpp): another Algorithm's field as it is. Only the
+// handle names it.
+// Example: detail::FieldOfT<quantity::JointPosition>::kField
 template <typename Bound>
 struct FieldOfBound {
   using Source = typename Bound::Source;
   static constexpr auto kField = Bound::kField;
 };
+// An attachment's own input: the attachments' field holding it.
+// Example: detail::FieldOfT<quantity::VisualPose>::Source
 template <typename Quantity>
 struct FieldOfBound<algorithms::attachment_kinds::OwnInput<Quantity>> {
   using Source = algorithms::attachment::AttachmentAlgorithm;
   static constexpr auto kField = algorithms::attachment::kOwnFieldOf<Quantity>;
 };
+// The field holding quantity Q.
 template <typename Q>
 using FieldOfT = FieldOfBound<algorithms::attachment_kinds::BoundInputT<Q>>;
 
 }  // namespace detail
 
-// One joint's value of one sim quantity, read and written in place from
-// outside the sim: S names the quantity (domain/attachment/sim_quantities.hpp
-// -- quantity::JointPosition), one of those a state handle reaches
-// (interface/state_quantities.hpp). Found once (Simulation::State)
-// and kept: cheap to copy -- copies share the value -- and valid until the
-// Simulation that made it is destroyed or re-Init()ed.
-//
-// A raw view, for debugging and logging: a read loads the sim's own field,
-// with none of the copying into a double buffer a truth sensor does, so it is
-// neither synchronized nor thread safe. Use one only between Step()s, on the
-// thread that steps the sim; a truth sensor is the synchronized way to read
-// the same quantities.
-//
-// StateHandle<const S> only reads: a handle meant to look, never to touch.
-// Any listed quantity can be read; only those listed ReadWrite can be had
-// writable. A writable handle converts to a const one, as a pointer does to a
-// pointer to const.
-//
-// A read gives the field as the last Step() left it -- for a value the sim
-// works out each tick from its state (a body's world pose), as it worked it
-// out at that step's start, from the state before the step moved it on: one
-// step behind the joint state read beside it. A write lands in the field at
-// once, between steps, and the sim moves on from it at the next Step():
-// whatever the sim works out from it -- world poses, contacts, every
-// sensor's reading -- catches up then. Nothing checks a write is one the sim
-// can stand: a pose off a joint's freedoms, a body moved into another. A
-// write is an input to the run, like a command, so a run is only reproduced
-// if its writes are too.
+// One joint's value of one sim quantity S (state_quantities.hpp), read and
+// written in place from outside the sim. Found once (Simulation::State) and
+// kept; copies share the value, valid until the Simulation is destroyed or
+// re-Init()ed. A raw, unsynchronized view for debugging and logging: use it
+// only between Step()s, on the stepping thread; a truth sensor is the
+// synchronized way. StateHandle<const S> only reads, and a writable handle
+// converts to one.
+// Example: auto q = sim.State<quantity::JointPosition>({"arm", "elbow", 0});
 template <typename S>
   requires kReadableV<std::remove_const_t<S>>
 class StateHandle {
@@ -94,17 +77,31 @@ class StateHandle {
   // Whether this handle may write.
   static constexpr bool kWritable = !std::is_const_v<S>;
 
-  // The read-only handle on the same value.
+  // The read-only handle on a writable handle's value.
+  //
+  // Other: the writable handle's quantity.
+  // writable: the handle.
+  // Example: StateHandle<const quantity::JointPosition> view(q);
   template <typename Other>
     requires(!kWritable && std::same_as<const Other, S> &&
              !std::is_const_v<Other>)
   explicit StateHandle(const StateHandle<Other>& writable)
       : view_(writable.view_), row_(writable.row_) {}
 
-  // The value, as the last Step() left it.
+  // The value as the last Step() left it. A value the sim works out each tick
+  // (a world pose) is as of that step's start: one step behind the joint state
+  // read beside it.
+  //
+  // Returns: the value.
+  // Example: Transform<float> pose = q.Read();
   Value Read() const { return view_.template Load<kField, Shape>(row_); }
 
-  // Replaces the value, from the next Step() on.
+  // Replaces the value at once; the sim moves on from it at the next Step(),
+  // when what it derives (poses, contacts, readings) catches up. Nothing checks
+  // the sim can stand it, and a run reproduces only if its writes do.
+  //
+  // value: the new value.
+  // Example: q.Write(Transform<float>::Identity());
   void Write(const Value& value) const
     requires kWritable
   {
@@ -119,17 +116,28 @@ class StateHandle {
     requires kReadableV<std::remove_const_t<T>>
   friend class StateHandle;
 
-  // The handle on row `row` of S's field: a joint's row, from the sim's
-  // per-joint layout.
+  // The handle on row `row` of S's field, a joint's row from the sim's
+  // per-joint layout. Only Simulation::State makes one.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // row: the joint's row.
+  // Returns: the handle.
+  // Example: return StateHandle::At(context, row);
   template <engine::context::SimContextLike SimStateT>
   static StateHandle At(const SimStateT& sim_state, std::size_t row) {
     return StateHandle(sim_state.template ViewFor<Source>(), row);
   }
 
+  // A handle on `row` of the field `view` holds.
+  //
+  // view: the field's Algorithm's View.
+  // row: the joint's row.
+  // Example: StateHandle(view, row)
   StateHandle(View view, std::size_t row) : view_(std::move(view)), row_(row) {}
 
-  View view_;
-  std::size_t row_;
+  View view_;        // the field's Algorithm's View
+  std::size_t row_;  // the joint's row
 };
 
 }  // namespace achilles::interface

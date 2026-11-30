@@ -17,8 +17,7 @@
 namespace achilles::domain::error {
 
 // Drag proportional to the rate.
-// Example: auto v = ViscousFriction::Apply(params, state, rng, dt, rate,
-// value);
+// Example: auto v = ViscousFriction::Apply(params, state, rng, dt, rate, v0);
 struct ViscousFriction {
   // Its settings; the default is off.
   // Example: ViscousFriction::Params{.coefficient = 0.01F}

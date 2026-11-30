@@ -37,6 +37,8 @@ namespace {
 // An Instance's model matrix then rgb, as SolidMesh uploads them.
 static_assert(SolidMesh::kInstanceFloats == 16 + 3);
 
+// Places each instance's mesh by its model matrix, passing its world normal,
+// its color and its depth along the view axis to the fragment stage.
 constexpr std::string_view kVertexSource = R"(#version 330 core
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec3 a_normal;
@@ -75,18 +77,29 @@ void main() {
 )";
 
 // An EGL display and the OpenGL 3.3 core context made on it.
+// Example: Opened opened; if (auto why = OpenHeadless(&opened)) { ... }
 struct Opened {
-  EGLDisplay display = EGL_NO_DISPLAY;
-  EGLContext context = EGL_NO_CONTEXT;
+  EGLDisplay display = EGL_NO_DISPLAY;  // the display it's on
+  EGLContext context = EGL_NO_CONTEXT;  // the context
 };
 
+// An EGL extension function, by name.
+//
+// Fn: its function pointer type.
+// name: its EGL name.
+// Returns: the function, or nullptr when EGL lacks it.
+// Example: auto fn = LoadEgl<PFNEGLQUERYDEVICESEXTPROC>("eglQueryDevicesEXT");
 template <typename Fn>
 Fn LoadEgl(const char* name) {
   auto* proc = eglGetProcAddress(name);
   return proc == nullptr ? nullptr : std::bit_cast<Fn>(proc);
 }
 
-// An OpenGL 3.3 core context on `display`, or EGL_NO_CONTEXT.
+// An OpenGL 3.3 core context on `display`.
+//
+// display: an EGL display, not yet initialized.
+// Returns: the context, or EGL_NO_CONTEXT.
+// Example: EGLContext context = CreateContext(display);
 EGLContext CreateContext(EGLDisplay display) {
   EGLint major = 0;
   EGLint minor = 0;
@@ -114,9 +127,12 @@ EGLContext CreateContext(EGLDisplay display) {
   return context;
 }
 
-// The headless context: the first device that makes one, else Mesa's
+// Opens the headless context: the first device that makes one, else Mesa's
 // surfaceless platform.
-// Opens a headless context into `out`, or says why none could be made.
+//
+// out: (out) the display and context, when one opens.
+// Returns: why none could be made, or std::nullopt.
+// Example: if (auto why = OpenHeadless(&opened)) { return why; }
 std::optional<std::string> OpenHeadless(Opened* out) {
   auto get_platform_display =
       LoadEgl<PFNEGLGETPLATFORMDISPLAYEXTPROC>("eglGetPlatformDisplayEXT");
@@ -161,23 +177,32 @@ std::optional<std::string> OpenHeadless(Opened* out) {
          "context.";
 }
 
-// Owns the EGL display and context, and makes the context current --
-// constructed before, and so destroyed after, every GL object of Gpu's.
+// Owns the EGL display and context, and makes the context current. Made
+// before, so destroyed after, every GL object of Gpu's.
+// Example: HeadlessContext context(opened); context.MakeCurrent();
 class HeadlessContext {
  public:
+  // Takes the opened context and makes it current.
+  //
+  // opened: the display and context.
+  // Example: HeadlessContext context(opened);
   explicit HeadlessContext(const Opened& opened)
       : display_(opened.display), context_(opened.context) {
     MakeCurrent();
   }
 
-  // Never destroyed: it lives with Gpu, for the process (see Gpu::Get).
+  // Never destroyed: it lives with Gpu, for the process (Gpu::Get).
   ~HeadlessContext() = default;
   HeadlessContext(const HeadlessContext&) = delete;
   HeadlessContext& operator=(const HeadlessContext&) = delete;
   HeadlessContext(HeadlessContext&&) = delete;
   HeadlessContext& operator=(HeadlessContext&&) = delete;
 
-  // Current already (the usual case: one sim stepping) costs one query.
+  // Makes the context current on this thread; one query when it already is,
+  // the usual case of one sim stepping.
+  //
+  // Requires: eglMakeCurrent succeeds.
+  // Example: context_.MakeCurrent();
   void MakeCurrent() const {
     if (eglGetCurrentContext() == context_) {
       return;
@@ -189,57 +214,79 @@ class HeadlessContext {
   }
 
  private:
-  EGLDisplay display_ = EGL_NO_DISPLAY;
-  EGLContext context_ = EGL_NO_CONTEXT;
+  EGLDisplay display_ = EGL_NO_DISPLAY;  // the display it's on
+  EGLContext context_ = EGL_NO_CONTEXT;  // the context
 };
 
-// One image size's framebuffer: lit color, depth along the view axis, and
-// the depth buffer the draw tests against. Shared by every camera of that
-// size -- each copies its image out into its own pixel buffers right
-// after drawing.
+// One image size's framebuffer: lit color, depth along the view axis, and the
+// depth buffer the draw tests against. Shared by every camera of that size,
+// each copying its image out right after drawing.
+// Example: const Target& target = TargetFor(width, height);
 struct Target {
-  GLuint framebuffer = 0;
-  GLuint color = 0;
-  GLuint depth = 0;
-  GLuint depth_buffer = 0;
+  GLuint framebuffer = 0;   // the framebuffer
+  GLuint color = 0;         // lit color texture, attachment 0
+  GLuint depth = 0;         // view-axis depth texture, attachment 1, m
+  GLuint depth_buffer = 0;  // the depth test's renderbuffer
 };
 
-// One camera's readback: two pairs of pixel pack buffers (rgb and depth),
-// alternated render to render, so the previous render's pixels can be
-// copied out while this one's are still on their way.
+// One camera's readback: two pairs of pixel pack buffers, rgb and depth,
+// alternated render to render, so the previous render's pixels can be copied
+// out while this one's are on their way.
+// Example: Readbacks& readbacks = ReadbacksFor(key);
 struct Readbacks {
-  std::array<GLuint, 2> rgb{};
-  std::array<GLuint, 2> depth{};
-  std::array<std::uint32_t, 2> width{};
-  std::array<std::uint32_t, 2> height{};
-  int last = -1;
-  int previous = -1;
-  std::uint64_t last_used = 0;
+  std::array<GLuint, 2> rgb{};            // color pack buffers
+  std::array<GLuint, 2> depth{};          // depth pack buffers
+  std::array<std::uint32_t, 2> width{};   // each slot's image width, px
+  std::array<std::uint32_t, 2> height{};  // each slot's image height, px
+  int last = -1;                          // the last render's slot, or -1
+  int previous = -1;                      // the one before's, or -1
+  std::uint64_t last_used = 0;            // the render it was last used in
 };
 
+// The camera sensors' GPU: one context, shader, mesh cache, render targets
+// and readbacks, made on first use and never destroyed, since tearing GL down
+// during static destruction risks a crash for nothing gained.
+// Example: Gpu::Get().Render(key, view, meshes, instances);
 class Gpu {
  public:
-  // Made on first use and never destroyed: it lives for the process, and
-  // tearing GL down during static destruction -- after whatever else has
-  // already gone -- is a crash waiting to happen for nothing gained.
-  // Use Get(): public only for it to make the one Gpu with.
+  // The one Gpu, on an opened context. Public only for Start() to make it; use
+  // Get().
+  //
+  // opened: the display and context.
+  // Example: Gpu::Current() = std::make_unique<Gpu>(opened).release();
   explicit Gpu(const Opened& opened)
       : context_(opened), shader_(kVertexSource, kFragmentSource) {}
 
-  // The one Gpu, once Start() has made it; never destroyed (see above).
+  // The one Gpu, once Start() has made it.
+  //
+  // Returns: a reference to the pointer; null before.
+  // Example: Gpu::Current() = gpu;
   static Gpu*& Current() {
     static Gpu* gpu = nullptr;
     return gpu;
   }
 
-  // Requires: WhyUnavailable() is empty, which Simulation::Init checks for
-  // any scene with a camera. The first call starts the GPU if nothing has.
+  // The one Gpu; the first call starts it if nothing has.
+  //
+  // Returns: the Gpu.
+  // Requires: WhyUnavailable() is empty, as Simulation::Init checks for any
+  // scene with a camera.
+  // Example: Gpu::Get().Readback(key, true, rgb, depth);
   static Gpu& Get() {
     [[maybe_unused]] const std::optional<std::string> why = WhyUnavailable();
     assert(!why.has_value() && "achilles camera GPU: used while unavailable.");
     return *Current();
   }
 
+  // gl::Render's work (gpu.hpp): draws `instances` from `view` into the
+  // image size's target and starts copying it into the camera's next readback.
+  //
+  // key: the camera's key.
+  // view: the camera's pose, projection and image size.
+  // meshes: every mesh the instances name.
+  // instances: what to draw.
+  // Requires: every instance names a mesh in `meshes`.
+  // Example: Render(key, view, meshes, instances);
   void Render(
       std::uint64_t key,
       const CameraView& view,
@@ -316,6 +363,15 @@ class Gpu {
     readbacks.last = slot;
   }
 
+  // gl::Readback's work (gpu.hpp): copies a camera's last or previous render
+  // out, flipped to start at the top row.
+  //
+  // key: the camera's key.
+  // pipelined: the previous render, rather than the last.
+  // rgb: (out) the color image, width * height * 3 bytes.
+  // depth: (out) the depth image, width * height floats, in m.
+  // Returns: false when there's no such render, or its size differs.
+  // Example: bool ok = Readback(key, true, rgb, depth);
   bool Readback(
       std::uint64_t key,
       bool pipelined,
@@ -352,6 +408,10 @@ class Gpu {
   static constexpr std::uint64_t kStaleAfter = 4096;
 
   // `data`'s mesh on the GPU, uploaded the first time it's drawn.
+  //
+  // data: the mesh, keyed by its vertices' address.
+  // Returns: the uploaded mesh.
+  // Example: MeshFor(meshes[i]).Draw();
   SolidMesh& MeshFor(const MeshData& data) {
     auto found = meshes_.find(data.vertices.data());
     if (found == meshes_.end()) {
@@ -365,6 +425,13 @@ class Gpu {
     return found->second;
   }
 
+  // The render target for one image size, made the first time it's asked for.
+  //
+  // width: in pixels.
+  // height: in pixels.
+  // Returns: the target.
+  // Requires: the framebuffer is complete.
+  // Example: const Target& target = TargetFor(view.width, view.height);
   const Target& TargetFor(std::uint32_t width, std::uint32_t height) {
     auto [found, made] = targets_.try_emplace({width, height});
     Target& target = found->second;
@@ -423,6 +490,12 @@ class Gpu {
     return target;
   }
 
+  // A camera's readbacks, made the first time; counts the render and, every
+  // kStaleAfter renders, frees the stale ones.
+  //
+  // key: the camera's key.
+  // Returns: its readbacks.
+  // Example: Readbacks& readbacks = ReadbacksFor(key);
   Readbacks& ReadbacksFor(std::uint64_t key) {
     ++renders_;
     if (renders_ % kStaleAfter == 0) {
@@ -438,6 +511,9 @@ class Gpu {
     return readbacks;
   }
 
+  // Frees every camera's readbacks not rendered into for kStaleAfter renders.
+  //
+  // Example: FreeStale();
   void FreeStale() {
     for (auto it = readbacks_.begin(); it != readbacks_.end();) {
       if (renders_ - it->second.last_used > kStaleAfter) {
@@ -450,7 +526,11 @@ class Gpu {
     }
   }
 
-  // Gives a pixel pack buffer room for `bytes` (contents undefined).
+  // Gives a pixel pack buffer room for `bytes`, contents undefined.
+  //
+  // buffer: the buffer.
+  // bytes: its new size.
+  // Example: SizeBuffer(readbacks.rgb[slot], pixels * 3);
   static void SizeBuffer(GLuint buffer, std::size_t bytes) {
     gl::g_functions.bind_buffer(gl::kPixelPackBuffer, buffer);
     gl::g_functions.buffer_data(
@@ -461,8 +541,16 @@ class Gpu {
     );
   }
 
-  // Copies a pixel pack buffer's rows into `out`, flipped: GL reads the
-  // bottom row first, an image starts at its top.
+  // Copies a pixel pack buffer's rows into `out`, flipped: GL reads the bottom
+  // row first, an image starts at its top.
+  //
+  // T: the pixel value type.
+  // buffer: the buffer.
+  // row_values: values per row.
+  // rows: the row count.
+  // out: (out) the image, row_values * rows values.
+  // Requires: the buffer maps.
+  // Example: CopyRows(readbacks.depth[index], width, height, depth);
   template <typename T>
   static void CopyRows(
       GLuint buffer, std::size_t row_values, std::size_t rows, std::span<T> out
@@ -492,18 +580,22 @@ class Gpu {
     gl::g_functions.bind_buffer(gl::kPixelPackBuffer, 0);
   }
 
-  HeadlessContext context_;
-  Shader shader_;
+  HeadlessContext context_;  // first, so destroyed last
+  Shader shader_;            // the lit, depth-writing shader
+  // Every uploaded mesh, keyed by its vertices' address.
   std::unordered_map<const float*, SolidMesh> meshes_;
   // Reused draw to draw, so packing allocates only as a scene grows.
   std::vector<std::vector<float>> batches_;
+  // One render target per image size.
   std::map<std::pair<std::uint32_t, std::uint32_t>, Target> targets_;
-  std::unordered_map<std::uint64_t, Readbacks> readbacks_;
-  std::uint64_t renders_ = 0;
+  std::unordered_map<std::uint64_t, Readbacks> readbacks_;  // by camera key
+  std::uint64_t renders_ = 0;  // renders so far, for staleness
 };
 
-// Opens the context, makes it current and loads OpenGL, then makes the Gpu;
-// says why, at the first step that fails.
+// Opens the context, makes it current, loads OpenGL, then makes the Gpu.
+//
+// Returns: why, at the first step that fails, or std::nullopt.
+// Example: static const std::optional<std::string> kWhy = Start();
 std::optional<std::string> Start() {
   Opened opened;
   if (std::optional<std::string> why = OpenHeadless(&opened)) {

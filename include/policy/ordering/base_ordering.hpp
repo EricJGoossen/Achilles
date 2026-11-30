@@ -21,8 +21,7 @@ using domain::archetype::Archetype;
 // One archetype's own local joint ordering, with what Consolidate needs to
 // place and wire up its block: TopologicalOrdering's sorted, LinearOrdering's
 // the identity.
-// Example: LocalOrder{order, archetype.root_parents,
-// archetype.is_root_archetype}
+// Example: LocalOrder{order, a.root_parents, a.is_root_archetype}
 struct LocalOrder {
   // Local joint -> sorted local position, dense over [0, k), shared by every
   // instance, so Consolidate can interleave them.

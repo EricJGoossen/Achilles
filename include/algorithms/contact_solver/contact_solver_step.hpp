@@ -26,27 +26,37 @@
 
 namespace achilles::algorithms::contact_solver {
 
+// Root to leaves, one lane group at a time.
 using ForwardBatched = policy::traversal::
     TreeTraversal<policy::traversal::Direction::kForward, kLanes>;
+// Leaves to root, one lane group at a time.
 using BackwardBatched = policy::traversal::
     TreeTraversal<policy::traversal::Direction::kBackward, kLanes>;
+// Every row, forward, kLanes at a time.
 using LinearBatched = policy::traversal::
     LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
+// Every lane group of pairs, forward.
 using PairBatched = policy::traversal::
     PairTraversal<policy::traversal::Direction::kForward, kLanes>;
+// Once, over the solver's sim-wide scalars.
 using Global = policy::traversal::GlobalTraversal;
 
-// Every solver Step: one engine::op_invoker::Step over the ContactSolverView,
-// the TopologicalOrdering topology and CollisionPairs'
-// (row_sets/collision_pairs.hpp), of whatever Ops Derived::MakeOps returns --
-// tree, linear, pair and global passes alike: the body passes walk the first,
-// the pair passes the second. The Steps below are the solver's own stages; how
-// often each runs is the tick's step list (algorithms/step_lists.hpp), never a
-// loop in here.
+// Every solver Step: one op_invoker::Step over the ContactSolverView, the
+// TopologicalOrdering topology (body passes) and CollisionPairs' (pair
+// passes), running whatever Ops Derived::MakeOps returns. How often each
+// stage runs is the tick's list (step_lists.hpp), never a loop in here.
+// Example: struct FinishStep : SolverStep<FinishStep> { /* MakeOps */ };
 template <typename Derived>
 struct SolverStep {
   using FieldEnum = ContactSolverField;
 
+  // Runs Derived's Ops.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: the sim's config.
+  // dt: the tick's length, in s.
+  // Example: SetupStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
@@ -64,10 +74,14 @@ struct SolverStep {
 
 using engine::op_invoker::OpWalk;
 
-// Once per sim, after an ABAStep at the initial pose (mj_setConst's
-// setInertia0): every body's inverse inertia, body_invweight0 and
-// dof_invweight0.
+// Once per sim, after ABA at the initial pose (mj_setConst's setInertia0):
+// every body's inverse inertia, body_invweight0 and dof_invweight0.
+// Example: InvWeightStep::Step(sim_state, config, dt);
 struct InvWeightStep : SolverStep<InvWeightStep> {
+  // The stage's passes.
+  //
+  // Returns: Ops holding ComputeInverseInertiaOp.
+  // Example: auto ops = InvWeightStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<ComputeInverseInertiaOp, ForwardBatched>>{
@@ -78,11 +92,15 @@ struct InvWeightStep : SolverStep<InvWeightStep> {
 
 // Starts a tick's solve, after the collision pipeline: qacc = qacc_smooth,
 // every contact and limit row's aref, D and residual, and the warmstart
-// choice -- the cost
-// at the previous tick's qacc against the cost at qacc_smooth, along
-// search = qacc_warm - qacc_smooth, for the UpdateStep that follows to step
-// to.
+// choice: the cost at last tick's qacc against the cost at qacc_smooth, along
+// search = qacc_warm - qacc_smooth, for the following UpdateStep to step to.
+// Example: SetupStep::Step(sim_state, config, dt);
 struct SetupStep : SolverStep<SetupStep> {
+  // The stage's passes.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding every setup pass.
+  // Example: auto ops = SetupStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
     return engine::op_invoker::Ops<
         OpWalk<BeginSolveOp, LinearBatched>,
@@ -119,7 +137,12 @@ struct SetupStep : SolverStep<SetupStep> {
 
 // The search direction's M search and J search, and the Gauss half of the
 // line search's quadratic, then a fresh line search from alpha = 0.
+// Example: DirectionStep::Step(sim_state, config, dt);
 struct DirectionStep : SolverStep<DirectionStep> {
+  // The stage's passes.
+  //
+  // Returns: Ops holding every direction pass.
+  // Example: auto ops = DirectionStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<
@@ -142,7 +165,12 @@ struct DirectionStep : SolverStep<DirectionStep> {
 
 // One Newton step of the line search: the rows' slope and curvature at the
 // current alpha, then alpha's update.
+// Example: LineSearchStep::Step(sim_state, config, dt);
 struct LineSearchStep : SolverStep<LineSearchStep> {
+  // The stage's passes.
+  //
+  // Returns: Ops holding the line-search passes.
+  // Example: auto ops = LineSearchStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<LineSearchRowsOp, PairBatched>,
@@ -153,13 +181,15 @@ struct LineSearchStep : SolverStep<LineSearchStep> {
   }
 };
 
-// Steps qacc (and, with it, every body's acceleration) to alpha, then
-// everything the next direction needs: each
-// contact row's force and the wrench it puts on both bodies, J^T f of
-// those, then each limit row's force added onto it, the gradient,
-// M^-1 of it, and the conjugate direction (steepest descent right after
-// SetupStep).
+// Steps qacc, and every body's acceleration, to alpha, then what the next
+// direction needs: each row's force and J^T f, the gradient, M^-1 of it, and
+// the conjugate direction (steepest descent right after SetupStep).
+// Example: UpdateStep::Step(sim_state, config, dt);
 struct UpdateStep : SolverStep<UpdateStep> {
+  // The stage's passes.
+  //
+  // Returns: Ops holding every update pass.
+  // Example: auto ops = UpdateStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
         OpWalk<StepJointOp, LinearBatched>,
@@ -189,7 +219,12 @@ struct UpdateStep : SolverStep<UpdateStep> {
 };
 
 // Hands the constrained qacc back to ABA's qdd.
+// Example: FinishStep::Step(sim_state, config, dt);
 struct FinishStep : SolverStep<FinishStep> {
+  // The stage's passes.
+  //
+  // Returns: Ops holding FinishSolveOp.
+  // Example: auto ops = FinishStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<OpWalk<FinishSolveOp, LinearBatched>>{
         FinishSolveOp{}

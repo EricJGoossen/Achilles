@@ -14,8 +14,7 @@ namespace achilles::domain::math {
 
 // N bits in one StorageT, per lane: which of a joint's N subspace columns are
 // active, for one row or a batch of rows. Bits past N are always zero.
-// Example: ActivationMask<std::int32_t, 6> mask(true, false, true, false,
-// false, false);
+// Example: ActivationMask<std::int32_t, 3> mask(true, false, true);
 template <util::StorageLike StorageT, std::size_t N>
   requires(N > 0 && N <= sizeof(util::StorageLaneT<StorageT>) * 8)
 class ActivationMask {
@@ -46,8 +45,7 @@ class ActivationMask {
   // Sets bit i where values[i] is true.
   //
   // values: one per bit.
-  // Example: ActivationMask<std::int32_t, 3> mask(std::array{true, false,
-  // true});
+  // Example: ActivationMask<std::int32_t, 2> mask(std::array{true, false});
   constexpr explicit ActivationMask(std::array<bool, N> values) : m_(0) {
     for (std::size_t i = 0; i < N; i++) {
       m_ |= static_cast<StorageT>(values[i]) << i;

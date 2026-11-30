@@ -54,8 +54,7 @@ using SignaturesOf = Signatures<S, typename S::InputList>;
 
 // The exact type a scanning kind's Observe must have, given its own and its
 // scene's inputs.
-// Example: static_cast<typename SceneSignatures<S, In,
-// Scene>::ObserveFn>(&S::Observe)
+// Example: static_cast<SceneSignatures<S, In, Scene>::ObserveFn>(&S::Observe)
 template <typename S, typename InputList, typename SceneList>
 struct SceneSignatures;
 

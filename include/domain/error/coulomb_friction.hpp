@@ -19,8 +19,7 @@ namespace achilles::domain::error {
 
 // Drag of a constant size against the motion, smoothed through zero rate so
 // the step it would take at rest doesn't chatter an explicit integrator.
-// Example: auto v = CoulombFriction::Apply(params, state, rng, dt, rate,
-// value);
+// Example: auto v = CoulombFriction::Apply(params, state, rng, dt, rate, v0);
 struct CoulombFriction {
   // Its settings; the default is off.
   // Example: CoulombFriction::Params{.level = 0.05F}

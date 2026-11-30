@@ -58,8 +58,7 @@ namespace detail {
 
 // Builds one Algorithm's View, recovering EnumT and Traits from
 // Algorithm<EnumT, Traits> by partial specialization.
-// Example: auto view = AlgorithmBuilder<ABAAlgorithm>::Carve(arena, slots,
-// ...);
+// Example: auto view = AlgorithmBuilder<ABAAlgorithm>::Carve(arena, ...);
 template <typename AlgorithmT>
 struct AlgorithmBuilder;
 
@@ -231,8 +230,7 @@ struct AlgorithmBuilder<engine::Algorithm<EnumT, Traits>> {
   // archetypes: the loaded archetypes.
   // parities: every buffer group's parity.
   // Returns: the View.
-  // Example: AlgorithmBuilder<A>::Carve(arena, slots, plans, archetypes,
-  // parities)
+  // Example: AlgorithmBuilder<A>::Carve(arena, slots, plans, set, parities)
   template <typename ParityTuple>
   static View Carve(
       memory::Arena& arena,

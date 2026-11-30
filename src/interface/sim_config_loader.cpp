@@ -25,19 +25,15 @@ using algorithms::Transform;
 using algorithms::Vector3;
 using algorithms::Velocity;
 
-// Falls back wholesale, not component-by-component, if `node` isn't a
-// plain N-element numeric sequence -- SimConfig's fields are small,
-// all-or-nothing vectors/quaternions, so a partially-specified one is
-// treated the same as an absent one. Keeps this loader flat: no recursion,
-// just one fixed-size pass per field.
+// Reads a plain N-number sequence, all or nothing: a partly given vector is
+// treated as absent. Checks IsDefined() first, since any other query on a
+// missing key's node throws YAML::InvalidNode rather than answering no.
 //
-// IsDefined() must be checked before anything else: a Node produced by
-// indexing a missing map key (e.g. node["rotation"] when "rotation" isn't
-// present) reports IsDefined() == false safely, but calling almost any
-// other query on it -- IsSequence(), size(), even operator[] again --
-// throws YAML::InvalidNode instead of just answering "no". Since every
-// field in this file is optional, that would turn "the user only wrote
-// some of it" into a crash instead of a per-field fallback.
+// N: the count.
+// node: the node, possibly a missing key's.
+// out: (out) the numbers, when it succeeds.
+// Returns: whether node is exactly N numbers.
+// Example: if (!TryParseFloats(node, v)) { WarnMalformed(key, "three"); }
 template <std::size_t N>
 bool TryParseFloats(const YAML::Node& node, std::array<float, N>& out) {
   if (!node.IsDefined() || !node.IsSequence() || node.size() != N) {
@@ -52,12 +48,23 @@ bool TryParseFloats(const YAML::Node& node, std::array<float, N>& out) {
 }
 
 // Warns that setting `key` was given but malformed, so its default stands.
+//
+// key: the setting's dotted name.
+// expected: what it should be, e.g. "three numbers".
+// Example: WarnMalformed("base_velocity.linear", "three numbers");
 void WarnMalformed(const std::string& key, const char* expected) {
   util::Warning(("sim config: '" + key + "' isn't " + expected +
                  "; using its default")
                     .c_str());
 }
 
+// A three-number setting, or its fallback.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for the warning.
+// Returns: the vector, or fallback, with a warning if malformed.
+// Example: ParseVector3(node["linear"], fallback.Linear(), key + ".linear")
 Vector3 ParseVector3(
     const YAML::Node& node, const Vector3& fallback, const std::string& key
 ) {
@@ -72,6 +79,13 @@ Vector3 ParseVector3(
   return {BatchOperationT(v[0]), BatchOperationT(v[1]), BatchOperationT(v[2])};
 }
 
+// A [w, x, y, z] setting, or its fallback.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for the warning.
+// Returns: the quaternion, or fallback, with a warning if malformed.
+// Example: ParseQuaternion(node["rotation"], fallback.Rotation(), key)
 Quaternion ParseQuaternion(
     const YAML::Node& node, const Quaternion& fallback, const std::string& key
 ) {
@@ -91,12 +105,14 @@ Quaternion ParseQuaternion(
   };
 }
 
-// Guards IsDefined() before indexing `node` at all -- unlike TryParseFloats
-// above (which only ever reads a node it was handed), this one calls
-// node["translation"]/node["rotation"] itself. Indexing into a node that's
-// already invalid (e.g. world_base_transform absent entirely, so `node`
-// itself came from a failed lookup one level up) throws immediately at the
-// `[]` call, before TryParseFloats ever gets a chance to say no.
+// A {translation, rotation} setting, or its fallback. Checks IsDefined()
+// before indexing `node`, since indexing a missing key's node throws at once.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for warnings.
+// Returns: the transform, each part its fallback where malformed.
+// Example: ParseTransform(node, fallback, "world_base_transform")
 Transform ParseTransform(
     const YAML::Node& node, const Transform& fallback, const std::string& key
 ) {
@@ -115,6 +131,13 @@ Transform ParseTransform(
   };
 }
 
+// An {angular, linear} velocity setting, or its fallback.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for warnings.
+// Returns: the velocity, each part its fallback where malformed.
+// Example: ParseVelocity(root["base_velocity"], d, "base_velocity")
 Velocity ParseVelocity(
     const YAML::Node& node, const Velocity& fallback, const std::string& key
 ) {
@@ -131,6 +154,13 @@ Velocity ParseVelocity(
   };
 }
 
+// An {angular, linear} acceleration setting, or its fallback.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for warnings.
+// Returns: the acceleration, each part its fallback where malformed.
+// Example: ParseAcceleration(root["base_acceleration"], d, "base_acceleration")
 Acceleration ParseAcceleration(
     const YAML::Node& node, const Acceleration& fallback, const std::string& key
 ) {

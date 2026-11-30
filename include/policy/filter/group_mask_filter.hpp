@@ -24,8 +24,7 @@ concept GroupMaskFieldsLike = requires {
 // A PairOrdering filter, Bullet-style: two rows pair when each one's group
 // intersects the other's mask. Every instance shares its archetype's values,
 // so instance 0's stand for all; a joint given no group pairs with nothing.
-// Example: using Pairs = PairOrdering<TopologicalOrdering,
-// GroupMaskFilter<Tags>>;
+// Example: using Pairs = PairOrdering<Topological, GroupMaskFilter<Tags>>;
 template <GroupMaskFieldsLike Fields>
 struct GroupMaskFilter {
   // One row's key: its group and mask bits.

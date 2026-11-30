@@ -18,9 +18,14 @@
 
 namespace achilles::examples {
 
-// A FlyCamera for `camera`, as Simulation::Attachments() lists it: flying the
-// joint it's attached to, along the world's up. Its joint should carry
-// nothing but the camera (each example's camera_mount).
+// A FlyCamera for `camera`, flying the joint it's attached to along the
+// world's up. Its joint should carry nothing but the camera (each example's
+// camera_mount).
+//
+// sim: the sim.
+// camera: the camera, as Simulation::Attachments() lists it.
+// Returns: the controller.
+// Example: renderer.Control(window, FlyCameraFor(sim, camera));
 inline display::FlyCamera FlyCameraFor(
     const interface::Simulation& sim,
     const interface::NamedAttachment<domain::sensing::Camera>& camera
@@ -34,10 +39,18 @@ inline display::FlyCamera FlyCameraFor(
   };
 }
 
-// Opens a window titled `title` on camera `name`'s image (instance
-// `instance`), flown by its keys and mouse (display::FlyCamera): W/A/S/D to
-// move, E/Q up and down, Shift for faster, a drag to look around. Throws
-// std::invalid_argument if the scene has no such camera.
+// Opens a window titled `title` on a camera's image, flown by its keys and
+// mouse (display::FlyCamera): W/A/S/D to move, E/Q up and down, Shift for
+// faster, a drag to look around. Throws std::invalid_argument if the scene
+// has no such camera.
+//
+// renderer: the renderer.
+// sim: the sim.
+// name: the camera's name.
+// title: the window's title.
+// instance: which copy of the camera.
+// Returns: the window.
+// Example: AttachFlyingCamera(renderer, sim, "overhead_camera", "maze");
 inline display::WindowId AttachFlyingCamera(
     display::Renderer& renderer,
     const interface::Simulation& sim,

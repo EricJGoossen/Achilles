@@ -22,8 +22,7 @@ namespace achilles::policy::traversal {
 // pair topology after the bodies' rows, since it usually shares a Step with
 // passes over the bodies. Its Initialize runs even with no pairs, since it may
 // start a whole-sim reduction.
-// Example: OpWalk<SweptBoxOverlapOp, PairTraversal<Direction::kForward,
-// kLanes>>
+// Example: OpWalk<SweptBoxOverlapOp, PairTraversal<kForward, kLanes>>
 template <Direction Dir, size_t Stride>
 struct PairTraversal : BaseTraversal<Dir, Stride> {
   // The row walk it runs over the pairs.

@@ -34,88 +34,54 @@
 
 namespace achilles::algorithms::narrow_phase {
 
-// One per-pair slot's worth of each per-slot contact quantity: slot k is
-// row/column k.
+// A pair's signed distance per slot: slot k is row k.
 using ContactDistances = math::Matrix<MathematicalT, kSweptBoxContactSlots, 1>;
+// A pair's contact point per slot: slot k is column k.
 using ContactPoints = math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>;
 
-// The narrow phase: the second of the two collision Algorithms, run right
-// after the broad phase (broad_phase/broad_phase_data.hpp). For every pair
-// the broad phase left a candidate bit for in kBoundsOverlap, it computes
-// where and how deeply the two bodies' actual shapes touch -- the contact
-// geometry a contact solver consumes. Everything it reads besides that bit
-// is the broad phase's own data, through the same SharedAs slots
-// (shared_slots.hpp): each body's static sphere-swept box (inner half-
-// extents, radius, margin) and the world pose the broad phase already
-// composed for it, kWorldShapePose. Nothing is copied between the two.
-//
-// Dense and masked, like the broad phase's own pair test: the contact Op
-// runs over the same PairTraversal, so it computes every lane of every call,
-// and only kContactActive says which of those lanes are real contacts. No
-// lane ever branches on whether it's a candidate; a GPU grid over lane
-// groups of pairs does the same work in every thread.
-//
-// Up to kSweptBoxContactSlots contacts per pair, as three per-pair fields
-// -- one value per row of CollisionPairs (row_sets/collision_pairs.hpp), so
-// per pair, read a lane group of pairs at a time:
-//
-//   - kContactNormal: world unit vector from the source body toward the
-//     target body -- the direction pushing them apart moves the target. One
-//     per pair, shared by every slot, as in MuJoCo/MJX.
-//   - kContactDistance: per slot, the signed distance between the two
-//     shapes' surfaces there -- positive while separated, negative once
-//     interpenetrating, by the penetration depth.
-//   - kContactPoint: per slot, the world point midway between the two
-//     surfaces along the normal, i.e. where a contact force acts on both.
-//
-// and one per-group word, kContactActive (see ContactActiveMask): bit
-// (k * kLanes + t) set when lane t's pair was a broad-phase candidate and its
-// slot k is a real contact within the pair's margin, MuJoCo's
-// m_s + m_t -- a contact a solver should consider even though it may not
-// yet touch. Slots whose bit is clear still hold whatever the Op computed (or
-// the zero-fill) and mean nothing.
-//
-// More shape types later each bring their own contact Op per type pair
-// (sphere-swept box x mesh, ...), writing these same four fields: the solver
-// only ever reads contacts, never shapes, so nothing downstream changes per
-// type. Which Op handles which pair is settled by grouping pairs by type, as
-// MJX does, never by a per-lane branch.
+// The narrow phase's fields: the second collision Algorithm. For every pair
+// the broad phase marked in kBoundsOverlap, it computes where and how deeply
+// the shapes touch, up to kSweptBoxContactSlots contacts per pair, reading the
+// broad phase's shapes and world poses through shared slots. Dense and masked:
+// every lane is computed, and kContactActive says which are real. Another
+// shape type would bring its own Op writing these same outputs, chosen by
+// grouping pairs by type, as MJX does.
 enum class NarrowPhaseField : uint8_t {
   // --- Broad-phase inputs (shared, read-only here) ---
-  kWorldShapePose,    // x (the shape's frame, in the world)
-  kCollisionExtents,  // h (inner box half-extents, along the shape's axes)
-  kCollisionRadius,   // r (sweep radius around the inner box)
-  kCollisionMargin,   // m (contact margin)
+  kWorldShapePose,    // x: the shape's frame, in the world
+  kCollisionExtents,  // h: inner box half-extents, m, on the shape's axes
+  kCollisionRadius,   // r: sweep radius around the inner box, m
+  kCollisionMargin,   // m: contact margin, m
   kBoundsOverlap,     // per lane group of pairs, candidate bits
 
   // --- Narrow-phase outputs ---
-  kContactNormal,    // n (world, source -> target)
-  kContactDistance,  // d_k (signed surface distance, per slot)
-  kContactPoint,     // p_k (world, per slot)
+  kContactNormal,    // n: world unit vector, source -> target
+  kContactDistance,  // d_k: signed surface distance per slot, m
+  kContactPoint,     // p_k: world point per slot, m
   kContactActive,    // per lane group of pairs, (slot, lane) bits
 
   kCount
 };
 static_assert(engine::spec::FieldEnumLike<NarrowPhaseField>);
 
+// How each NarrowPhaseField is stored (the specializations below). Per-body
+// fields share the broad phase's TopologicalOrdering rows; per-pair ones are
+// ordered by CollisionPairs.
+// Example: NarrowPhaseFieldTraits<NarrowPhaseField::kContactActive>::Indexing
 template <NarrowPhaseField F>
 struct NarrowPhaseFieldTraits;
 
-// Every per-body NarrowPhaseField binds Ordering = TopologicalOrdering for
-// the same reason every BroadPhaseField does (see broad_phase_data.hpp): it
-// shares rows with the broad phase's own fields, so it has to share the
-// ordering that numbered them. The per-pair ones bind the pairs,
-// CollisionPairs (row_sets/collision_pairs.hpp).
+// x: the broad phase's kWorldShapePose block, composed there once per tick.
+// Example: auto x = view.Field<NarrowPhaseField::kWorldShapePose>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kWorldShapePose> {
-  // SharedAs = WorldShapePoseSlot so this is the broad phase's own
-  // kWorldShapePose block, composed there once per tick, not recomposed
-  // here per pair.
   using Assembler = TransformAssembler<ScalarOperationT>;
   using SharedAs = WorldShapePoseSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
 };
+// h: the broad phase's kCollisionExtents block.
+// Example: auto h = view.Field<NarrowPhaseField::kCollisionExtents>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionExtents> {
   using Assembler = Vector3Assembler<ScalarOperationT>;
@@ -124,6 +90,8 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionExtents> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_extents";
 };
+// r: the broad phase's kCollisionRadius block.
+// Example: auto r = view.Field<NarrowPhaseField::kCollisionRadius>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionRadius> {
   using Assembler = ScalarAssembler<ScalarOperationT>;
@@ -132,6 +100,8 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionRadius> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_radius";
 };
+// m: the broad phase's kCollisionMargin block.
+// Example: auto m = view.Field<NarrowPhaseField::kCollisionMargin>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionMargin> {
   using Assembler = ScalarAssembler<ScalarOperationT>;
@@ -140,16 +110,19 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionMargin> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_margin";
 };
+// The broad phase's candidate bits, read-only here.
+// Example: auto candidate = view.Field<NarrowPhaseField::kBoundsOverlap>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kBoundsOverlap> {
-  // SharedAs = BoundsOverlapSlot so this is the broad phase's own result,
-  // read-only here.
   using Assembler = ActivationMaskAssembler<kLanes>;
   using SharedAs = BoundsOverlapSlot;
   using Ordering = row_sets::CollisionPairs;
   using Indexing = policy::indexing::GroupIndexing<kLanes>;
   using Layout = policy::layout::PlanarLayout;
 };
+// Each slot's signed surface distance: positive while separated, negative by
+// the penetration depth. Shared with the contact solver.
+// Example: auto d = view.Field<NarrowPhaseField::kContactDistance>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactDistance> {
   using Assembler = MatrixAssembler<ScalarOperationT, kSweptBoxContactSlots, 1>;
@@ -157,6 +130,9 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactDistance> {
   using Ordering = row_sets::CollisionPairs;
   using Layout = policy::layout::PlanarLayout;
 };
+// The pair's world unit normal, source toward target: the direction pushing
+// them apart moves the target. One per pair, shared by every slot, as in MJX.
+// Example: auto n = view.Field<NarrowPhaseField::kContactNormal>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactNormal> {
   using Assembler = Vector3Assembler<ScalarOperationT>;
@@ -164,6 +140,9 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactNormal> {
   using Ordering = row_sets::CollisionPairs;
   using Layout = policy::layout::PlanarLayout;
 };
+// Each slot's world point midway between the surfaces along the normal, where
+// the contact force acts on both.
+// Example: auto p = view.Field<NarrowPhaseField::kContactPoint>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactPoint> {
   using Assembler = MatrixAssembler<ScalarOperationT, 3, kSweptBoxContactSlots>;
@@ -171,6 +150,10 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactPoint> {
   using Ordering = row_sets::CollisionPairs;
   using Layout = policy::layout::PlanarLayout;
 };
+// One word per lane group of pairs (ContactActiveMask): bit k * kLanes + t set
+// when lane t's pair was a candidate and slot k is a real contact within the
+// pair's margin. Clear slots mean nothing.
+// Example: auto active = view.Field<NarrowPhaseField::kContactActive>();
 template <>
 struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactActive> {
   using Assembler = ActivationMaskAssembler<kLanes * kSweptBoxContactSlots>;
@@ -182,13 +165,16 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kContactActive> {
 static_assert(engine::spec::
                   FieldTraitsLike<NarrowPhaseField, NarrowPhaseFieldTraits>);
 
+// The narrow phase's View.
 using NarrowPhaseView =
     engine::view::ViewFactory<NarrowPhaseField, NarrowPhaseFieldTraits>;
 static_assert(engine::spec::ViewLike<NarrowPhaseView, NarrowPhaseField>);
 
+// The topology the narrow phase's body rows follow.
 using NarrowPhaseTopology = domain::topology::JointTopology;
 static_assert(domain::topology::TopologyLike<NarrowPhaseTopology>);
 
+// The narrow phase, as hosted (registry.hpp).
 using NarrowPhaseAlgorithm =
     engine::Algorithm<NarrowPhaseField, NarrowPhaseFieldTraits>;
 static_assert(engine::AlgorithmLike<NarrowPhaseAlgorithm>);

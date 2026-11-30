@@ -49,8 +49,7 @@ class ArchetypeSet {
   // archetype: the archetype.
   // field_name: the field's kName.
   // Returns: the field, or null if it has none by that name.
-  // Example: if (auto* f = ArchetypeSet::FindField(a, "joint_velocity")) { ...
-  // }
+  // Example: auto* f = ArchetypeSet::FindField(a, "joint_velocity");
   static const layout::JointField* FindField(
       const Archetype& archetype, std::string_view field_name
   ) {
@@ -214,8 +213,7 @@ class ArchetypeSet {
   // layout: the joint ordering's layout.
   // Returns: the joint's row.
   // Requires: WhyInvalid(name, instance, list) is empty.
-  // Example: std::size_t row = set.AttachmentRow("gyro", 0, "gyroscope",
-  // layout);
+  // Example: std::size_t row = set.AttachmentRow("gyro", 0, kind, layout);
   template <typename Layout>
   std::size_t AttachmentRow(
       std::string_view name,
@@ -261,8 +259,7 @@ class ArchetypeSet {
   // Fn: callable as fn(field, first_instance, instance_count, joint_count).
   // field_name: the field's kName.
   // fn: called once per such archetype, with its first instance's global index.
-  // Example: set.ForEachField("joint_velocity", [&](const auto& f, ...) { ...
-  // });
+  // Example: set.ForEachField("joint_velocity", [&](const auto& f, ...) {});
   template <typename Fn>
   void ForEachField(std::string_view field_name, const Fn& fn) const {
     ForEachWithFirstInstance([&](const Archetype& archetype,
@@ -285,8 +282,7 @@ class ArchetypeSet {
   //   every attachment.
   // seed: the sim's seed.
   // fn: called once per attachment instance.
-  // Example: set.ForEachAttachment(seed, [&](const auto& a, auto... rest) { ...
-  // });
+  // Example: set.ForEachAttachment(seed, [&](const auto& a, auto...) {});
   template <typename Fn>
   void ForEachAttachment(std::uint64_t seed, const Fn& fn) const {
     std::unordered_map<std::string_view, std::size_t> entries;
@@ -336,8 +332,7 @@ class ArchetypeSet {
   //
   // Fn: callable as fn(archetype, first_instance).
   // fn: called once per archetype, in load order.
-  // Example: ForEachWithFirstInstance([&](const Archetype& a, std::size_t
-  // first) { ... });
+  // Example: ForEachWithFirstInstance([&](const Archetype& a, auto first) {});
   template <typename Fn>
   void ForEachWithFirstInstance(const Fn& fn) const {
     std::size_t first_instance = 0;
@@ -352,8 +347,7 @@ class ArchetypeSet {
   // Pred: callable as matches(archetype) -> bool.
   // matches: the test.
   // Returns: where it is, or nothing.
-  // Example: auto found = Find([&](const Archetype& a) { return a.name == n;
-  // });
+  // Example: auto found = Find([&](const auto& a) { return a.name == n; });
   template <typename Pred>
   std::optional<Located> Find(Pred matches) const {
     std::optional<Located> found;

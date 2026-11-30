@@ -22,8 +22,7 @@ class SegmentedTopology : public JointTopology {
   //
   // rows: each row's source.
   // segments: each segment's first row, then the end.
-  // Example: SegmentedTopology lists(plan.Topology(),
-  // layout.InstanceOffsets());
+  // Example: SegmentedTopology lists(topology, layout.InstanceOffsets());
   SegmentedTopology(JointTopology rows, std::span<const size_t> segments)
       : JointTopology(rows), segments_(segments) {}
 

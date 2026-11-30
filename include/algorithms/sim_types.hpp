@@ -27,16 +27,16 @@ namespace math = achilles::domain::math;
 namespace spatial = achilles::domain::spatial;
 namespace geometry = achilles::domain::geometry;
 
-using BatchOperationT = xsimd::batch<float>;
-using ScalarOperationT = float;
-using MathematicalT = BatchOperationT;
+using BatchOperationT = xsimd::batch<float>;  // one SIMD register of floats
+using ScalarOperationT = float;               // one lane's scalar
+using MathematicalT = BatchOperationT;        // what every op computes in
 
 // How many instances one MathematicalT holds -- the Stride every batched
 // traversal walks at, and so how many targets one PairTraversal call pairs a
 // source against.
 inline constexpr std::size_t kLanes = util::LaneCountOf<MathematicalT>();
 
-// Math
+// --- Math ---
 using Scalar = math::Scalar<MathematicalT>;
 using Vector3 = math::Vector3<MathematicalT>;
 using Vector6 = math::Vector6<MathematicalT>;
@@ -56,7 +56,7 @@ static_assert(
     "or their movemask bits won't AND with a float compare's."
 );
 
-// Spatial
+// --- Spatial ---
 using Transform = spatial::Transform<MathematicalT>;
 using Position = spatial::SpatialPosition<MathematicalT>;
 using Velocity = spatial::SpatialVelocity<MathematicalT>;
@@ -68,12 +68,12 @@ using Inertia = spatial::Inertia<MathematicalT>;
 template <bool Inverted>
 using InertiaOperator = spatial::InertiaOperator<MathematicalT, Inverted>;
 
-// Geometry
+// --- Geometry ---
 using Box = geometry::Box<MathematicalT>;
 using Rectangle = geometry::Rectangle<MathematicalT>;
 using Segment = geometry::Segment<MathematicalT>;
 
-// Additional
+// --- Additional ---
 using MotionSubspace = Matrix6x6;
 
 // How each domain type is laid out in a field: its assembler, for any scalar.
@@ -123,15 +123,10 @@ using QuaternionAssembler = engine::assembly::
     Assembler<math::Quaternion, T, engine::assembly::RepeatTypes<4>>;
 static_assert(engine::assembly::BatchAssemblerLike<QuaternionAssembler<float>>);
 
-// `PairedT` is the plain scalar (e.g. algorithms::ScalarOperationT, never a
-// batch -- see e.g. algorithms::TransformAssembler<ScalarOperationT>'s own
-// pairing convention) this mask field travels alongside in the same
-// Algorithm; its own storage picks a same-width integer (via
-// util::MaskStorageFor) so this field's real batch lane count always
-// matches every other field's, rather than defaulting to a fixed int32
-// that only happens to match a float-paired sim (see util::MaskElementFor's
-// own comment on why a width mismatch here silently splits one batch group
-// into two).
+// An N-bit mask field. PairedT is the plain scalar its Algorithm's other
+// fields use; the mask stores a same-width integer (util::MaskStorageFor), so
+// its batch lane count matches theirs and one batch group never splits in
+// two.
 template <std::size_t N, typename PairedT = std::int32_t>
 using ActivationMaskAssembler = engine::assembly::Assembler<
     math::ActivationMaskFor<N>::template Target,
@@ -177,9 +172,8 @@ using SpatialForceAssembler =
 static_assert(engine::assembly::BatchAssemblerLike<
               SpatialForceAssembler<float>>);
 
-// Field order matches the (mass, h, Ixx, Iyy, Izz, Ixy, Ixz, Iyz)
-// constructor -- Inertia::ToTuple() must agree with it for Read/Write to
-// round-trip through this Assembler correctly.
+// Leaves in the (mass, h, Ixx, Iyy, Izz, Ixy, Ixz, Iyz) constructor's order,
+// which Inertia::ToTuple() must match for Read and Write to round-trip.
 template <typename T>
 using InertiaAssembler = engine::assembly::Assembler<
     spatial::Inertia,
@@ -205,21 +199,15 @@ static_assert(engine::assembly::BatchAssemblerLike<
 
 // Shapes fixed at compile time: what sizes fields and sets memory layout.
 
-// How many contacts one shape-type pair's contact Op writes per body pair --
-// MJX-style, a fixed count per type pair rather than a variable-length list,
-// so every lane writes the same number of contacts and a consumer reads them
-// all, masked by kContactActive. Four for the sphere-swept box pair, MJX's
-// own box-box count: a face resting on a face (box on box, a capsule lying
-// on a box) is held by a clipped manifold of up to four points, while a
-// sphere, a capsule end, an edge crossing an edge, or any contact that isn't
-// face-on fills only the first slot.
+// Contacts the sphere-swept box pair's Op writes per body pair: fixed,
+// MJX-style, so every lane writes the same count, masked by kContactActive.
+// Four, MJX's box-box count: a face-on manifold fills up to four; anything
+// else fills only the first.
 inline constexpr std::size_t kSweptBoxContactSlots = 4;
 
-// How many distinct collision groups a body can belong to/collide with --
-// the bit width of kCollisionGroup/kCollisionMask. 16 rather than the full
-// 32 an int32 lane holds so that "every group" is a small positive literal
-// (65535) in scene data, which is read as a double and narrowed to
-// int32 (see SimAllocator's Populate pass).
+// Collision groups, the bit width of kCollisionGroup and kCollisionMask: 16,
+// so "every group" is 65535 in scene data, which is read as a double and
+// narrowed to int32.
 inline constexpr std::size_t kCollisionGroupCount = 16;
 
 // Pyramid edges per condim-3 contact: (n + mu t1, n - mu t1, n + mu t2,
@@ -229,6 +217,7 @@ inline constexpr std::size_t kPyramidEdges = 4;
 // A joint's six coordinates, one per DOF, and which of them are limited:
 // the joint limit rows' shapes, which the contact solver reads too.
 using JointCoordinatesAssembler = MatrixAssembler<ScalarOperationT, 6, 1>;
+// Which of a joint's six DOFs, one bit each.
 using JointMaskAssembler = ActivationMaskAssembler<6, ScalarOperationT>;
 
 // One bit per (slot, lane), bit (k * kLanes + t) for slot k of target lane

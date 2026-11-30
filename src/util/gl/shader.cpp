@@ -16,6 +16,13 @@ namespace achilles::util::gl {
 
 namespace {
 
+// Compiles one shader stage, printing the log if it fails.
+//
+// stage: the stage, e.g. GL_VERTEX_SHADER.
+// source: its GLSL.
+// Returns: the compiled shader.
+// Requires: the source compiles.
+// Example: GLuint vertex = CompileStage(gl::kVertexShader, vertex_source);
 GLuint CompileStage(GLenum stage, std::string_view source) {
   GLuint id = gl::g_functions.create_shader(stage);
   const gl::GLchar* src = source.data();

@@ -20,16 +20,21 @@
 
 namespace achilles::algorithms::attachment {
 
-// Runs every actuator on the state the tick starts from, each kind over its
-// own segment. It writes the torque half SwapTorqueStep is about to hand ABA,
-// so it comes right before that: what a caller commanded since the last tick
-// reaches this one. The joint state it reads is the integrator's result, fresh;
-// anything ABA derives from it (a world pose, a body's velocity) is still the
-// last evaluation's. What it reports is published with the sensors' readings
-// (ReadStep).
+// Runs every actuator on the tick's starting state, each kind over its own
+// segment. It writes the torque half SwapTorqueStep hands ABA next, so what a
+// caller commanded since the last tick reaches this one. Joint state is fresh;
+// what ABA derives from it is the last evaluation's. Its outputs publish with
+// the sensors' (ReadStep).
+// Example: DriveStep::Step(sim_state, config, dt);
 struct DriveStep {
   using FieldEnum = AttachmentField;
 
+  // Runs every actuator kind's DriveOp.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // dt: the tick's length, in s.
+  // Example: DriveStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
@@ -48,16 +53,20 @@ struct DriveStep {
   }
 };
 
-// Runs every sensor on the sim's current state -- each pass one per kind, over
-// its own segment (engine::op_invoker::SegmentOps): for a scanning kind, its
-// Observe against every body; then every kind's Read. Then it publishes the
-// outputs: the flip comes after the passes, so what the user reads once the
-// tick returns is this tick's reading (the mirror of an input buffer like
-// actuator torque, flipped before the passes that read it). Given the bodies'
-// layout second, for the scanning passes to pair against.
+// Runs every sensor on the current state: each scanning kind's Observe
+// against every body, then every kind's Read, each over its own segment. Then
+// flips the output buffer, so what the user reads after the tick is this
+// tick's reading.
+// Example: ReadStep::Step(sim_state, config, dt);
 struct ReadStep {
   using FieldEnum = AttachmentField;
 
+  // Runs every sensor kind's passes, then publishes.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // dt: the tick's length, in s.
+  // Example: ReadStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,
@@ -85,12 +94,18 @@ struct ReadStep {
   }
 };
 
-// Once, at Init: starts every attachment (InitOp), then publishes the outputs
-// that fills. Runs after the physics' setup, so a kind filling its output from
-// its inputs sees the initial pose.
+// Once, at Init: starts every attachment (InitOp), then publishes what that
+// filled. Runs after the physics' setup, so a kind filling its output from its
+// inputs sees the initial pose.
+// Example: InitStep::Step(sim_state, config, dt);
 struct InitStep {
   using FieldEnum = AttachmentField;
 
+  // Runs every kind's InitOp, then publishes.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // Example: InitStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state,

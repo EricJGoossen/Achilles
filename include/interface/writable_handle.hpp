@@ -5,12 +5,10 @@
 
 namespace achilles::interface {
 
-// A handle something outside the sim can write through: a writable state
-// handle (state_handle.hpp: a joint's value) or an actuator's handle
-// (attachment_handle.hpp: its command). Each names what it's written with,
-// Written, and takes one in Write(), which waits in the sim for the next
-// Step(). A read-only state handle and a sensor's handle aren't one: they
-// have no Write().
+// Guarantees H can be written from outside the sim: it names what it's written
+// with, Written, and takes one in Write(), which waits in the sim for the next
+// Step(). Writable state handles (a joint's value) and actuator handles (a
+// command) are; read-only state handles and sensor handles aren't.
 template <typename H>
 concept WritableHandleLike = requires {
   typename H::Written;

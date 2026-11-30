@@ -100,8 +100,7 @@ std::size_t MeasureField(MeasureSlotSet& counted, const PlanMap& plans) {
 // counted: (out) shared slots counted so far.
 // plans: every ordering's plan.
 // Returns: the byte count.
-// Example: MeasureAlgorithm<E, T>(counted, std::make_index_sequence<N>{},
-// plans)
+// Example: MeasureAlgorithm<E, T>(counted, Indices{}, plans)
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 std::size_t MeasureAlgorithm(
     MeasureSlotSet& counted, std::index_sequence<Is...>, const PlanMap& plans

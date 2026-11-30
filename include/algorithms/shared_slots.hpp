@@ -5,90 +5,97 @@
 
 namespace achilles::algorithms {
 
-// Cross-algorithm shared-slot tags (see engine::FieldHasSlot and
-// SimAllocator::Carve, engine/binding.hpp,
-// engine/allocation/sim_allocator.hpp): one tag per physical per-joint quantity
-// that more than one hosted Algorithm's own Field enum names its own copy of.
-// Naming the same tag as another field's own SharedAs is what makes
-// SimAllocator carve that field's block exactly once and hand every Algorithm
-// naming it the same underlying memory -- without it, e.g. ABA's own
-// kJointVelocity and Euler's own kJointVelocity would each get their own
-// private, unconnected block, and Euler's integrated result would never
-// actually reach ABA's next tick.
+// Shared-slot tags (engine::FieldHasSlot): a field naming one as its SharedAs
+// shares one block with every other field naming it, so Euler's kJointVelocity
+// is ABA's. Declared here since no one Algorithm owns them. Every field naming
+// a tag must agree on its shape, which SimAllocator asserts.
 //
-// Declared here, in their own header, rather than inside any one
-// algorithm's own data header (aba_data.hpp, euler_data.hpp) --
-// every one of those needs to name the same type identity, and none of
-// them is a natural owner of a tag the others also depend on.
-//
-// A tag two algorithms both name must also agree on that field's shape
-// (Assembler's byte layout/alignment/lane count and Ordering policy) --
-// SimAllocator::Carve asserts this at Build() time; it's not something
-// this header can check on its own.
+// S, ABA's, read by every integrator and the joint-limit detector.
+// Example: using SharedAs = JointSubspaceSlot;
 struct JointSubspaceSlot;
+// q, ABA's, moved by every integrator.
+// Example: using SharedAs = JointPositionSlot;
 struct JointPositionSlot;
+// qd, ABA's, moved by every integrator.
+// Example: using SharedAs = JointVelocitySlot;
 struct JointVelocitySlot;
+// qdd, ABA's, read by every integrator.
+// Example: using SharedAs = JointAccelerationSlot;
 struct JointAccelerationSlot;
-// ABA's double-buffered joint torque (aba/aba_data.hpp) -- its read side
-// (kJointTorque) and write side (kJointTorqueNext) are one block, and this
-// is also the buffer group whose parity SwapTorqueStep flips.
+// ABA's double-buffered tau: both halves are one block, and this is the
+// buffer group whose parity SwapTorqueStep flips.
+// Example: using SharedAs = JointTorqueSlot;
 struct JointTorqueSlot;
-// ABA's own kWorldTransform (aba_data.hpp) -- shared so a read-only
-// consumer (e.g. the attachments' sensors,
-// attachment_kinds/attachment_bindings.hpp, or algorithms::broad_phase's,
-// broad_phase/broad_phase_data.hpp) can see the exact world pose ABA already
-// computes every tick, instead of re-deriving it from
-// kJointPosition/kFixedJointTransform itself.
+// x_world, ABA's, read by sensors and the broad phase rather than re-derived.
+// Example: using SharedAs = WorldTransformSlot;
 struct WorldTransformSlot;
-// The broad phase's collision shape (broad_phase/broad_phase_data.hpp):
-// its static per-body description, the world pose it derives from it each
-// tick, and the candidate-pair bitmask it ends on -- shared so the narrow
-// phase (narrow_phase/narrow_phase_data.hpp) reads the same shapes, the
-// same pose and only the pairs the broad phase kept, without either phase
-// re-deriving the other's work.
+// The broad phase's shape half-extents, read by the narrow phase.
+// Example: using SharedAs = CollisionExtentsSlot;
 struct CollisionExtentsSlot;
+// The broad phase's shape radius, read by the narrow phase.
+// Example: using SharedAs = CollisionRadiusSlot;
 struct CollisionRadiusSlot;
-// The shape's frame in its body's (static scene data) -- shared so a
-// lidar (sensing/lidar.hpp) can place each body's shape in world itself.
+// The shape's frame in its body, read by the narrow phase and the lidar.
+// Example: using SharedAs = CollisionPoseSlot;
 struct CollisionPoseSlot;
+// The broad phase's shape margin, read by the narrow phase.
+// Example: using SharedAs = CollisionMarginSlot;
 struct CollisionMarginSlot;
+// The shape's world pose, composed by the broad phase for the narrow phase.
+// Example: using SharedAs = WorldShapePoseSlot;
 struct WorldShapePoseSlot;
+// The broad phase's candidate bits, read by the narrow phase.
+// Example: using SharedAs = BoundsOverlapSlot;
 struct BoundsOverlapSlot;
-// ABA's velocity-independent factors and per-body state
-// (aba/aba_data.hpp) -- shared so the contact solver
-// (contact_solver/contact_solver_data.hpp) can apply M and M^-1 to its own
-// vectors with the same x_up, I, U and D^-1 ABA just computed, and read the
-// body velocities its contact rows are evaluated at, without forming the
-// mass matrix itself.
+// I, ABA's, read by the contact solver to apply M and M^-1.
+// Example: using SharedAs = RigidBodyInertiaSlot;
 struct RigidBodyInertiaSlot;
+// x_up, ABA's, read by the contact solver.
+// Example: using SharedAs = ParentToBodyTransformSlot;
 struct ParentToBodyTransformSlot;
+// v, ABA's, read by the contact solver and sensors.
+// Example: using SharedAs = SpatialVelocitySlot;
 struct SpatialVelocitySlot;
+// U, ABA's, read by the contact solver.
+// Example: using SharedAs = UTermSlot;
 struct UTermSlot;
+// D^-1, ABA's, read by the contact solver.
+// Example: using SharedAs = DInvTermSlot;
 struct DInvTermSlot;
-// ABA's body acceleration (aba/aba_data.hpp) -- shared so the contact solver
-// can carry it along with qacc as it solves (StepBodyAccelerationOp), leaving
-// the *constrained* body acceleration there for whatever reads it after the
-// solve (an accelerometer, say).
+// a, ABA's, carried along by the contact solver so it ends constrained.
+// Example: using SharedAs = SpatialAccelerationSlot;
 struct SpatialAccelerationSlot;
-// The narrow phase's contacts (narrow_phase/narrow_phase_data.hpp) -- shared
-// so the contact solver reads them as written.
+// The narrow phase's contact normals, read by the contact solver.
+// Example: using SharedAs = ContactNormalSlot;
 struct ContactNormalSlot;
+// The narrow phase's contact distances, read by the contact solver.
+// Example: using SharedAs = ContactDistanceSlot;
 struct ContactDistanceSlot;
+// The narrow phase's contact points, read by the contact solver.
+// Example: using SharedAs = ContactPointSlot;
 struct ContactPointSlot;
+// The narrow phase's active bits, read by the contact solver.
+// Example: using SharedAs = ContactActiveSlot;
 struct ContactActiveSlot;
-// The joint-limit detector's rows (joint_limit/joint_limit_data.hpp) and the
-// margin they were detected within -- shared so a solver reads them as
-// written, the same way it reads the narrow phase's contacts.
+// The joint margin, read by the detector and the contact solver.
+// Example: using SharedAs = JointLimitMarginSlot;
 struct JointLimitMarginSlot;
+// The detector's limit distances, read by the contact solver.
+// Example: using SharedAs = JointLimitDistanceSlot;
 struct JointLimitDistanceSlot;
+// The detector's limit sides, read by the contact solver.
+// Example: using SharedAs = JointLimitSideSlot;
 struct JointLimitSideSlot;
+// The detector's active bits, read by the contact solver.
+// Example: using SharedAs = JointLimitActiveSlot;
 struct JointLimitActiveSlot;
 
-// The attachment algorithm's output buffer (attachment/attachment_data.hpp):
-// its sim-side (kOutput) and user-side (kPublished) halves are one block, and
-// this is also the buffer group whose parity ReadStep flips.
+// The attachments' output buffer: kOutput and kPublished are one block, and
+// this is the buffer group whose parity ReadStep flips.
+// Example: using SharedAs = AttachmentOutputSlot;
 struct AttachmentOutputSlot;
-// The sim's one clock (clock/clock_data.hpp), read by the attachments.
+// The sim's one clock, advanced by TickStep and read by the attachments.
+// Example: using SharedAs = SimClockSlot;
 struct SimClockSlot;
 
 }  // namespace achilles::algorithms

@@ -24,30 +24,25 @@
 
 namespace achilles::algorithms::narrow_phase {
 
-// Runs the narrow phase for a single archetype: one pass over this Step's
-// own NarrowPhaseView, looked up via ViewFor<NarrowPhaseView>() the same way
-// BroadPhaseStep looks up its own (see broad_phase_step.hpp).
-//
-// ComputeSweptBoxContactOp over PairBatched -- the same PairTraversal, with
-// the same Stride over the same pairs (CollisionPairs,
-// row_sets/collision_pairs.hpp) the broad phase's own pair test ran over, so
-// each call lines up with exactly the kBoundsOverlap word that test wrote for
-// it. Every lane is computed and kBoundsOverlap masks the result; the
-// traversal's own PairStructure isn't read again, since every candidate bit
-// already has it ANDed in.
-//
-// The one shape type pair today has the one Pass. Another type pair would
-// add its own contact Op here, writing the same contact fields (see
-// narrow_phase_data.hpp).
-//
-// `sim_config` and `dt` are both unused: the narrow phase is a pure function
-// of this tick's pose, like the broad phase.
+// Runs ComputeSweptBoxContactOp over the same PairTraversal the broad phase's
+// pair test ran, so each call lines up with the kBoundsOverlap word written
+// for it. Another shape-type pair would add its own Op here, writing the same
+// contact fields. A pure function of this tick's pose.
+// Example: NarrowPhaseStep::Step(sim_state, config, dt);
 struct NarrowPhaseStep {
   using FieldEnum = NarrowPhaseField;
 
+  // Every lane group of pairs, forward.
   using PairBatched = policy::traversal::
       PairTraversal<policy::traversal::Direction::kForward, kLanes>;
 
+  // Computes every candidate pair's contacts.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: unused.
+  // dt: unused.
+  // Example: NarrowPhaseStep::Step(sim_state, config, dt);
   template <engine::context::SimContextLike SimStateT>
   static void Step(
       const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt

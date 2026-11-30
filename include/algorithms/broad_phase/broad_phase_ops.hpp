@@ -25,8 +25,7 @@ namespace achilles::algorithms::broad_phase {
 // x_shape rotation reads as identity. The inner box's half-extents are |R| h
 // (Arvo's bound, exact for a box); radius and margin add unrotated. Branchless,
 // so every lane runs the same instructions.
-// Example: Ops<OpWalk<ComputeSweptBoxBoundsOp,
-// Linear>>{ComputeSweptBoxBoundsOp{}}
+// Example: Ops<OpWalk<ComputeSweptBoxBoundsOp, Linear>>{{}}
 struct ComputeSweptBoxBoundsOp {
   using FieldEnum = BroadPhaseField;
   using ArgData = engine::spec::ArgData<FieldEnum>;

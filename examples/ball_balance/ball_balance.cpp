@@ -9,7 +9,7 @@
 //
 // What makes it hard is what makes a real one hard: the controller never
 // sees the ball directly, only through a camera-like sensor (Camera) that
-// reports its position 50 times a second, 40 ms late, with a little noise,
+// reports its position 30 times a second, 50 ms late, with a little noise,
 // and the plate can only tilt as fast as a hobby servo would let it
 // (kTiltRateLimit). Its velocity estimate, differenced from those noisy,
 // late samples, is what keeps the plate twitching.
@@ -60,29 +60,29 @@ using achilles::interface::SensorHandle;
 using achilles::interface::Simulation;
 namespace truth = achilles::interface::truth;
 
-constexpr float kPi = std::numbers::pi_v<float>;
-constexpr float kRadToDeg = 180.0F / kPi;
+constexpr float kPi = std::numbers::pi_v<float>;  // rad
+constexpr float kRadToDeg = 180.0F / kPi;         // degrees per rad
 
 // Geometry, matching plate_rig.arow and ball.arow.
-constexpr float kBallRadius = 0.08F;
+constexpr float kBallRadius = 0.08F;  // m
 
 // The start, set in plate_rig.arow and ball.arow: the plate tipped kStartTilt
 // (about X, about Z) -- its -z, +x corner high -- with the ball at rest on it,
 // near that corner. The plate is held there until kHoldTime, so the ball is
 // already rolling fast toward the far corner when the controller takes
 // over.
-constexpr std::array<float, 2> kStartTilt = {0.12F, 0.09F};
-constexpr float kHoldTime = 0.5F;
+constexpr std::array<float, 2> kStartTilt = {0.12F, 0.09F};  // rad
+constexpr float kHoldTime = 0.5F;                            // s
 
 // The sensor: a camera looking down at the plate, reporting the ball's
 // position on it every kSensorPeriod, kSensorLatency after it was taken,
 // off by kSensorNoise (one standard deviation, each axis).
-constexpr float kSensorPeriod = 1.0F / 30.0F;
-constexpr float kSensorLatency = 0.05F;
-constexpr float kSensorNoise = 0.002F;  // m
+constexpr float kSensorPeriod = 1.0F / 30.0F;  // s
+constexpr float kSensorLatency = 0.05F;        // s
+constexpr float kSensorNoise = 0.002F;         // m
 // How much of each new differenced velocity to blend in per sample -- a
 // light low-pass, since differencing noisy positions amplifies the noise.
-constexpr float kVelocitySmoothing = 0.5F;
+constexpr float kVelocitySmoothing = 0.5F;  // unitless, in (0, 1]
 
 // Outer loop: the plate tilt that steers the ball toward its target. A
 // ball rolling without slip on a plate tilted by theta accelerates at
@@ -92,7 +92,7 @@ constexpr float kVelocitySmoothing = 0.5F;
 // ball is from it, which makes the ball a damped spring about the target:
 // here about 4 rad/s, 0.7 damped -- about as stiff as the sensor's delay
 // allows.
-constexpr float kRollingAcceleration = 5.0F / 7.0F * 9.81F;  // per rad
+constexpr float kRollingAcceleration = 5.0F / 7.0F * 9.81F;  // m/s^2 per rad
 constexpr float kBallGain = 1.3F;      // rad of tilt per m of error
 constexpr float kBallRateGain = 0.6F;  // rad of tilt per m/s
 constexpr float kMaxTilt = 0.25F;      // rad, about 14 degrees
@@ -109,29 +109,35 @@ constexpr float kPivotTorqueLimit = 8.0F;  // N*m
 // From kPathStart, the ball is steered around a figure-8, kPathSize (x, z)
 // across each lobe, once per kPathPeriod -- easing up from nothing over
 // kPathRampTime so the target never jumps. Until then, the plate's center.
-constexpr float kPathStart = 3.0F;
-constexpr float kPathRampTime = 1.0F;
-constexpr std::array<float, 2> kPathSize = {0.12F, 0.08F};
-constexpr float kPathPeriod = 4.0F;
+constexpr float kPathStart = 3.0F;                          // s
+constexpr float kPathRampTime = 1.0F;                       // s
+constexpr std::array<float, 2> kPathSize = {0.12F, 0.08F};  // m
+constexpr float kPathPeriod = 4.0F;                         // s
 
-constexpr ScalarOperationT kDt = 0.004F;
+constexpr ScalarOperationT kDt = 0.004F;  // s per tick
 
+// A point in the scene's axes, (x, y, z).
 using Vec3 = std::array<float, 3>;
 
 // Where the plate is steering its ball: position, velocity and acceleration
 // on the plate, along x and z.
+// Example: BallTarget target = Target(time);
 struct BallTarget {
-  float x = 0.0F;
-  float z = 0.0F;
-  float velocity_x = 0.0F;
-  float velocity_z = 0.0F;
-  float acceleration_x = 0.0F;
-  float acceleration_z = 0.0F;
+  float x = 0.0F;               // m
+  float z = 0.0F;               // m
+  float velocity_x = 0.0F;      // m/s
+  float velocity_z = 0.0F;      // m/s
+  float acceleration_x = 0.0F;  // m/s^2
+  float acceleration_z = 0.0F;  // m/s^2
 };
 
 // The target at `time`: the center until kPathStart, then the figure-8
-// x = a sin(wt), z = b sin(2wt). (The feedforward ignores the ramp's own
-// small rate of change.)
+// x = a sin(wt), z = b sin(2wt). The feedforward ignores the ramp's own small
+// rate of change.
+//
+// time: sim time, in s.
+// Returns: the target.
+// Example: wanted = OuterLoop(Target(measured_time_), Target(time));
 BallTarget Target(float time) {
   if (time < kPathStart) {
     return {};
@@ -154,15 +160,23 @@ BallTarget Target(float time) {
 // The camera: samples the ball's true position on the plate every
 // kSensorPeriod, adds noise, and hands each sample over only once
 // kSensorLatency has passed. Seeded, so every run sees the same noise.
+// Example: camera.Observe(time, x, z); while (camera.Next(time, s)) { ... }
 class Camera {
  public:
+  // One sample of the ball's position.
+  // Example: Camera::Sample sample{}; camera_.Next(time, sample);
   struct Sample {
-    float ready_time;
-    float x;
-    float z;
+    float ready_time;  // s, when it's handed over
+    float x;           // m, noisy
+    float z;           // m, noisy
   };
 
   // Takes a new sample at `time` if one is due.
+  //
+  // time: sim time, in s.
+  // x: the ball's true x on the plate, in m.
+  // z: its true z, in m.
+  // Example: camera_.Observe(time, ball[0], ball[2]);
   void Observe(float time, float x, float z) {
     if (time < next_sample_) {
       return;
@@ -173,7 +187,12 @@ class Camera {
     next_sample_ += kSensorPeriod;
   }
 
-  // The next sample ready by `time`, if any, removed from the queue.
+  // The next sample ready by `time`, removed from the queue.
+  //
+  // time: sim time, in s.
+  // sample: (out) the sample, if there is one.
+  // Returns: whether one was ready.
+  // Example: while (camera_.Next(time, sample)) { Measure(sample); }
   bool Next(float time, Sample& sample) {
     if (pending_.empty() || pending_.front().ready_time > time) {
       return false;
@@ -184,16 +203,21 @@ class Camera {
   }
 
  private:
-  std::deque<Sample> pending_;
-  float next_sample_ = 0.0F;
-  std::mt19937 rng_{7};
-  std::normal_distribution<float> noise_{0.0F, kSensorNoise};
+  std::deque<Sample> pending_;  // taken, not yet handed over
+  float next_sample_ = 0.0F;    // s, when the next is due
+  std::mt19937 rng_{7};         // seeded, for the same noise every run
+  std::normal_distribution<float> noise_{0.0F, kSensorNoise};  // m
 };
 
-// The plate: its sensors, its two pivot motors, the camera watching its
-// ball, and the two loops.
+// The plate: its sensors, its two pivot motors, the camera watching its ball,
+// and the two loops.
+// Example: Plate plate(sim); plate.Control(time);
 class Plate {
  public:
+  // A plate over the rig's pivot sensors and motors and the ball's pose.
+  //
+  // sim: the sim.
+  // Example: Plate plate(sim);
   explicit Plate(const Simulation& sim)
       : gimbal_angle_(sim.Sensor<truth::JointPosition>("gimbal_angle")),
         gimbal_rate_(sim.Sensor<truth::JointVelocity>("gimbal_rate")),
@@ -204,8 +228,11 @@ class Plate {
         tilt_x_(sim.Actuator<truth::Torque>("gimbal_motor")),
         tilt_z_(sim.Actuator<truth::Torque>("plate_motor")) {}
 
-  // The ball's center relative to the plate's pivot, in the scene's axes: (x,
-  // y, z). Close enough to the plate's own axes at these tilts.
+  // The ball's center relative to the plate's pivot, in the scene's axes. Close
+  // enough to the plate's own axes at these tilts.
+  //
+  // Returns: (x, y, z), in m.
+  // Example: Vec3 ball = BallOnPlate();
   Vec3 BallOnPlate() const {
     auto ball = ball_pose_.Read().value;
     auto pivot = plate_pose_.Read().value.Translation();
@@ -224,20 +251,25 @@ class Plate {
     return {x, z, -y};
   }
 
-  // What the camera last reported: (x, z).
+  // What the camera last reported: (x, z), in m.
   std::array<float, 2> Measured() const { return {measured_x_, measured_z_}; }
 
-  // The two pivots' angles, radians: (about X, about Z).
+  // The two pivots' angles.
+  //
+  // Returns: (about X, about Z), in rad.
+  // Example: auto [tilt_x, tilt_z] = plate.Tilts();
   std::array<float, 2> Tilts() const {
     return {
         PivotAngle(gimbal_angle_, kXAxis), PivotAngle(plate_angle_, kZAxis)
     };
   }
 
-  // One control tick at `time`: let the camera look, update the outer loop
-  // on each sample it hands over, slew the commanded tilt toward what the
-  // outer loop wants, and drive the pivots to it. Until kHoldTime, the
-  // plate is just held at kStartTilt.
+  // One control tick: lets the camera look, updates the outer loop on each
+  // sample it hands over, slews the commanded tilt toward what the outer loop
+  // wants, and drives the pivots to it. Until kHoldTime, holds kStartTilt.
+  //
+  // time: sim time, in s.
+  // Example: plate.Control(time);
   void Control(float time) {
     Vec3 ball = BallOnPlate();
     camera_.Observe(time, ball[0], ball[2]);
@@ -259,12 +291,16 @@ class Plate {
   }
 
  private:
-  using Angle = SensorHandle<truth::JointPosition>;
-  using Rate = SensorHandle<truth::JointVelocity>;
-  using Pose = SensorHandle<truth::WorldTransform>;
+  using Angle = SensorHandle<truth::JointPosition>;  // a pivot's angle
+  using Rate = SensorHandle<truth::JointVelocity>;   // a pivot's rate
+  using Pose = SensorHandle<truth::WorldTransform>;  // a body's pose
+  // Which pivot: about X or about Z.
   enum Axis : std::uint8_t { kXAxis, kZAxis };
 
   // Folds one camera sample into the position and velocity estimate.
+  //
+  // sample: the sample.
+  // Example: Measure(sample);
   void Measure(const Camera::Sample& sample) {
     if (has_measurement_) {
       velocity_x_ += kVelocitySmoothing *
@@ -278,14 +314,15 @@ class Plate {
     has_measurement_ = true;
   }
 
-  // The tilt (about X, about Z) that steers the measured ball toward its
-  // target. The measurement is a picture of the past, so it's compared
-  // against `seen`, where the target was when the picture was taken -- not
-  // where it is `now`, which would read the sensor's own lag as error; only
-  // the feedforward, the tilt the path itself needs, uses `now`. Tilting
-  // about +X by a positive angle lowers the plate's +z edge, so the ball
-  // rolls toward +z; about +Z, it raises the +x edge, so the ball rolls
-  // toward -x.
+  // The tilt that steers the measured ball toward its target. The measurement
+  // is of the past, so it's compared with `seen`, the target then; only the
+  // feedforward uses `now`. Positive tilt about +X rolls the ball toward +z;
+  // about +Z, toward -x.
+  //
+  // seen: the target when the sample was taken.
+  // now: the target now.
+  // Returns: (about X, about Z), in rad, clamped to kMaxTilt.
+  // Example: wanted = OuterLoop(Target(measured_time_), Target(time));
   std::array<float, 2> OuterLoop(const BallTarget& seen, const BallTarget& now)
       const {
     if (!has_measurement_) {
@@ -303,8 +340,13 @@ class Plate {
     };
   }
 
-  // A pivot joint's angle about its one axis. A rotation by angle a about
-  // one axis is the quaternion (cos a/2, sin a/2 * axis).
+  // A pivot joint's angle about its one axis: a rotation by a about one axis is
+  // the quaternion (cos a/2, sin a/2 axis).
+  //
+  // sensor: the pivot's position sensor.
+  // axis: its axis.
+  // Returns: the angle, in rad.
+  // Example: float angle = PivotAngle(gimbal_angle_, kXAxis);
   static float PivotAngle(const Angle& sensor, Axis axis) {
     const auto pose = sensor.Read().value;
     const auto& q = pose.Rotation();
@@ -312,6 +354,13 @@ class Plate {
   }
 
   // A pivot's motor: PD from its joint's angle to `target`, clamped.
+  //
+  // motor: the pivot's motor.
+  // angle_sensor: its position sensor.
+  // rate_sensor: its velocity sensor.
+  // target: the commanded angle, in rad.
+  // axis: its axis.
+  // Example: Drive(tilt_x_, gimbal_angle_, gimbal_rate_, command_[0], kXAxis);
   static void Drive(
       const AngularActuator& motor,
       const Angle& angle_sensor,
@@ -329,32 +378,42 @@ class Plate {
     motor.Apply(std::clamp(torque, -kPivotTorqueLimit, kPivotTorqueLimit));
   }
 
-  Angle gimbal_angle_;
-  Rate gimbal_rate_;
-  Angle plate_angle_;
-  Rate plate_rate_;
-  Pose plate_pose_;
-  Pose ball_pose_;
-  AngularActuator tilt_x_;
-  AngularActuator tilt_z_;
-  Camera camera_;
-  std::array<float, 2> command_ = kStartTilt;
-  bool has_measurement_ = false;
-  float measured_x_ = 0.0F;
-  float measured_z_ = 0.0F;
-  float measured_time_ = 0.0F;  // when the last sample was taken
-  float velocity_x_ = 0.0F;
-  float velocity_z_ = 0.0F;
+  Angle gimbal_angle_;                         // the X pivot's angle
+  Rate gimbal_rate_;                           // the X pivot's rate
+  Angle plate_angle_;                          // the Z pivot's angle
+  Rate plate_rate_;                            // the Z pivot's rate
+  Pose plate_pose_;                            // the plate's pivot
+  Pose ball_pose_;                             // the ball, for the camera only
+  AngularActuator tilt_x_;                     // the X pivot's motor
+  AngularActuator tilt_z_;                     // the Z pivot's motor
+  Camera camera_;                              // the ball's only measurement
+  std::array<float, 2> command_ = kStartTilt;  // rad, slewed
+  bool has_measurement_ = false;               // whether a sample has come in
+  float measured_x_ = 0.0F;                    // m
+  float measured_z_ = 0.0F;                    // m
+  float measured_time_ = 0.0F;  // s, when the last sample was taken
+  float velocity_x_ = 0.0F;     // m/s, smoothed
+  float velocity_z_ = 0.0F;     // m/s, smoothed
 };
 
+// The command line, as ParseArgs reads it.
+// Example: Args args; if (!ParseArgs(argc, argv, args)) { return 1; }
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  std::string csv_path;
-  bool headless = false;
-  float seconds = 0.0F;  // 0: run until stopped
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config
+  std::string csv_path;     // the log, or empty for none
+  bool headless = false;    // print instead of opening windows
+  float seconds = 0.0F;     // s to run; 0: until stopped
 };
 
+// Reads the command line (the usage line above); a headless run with no
+// --seconds gets a default.
+//
+// argc: the argument count.
+// argv: the arguments.
+// args: (out) what they say.
+// Returns: false for a malformed command line.
+// Example: if (!ParseArgs(argc, argv, args)) { return 1; }
 bool ParseArgs(int argc, char** argv, Args& args) {
   std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   if (argv_span.size() < 3) {
@@ -382,7 +441,13 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 
 }  // namespace
 
-// The whole demo; throws on a bad scene (a missing joint, say).
+// Balances the ball in real time, with its windows, or headless for
+// args.seconds, printing the ball's distance from its target and the plate's
+// tilt; with args.csv_path, also logs every 10 ms.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(args);
 int Run(const Args& args) {
   Simulation sim;
   sim.LoadArowFile(args.arow_path);
@@ -485,6 +550,12 @@ int Run(const Args& args) {
   return 0;
 }
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: ball_balance scene.arow sim_config.yaml --headless
 int main(int argc, char** argv) {
   Args args;
   if (!ParseArgs(argc, argv, args)) {

@@ -62,8 +62,7 @@ struct JointLimitFieldTraits;
 
 // A per-joint field on ABA's TopologicalOrdering, so every field lines up row
 // for row with ABA's blocks.
-// Example: struct Traits<kJointRangeLower> :
-// RowField<JointCoordinatesAssembler>
+// Example: struct Traits<kJointRangeLower> : RowField<JointCoordsAssembler>
 template <typename A>
 struct RowField {
   using Assembler = A;

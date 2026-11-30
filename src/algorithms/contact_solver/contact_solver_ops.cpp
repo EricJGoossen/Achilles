@@ -16,22 +16,25 @@ namespace achilles::algorithms::contact_solver {
 
 namespace {
 
+// A per-lane yes/no, as a float compare gives it.
 using Mask = decltype(MathematicalT() < MathematicalT());
+// A pair's contact point per slot: slot k is column k.
 using ContactPoints = math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>;
 
 // MuJoCo's mjMINVAL, and the [mjMINIMP, mjMAXIMP] range solimp's
 // impedances are clamped to (getsolparam).
-constexpr float kMinVal = 1e-15F;
-constexpr float kMinImp = 1e-4F;
-constexpr float kMaxImp = 0.9999F;
+constexpr float kMinVal = 1e-15F;   // mjMINVAL
+constexpr float kMinImp = 1e-4F;    // mjMINIMP
+constexpr float kMaxImp = 0.9999F;  // mjMAXIMP
 
 // The line search's upper bracket before any slope has bounded it.
 constexpr float kNoUpperBound = 1e30F;
 
 // MuJoCo's defaults for a body that gives no contact parameters.
-constexpr float kDefaultFriction = 1.0F;
-constexpr float kDefaultTimeconst = 0.02F;
-constexpr float kDefaultDampratio = 1.0F;
+constexpr float kDefaultFriction = 1.0F;    // sliding mu, unitless
+constexpr float kDefaultTimeconst = 0.02F;  // s
+constexpr float kDefaultDampratio = 1.0F;   // critically damped
+// (d0, dwidth, width in m, midpoint, power)
 constexpr std::array<float, 5> kDefaultSolimp = {
     0.9F, 0.95F, 0.001F, 0.5F, 2.0F
 };
@@ -39,16 +42,28 @@ constexpr std::array<float, 5> kDefaultSolimp = {
 // Hager-Zhang's lower-bound parameter (mj_solPrimal's eta).
 constexpr float kHagerZhangEta = 0.01F;
 
-// Lanes [k kLanes, (k + 1) kLanes) of a contact's packed (slot, lane) word
-// -- slot k's active bit for each target lane -- as a lane mask.
+// Slot k's active bit for each target lane, as a lane mask: bits
+// [k kLanes, (k + 1) kLanes) of a pair's packed (slot, lane) word.
+//
+// active: the pair group's packed word.
+// k: the slot.
+// Returns: the lane mask.
+// Example: Mask on = SlotActive(active, 0);
 Mask SlotActive(const ContactActiveMask& active, std::size_t k) {
   auto bits = static_cast<std::uint32_t>(active.AsStorage()) >> (k * kLanes);
   constexpr std::uint32_t kLaneBits = (std::uint32_t{1} << kLanes) - 1;
   return Mask::from_mask(bits & kLaneBits);
 }
 
-// The linear velocity (or acceleration) of world point p on a body, from its
-// body-frame spatial motion and its world pose: v_O + omega x p, in world.
+// The linear velocity or acceleration of world point p on a body, from its
+// body-frame spatial motion and world pose: v_O + omega x p, in world.
+//
+// Motion: a spatial velocity or acceleration type.
+// x_world: the body's world pose.
+// body: its spatial motion, in its frame.
+// p: the world point.
+// Returns: the point's linear motion, in world.
+// Example: Vector3 v = PointMotion(x_world, v_body, p);
 template <typename Motion>
 Vector3 PointMotion(
     const Transform& x_world, const Motion& body, const Vector3& p
@@ -57,8 +72,12 @@ Vector3 PointMotion(
   return world.Linear() + world.Angular().Cross(p);
 }
 
-// x_up's force transform, child -> parent: [R, t^ R; 0, R] (angular first)
-// -- the same matrix Transform::Apply(Matrix6x6) conjugates by.
+// x_up's force transform, child to parent: [R, t^ R; 0, R] (angular first),
+// the matrix Transform::Apply(Matrix6x6) conjugates by.
+//
+// x: the child-to-parent transform.
+// Returns: the 6x6 matrix.
+// Example: Matrix6x6 xk = ForceTransform(x_up) * k;
 Matrix6x6 ForceTransform(const Transform& x) {
   Matrix3x3 r = x.Rotation().ToRotationMatrix();
   Matrix6x6 result;
@@ -69,13 +88,23 @@ Matrix6x6 ForceTransform(const Transform& x) {
   return result;
 }
 
-// A value of zero reads as `fallback`, per lane.
+// A zero value read as `fallback`, per lane.
+//
+// value: the loaded value.
+// fallback: its default.
+// Returns: value, or fallback where it's zero.
+// Example: DefaultIfZero(friction, kDefaultFriction)
 MathematicalT DefaultIfZero(const MathematicalT& value, float fallback) {
   return util::Select(
       value == MathematicalT(0), MathematicalT(fallback), value
   );
 }
 
+// A solref with MuJoCo's default where unset (all zero), per lane.
+//
+// solref: the loaded solref.
+// Returns: solref, or (0.02, 1).
+// Example: Solref solref = DefaultSolref(solref_target);
 Solref DefaultSolref(const Solref& solref) {
   Mask unset =
       (solref(0, 0) == MathematicalT(0)) & (solref(1, 0) == MathematicalT(0));
@@ -85,6 +114,11 @@ Solref DefaultSolref(const Solref& solref) {
   return Solref::Select(unset, fallback, solref);
 }
 
+// A solimp with MuJoCo's default where unset (all zero), per lane.
+//
+// solimp: the loaded solimp.
+// Returns: solimp, or (0.9, 0.95, 0.001, 0.5, 2).
+// Example: Solimp solimp = DefaultSolimp(solimp_target);
 Solimp DefaultSolimp(const Solimp& solimp) {
   Mask unset(true);
   for (std::size_t i = 0; i < 5; ++i) {
@@ -100,15 +134,29 @@ Solimp DefaultSolimp(const Solimp& solimp) {
   return Solimp::Select(unset, fallback, solimp);
 }
 
+// An impedance clamped to [kMinImp, kMaxImp], as getsolparam does.
+//
+// value: the impedance.
+// Returns: the clamped impedance.
+// Example: MathematicalT d0 = ClampImpedance(solimp(0, 0));
 MathematicalT ClampImpedance(const MathematicalT& value) {
   return xsimd::min(
       xsimd::max(value, MathematicalT(kMinImp)), MathematicalT(kMaxImp)
   );
 }
 
-// getimpedance: the solimp sigmoid at x = |r| / width, from d0 at x = 0 to
-// dwidth at x >= 1 -- a^-1 x^p below the midpoint, 1 - b^-1 (1 - x)^p above
-// it -- or the mean of the two when it's flat (d0 = dwidth, or no width).
+// getimpedance: the solimp sigmoid at x = |r| / width, from d0 at 0 to dwidth
+// at x >= 1: a^-1 x^p below the midpoint, 1 - b^-1 (1 - x)^p above, or the
+// two's mean when flat (d0 = dwidth, or no width).
+//
+// r: the constraint's violation, r = distance - margin.
+// d0: the impedance at r = 0.
+// dwidth: the impedance past the width.
+// width: the transition's width.
+// midpoint: the sigmoid's midpoint, in (0, 1).
+// power: the sigmoid's power.
+// Returns: the impedance d(r).
+// Example: MathematicalT d = Impedance(r, d0, dwidth, width, mid, power);
 MathematicalT Impedance(
     const MathematicalT& r,
     const MathematicalT& d0,
@@ -138,16 +186,24 @@ MathematicalT Impedance(
 // mj_makeImpedance use them: getsolparam's clamps, refsafe's
 // timeconst >= 2 dt, and K = 1 / (dw^2 tc^2 dr^2), B = 2 / (dw tc). Built
 // by MakeSoftConstraint below.
+// Example: SoftConstraint soft = MakeSoftConstraint(solref, solimp, dt);
 struct SoftConstraint {
-  MathematicalT d0;
-  MathematicalT dwidth;
-  MathematicalT width;
-  MathematicalT midpoint;
-  MathematicalT power;
-  MathematicalT stiffness;
-  MathematicalT damping;
+  MathematicalT d0;         // impedance at r = 0
+  MathematicalT dwidth;     // impedance past the width
+  MathematicalT width;      // the transition's width, m
+  MathematicalT midpoint;   // the sigmoid's midpoint
+  MathematicalT power;      // the sigmoid's power
+  MathematicalT stiffness;  // K
+  MathematicalT damping;    // B
 };
 
+// A constraint's soft parameters from its solref and solimp.
+//
+// solref: (timeconst, dampratio), defaults applied.
+// solimp: (d0, dwidth, width, midpoint, power), defaults applied.
+// dt: the tick's length, in s.
+// Returns: the parameters.
+// Example: SoftConstraint soft = MakeSoftConstraint(solref, solimp, dt_);
 SoftConstraint MakeSoftConstraint(
     const Solref& solref, const Solimp& solimp, float dt
 ) {
@@ -169,14 +225,28 @@ SoftConstraint MakeSoftConstraint(
   };
 }
 
+// A constraint's impedance at violation r.
+//
+// soft: its parameters.
+// r: the violation, r = distance - margin.
+// Returns: d(r).
+// Example: MathematicalT d = ImpedanceAt(soft, r);
 MathematicalT ImpedanceAt(const SoftConstraint& soft, const MathematicalT& r) {
   return Impedance(
       r, soft.d0, soft.dwidth, soft.width, soft.midpoint, soft.power
   );
 }
 
-// The rows' cost 1/2 D x^2 over x < 0, at the residual (qacc_smooth) and at
-// residual + search (the warmstart), for any rows matrix.
+// Adds the rows' cost 1/2 D x^2 over x < 0, at the residual (qacc_smooth) and
+// at residual + search (the warmstart), into two sums.
+//
+// Rows: the rows matrix type.
+// residual: each row's J qacc_smooth - aref.
+// search: each row's J (qacc_warm - qacc_smooth).
+// weight: each row's D.
+// smooth_out: (out) the cost at qacc_smooth, added to.
+// warm_out: (out) the cost at the warmstart, added to.
+// Example: AddWarmstartCost(residual, search, weight, smooth_out, warm_out);
 template <typename Rows>
 void AddWarmstartCost(
     const Rows& residual,
@@ -203,7 +273,17 @@ void AddWarmstartCost(
   *warm_out += Scalar(warm);
 }
 
-// The rows' slope and curvature along search at alpha, PrimalEval's.
+// Adds the rows' slope and curvature along search at alpha (PrimalEval's)
+// into two sums.
+//
+// Rows: the rows matrix type.
+// alpha: the line search's step.
+// residual: each row's J qacc - aref.
+// search: each row's J search.
+// weight: each row's D.
+// slope_out: (out) d cost / d alpha, added to.
+// curvature_out: (out) d^2 cost / d alpha^2, added to.
+// Example: AddLineSearchTerms(alpha, residual, search, weight, &s, &c);
 template <typename Rows>
 void AddLineSearchTerms(
     const Scalar& alpha,
@@ -244,6 +324,9 @@ void ComputeInverseInertiaOp::operator()(
     InvWeight* invweight_out,
     JointCoordinates* dof_invweight_out
 ) const {
+  // A wrench f at body i reaches its parent as X^T K f, and the parent's
+  // response comes back down through the same joint; X is x_up's force
+  // transform, child to parent.
   // S D^-1 S^T, and K = 1 - U D^-1 S^T
   Matrix6x6 d_inv_s = D_inv.AsMatrix() * S.Transpose();
   Matrix6x6 k = Matrix6x6::Identity() - U.AsMatrix() * d_inv_s;
@@ -271,6 +354,8 @@ void ComputeInverseInertiaOp::operator()(
   MathematicalT third(1.0F / 3.0F);
   *invweight_out = InvWeight(lambda.Trace() * third, a.Trace() * third);
 
+  // A unit generalized force at joint i alone gives the joint's own response
+  // D^-1 tau, plus its parent's to the reaction X U D^-1 tau it passes up:
   // M^-1's diagonal block D^-1 + G^T Omega_parent G, G = X U D^-1
   Matrix6x6 g = ForceTransform(x_up) * (U.AsMatrix() * D_inv.AsMatrix());
   Matrix6x6 block = D_inv.AsMatrix() + g.Transpose() * omega_parent * g;

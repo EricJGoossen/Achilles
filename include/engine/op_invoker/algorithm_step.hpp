@@ -22,8 +22,7 @@ namespace achilles::engine::op_invoker {
 // One Op, walked by one Traversal: a pass. Step runs a pack of these back to
 // back, so an algorithm's outer loop is just its ordered list of passes. The
 // traversal is never defaulted.
-// Example: OpWalk<PropagateVelocityOp, TreeTraversal<Direction::kForward,
-// kLanes>>
+// Example: OpWalk<PropagateVelocityOp, TreeTraversal<kForward, kLanes>>
 template <spec::OpLike Op, policy::traversal::TraversalLike Traversal>
 struct OpWalk {
   using OpType = Op;                // the math

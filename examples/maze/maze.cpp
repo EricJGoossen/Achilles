@@ -68,41 +68,42 @@ using achilles::interface::SensorHandle;
 using achilles::interface::Simulation;
 namespace truth = achilles::interface::truth;
 
-constexpr float kPi = std::numbers::pi_v<float>;
+constexpr float kPi = std::numbers::pi_v<float>;  // rad
 
 // Geometry, matching wheeled_robot.arow and maze.arow.
-constexpr float kWheelRadius = 0.1F;
-constexpr float kHalfTrack = 0.27F;  // axle center to each side's wheels
-constexpr float kStartX = -3.75F;
-constexpr float kStartY = -3.75F;
-constexpr float kStartHeading = kPi / 2;  // facing +y
-constexpr float kExitX = 3.75F;
-constexpr float kExitY = 5.25F;
+constexpr float kWheelRadius = 0.1F;  // m
+constexpr float kHalfTrack = 0.27F;   // m, axle center to each side's wheels
+constexpr float kStartX = -3.75F;     // m
+constexpr float kStartY = -3.75F;     // m
+constexpr float kStartHeading = kPi / 2;  // rad, facing +y
+constexpr float kExitX = 3.75F;           // m
+constexpr float kExitY = 5.25F;           // m
 
 // The lidar, matching sensors/lidar.arow: beam i points
 // -pi + (i + 0.5) * 2 pi / kLidarBeams from the robot's forward,
 // counterclockwise.
-constexpr std::size_t kLidarBeams = 360;
-constexpr float kLidarMaxRange = 8.0F;
+constexpr std::size_t kLidarBeams = 360;  // beams per scan
+constexpr float kLidarMaxRange = 8.0F;    // m
 
 // The occupancy grid: kGridCells squared cells of kCellSize, covering the
 // maze and its exit. Log-odds per cell, clamped so a few contrary scans can
 // still flip it.
-constexpr float kCellSize = 0.1F;
-constexpr int kGridCells = 136;
+constexpr float kCellSize = 0.1F;  // m
+constexpr int kGridCells = 136;    // cells per side
+// Cells in all.
 constexpr std::size_t kGridArea =
     static_cast<std::size_t>(kGridCells) * kGridCells;
-constexpr float kGridOrigin = -6.8F;  // its lower-left corner, x and y
-constexpr float kHitLogOdds = 0.9F;
-constexpr float kMissLogOdds = -0.4F;
-constexpr float kMinLogOdds = -2.0F;
-constexpr float kMaxLogOdds = 3.5F;
-constexpr float kOccupiedLogOdds = 0.6F;
+constexpr float kGridOrigin = -6.8F;      // m, its lower-left corner, x and y
+constexpr float kHitLogOdds = 0.9F;       // added where a beam hits
+constexpr float kMissLogOdds = -0.4F;     // added where a beam passes
+constexpr float kMinLogOdds = -2.0F;      // the clamp's floor
+constexpr float kMaxLogOdds = 3.5F;       // the clamp's ceiling
+constexpr float kOccupiedLogOdds = 0.6F;  // past this, a wall
 
 // Planning: a path keeps kRobotRadius clear of every wall it knows of, and
 // prefers staying kComfortRadius clear.
-constexpr float kRobotRadius = 0.4F;
-constexpr float kComfortRadius = 0.7F;
+constexpr float kRobotRadius = 0.4F;    // m
+constexpr float kComfortRadius = 0.7F;  // m
 constexpr float kBlockedCost = 200.0F;  // per cell inside kRobotRadius
 constexpr float kCloseCost = 4.0F;      // per cell, at the wall's edge
 
@@ -116,10 +117,15 @@ constexpr float kTurnInPlace = 0.8F;       // rad of error: stop and turn
 constexpr float kExitRadius = 0.4F;        // m: close enough to the exit
 constexpr float kWheelTorqueLimit = 3.0F;  // N*m per wheel
 constexpr float kSpeedGain = 0.6F;         // N*m per rad/s of speed error
-constexpr float kSpeedIntegralGain = 2.0F;
+constexpr float kSpeedIntegralGain = 2.0F;  // N*m per rad of speed error
 
-constexpr ScalarOperationT kDt = 0.004F;
+constexpr ScalarOperationT kDt = 0.004F;  // s per tick
 
+// An angle wrapped into [-pi, pi].
+//
+// angle: in rad.
+// Returns: the wrapped angle, in rad.
+// Example: float error = WrapAngle(bearing - pose.heading);
 float WrapAngle(float angle) {
   while (angle > kPi) {
     angle -= 2.0F * kPi;
@@ -130,28 +136,42 @@ float WrapAngle(float angle) {
   return angle;
 }
 
+// A pose on the maze's floor, seen from above.
+// Example: const Pose& pose = odometry.Estimate();
 struct Pose {
-  float x;
-  float y;
-  float heading;  // counterclockwise from +x, seen from above
+  float x;        // m
+  float y;        // m
+  float heading;  // rad, counterclockwise from +x, seen from above
 };
 
-// A wheel's motor and encoder: drives its wheel toward a target speed with
-// a PI loop on the encoder's velocity, limited to what the motor can
-// deliver.
+// A wheel's motor and encoder: drives its wheel toward a target speed with a
+// PI loop on the encoder's velocity, limited to what the motor can deliver.
+// Example: Wheel wheel(sim.Actuator<truth::Torque>("m"), encoder);
 class Wheel {
  public:
+  // A wheel over its motor and encoder.
+  //
+  // motor: the wheel's torque actuator.
+  // encoder: its encoder.
+  // Example: Wheel wheel(motor, encoder);
   Wheel(AngularActuator motor, SensorHandle<Encoder> encoder)
       : motor_(motor), encoder_(encoder) {}
 
   // Reads the encoder; call once per tick, before Drive and Angle.
+  //
+  // Example: wheel.Sense();
   void Sense() { reading_ = encoder_.Read().value; }
 
-  // The wheel's turn about its axle so far (rad).
+  // The wheel's turn about its axle so far, in rad.
   float Angle() const { return reading_.position; }
 
-  // Integrates only while unsaturated, so a long stall doesn't wind up a
-  // huge correction.
+  // One control tick: torque toward the target, from the last Sense().
+  // Integrates only while unsaturated, so a long stall doesn't wind up a huge
+  // correction.
+  //
+  // target_speed: in rad/s.
+  // dt: the tick's length, in s.
+  // Example: wheel.Drive(left, dt);
   void Drive(float target_speed, float dt) {
     float error = target_speed - reading_.velocity;
     float torque = (kSpeedGain * error) + (kSpeedIntegralGain * integral_);
@@ -162,22 +182,36 @@ class Wheel {
   }
 
  private:
-  AngularActuator motor_;
-  SensorHandle<Encoder> encoder_;
-  achilles::domain::sensing::EncoderReading reading_;
-  float integral_ = 0.0F;
+  AngularActuator motor_;                              // the wheel's torque
+  SensorHandle<Encoder> encoder_;                      // the wheel's turn
+  achilles::domain::sensing::EncoderReading reading_;  // the last Sense()
+  float integral_ = 0.0F;                              // rad of speed error
 };
 
 // Dead reckoning: heading from the gyroscope's yaw rate, distance from the
-// wheels' mean turn. The gyroscope's bias is the mean of its readings over
-// the first kCalibrationTime, while the robot stands still.
+// wheels' mean turn. The gyroscope's bias is the mean of its readings over the
+// first kCalibrationTime, while the robot stands still.
+// Example: odometry.Update(time, yaw_rate, wheel_angle, dt);
 class Odometry {
  public:
+  // Odometry from the maze's start pose, uncalibrated.
+  //
+  // Example: Odometry odometry;
   Odometry() : pose_{kStartX, kStartY, kStartHeading} {}
 
+  // Whether the gyroscope's bias is known yet.
   bool Calibrated() const { return calibrated_; }
+  // The pose estimate.
   const Pose& Estimate() const { return pose_; }
 
+  // One tick: while calibrating, averages the bias; after, moves the estimate
+  // by the wheels' turn along the mid-tick heading.
+  //
+  // time: sim time, in s.
+  // yaw_rate: the gyroscope's reading, in rad/s.
+  // wheel_angle: the wheels' mean turn, in rad.
+  // dt: the tick's length, in s.
+  // Example: odometry_.Update(time, gyroscope_.Read().value.Y(), angle, dt);
   void Update(float time, float yaw_rate, float wheel_angle, float dt) {
     if (!calibrated_) {
       bias_sum_ += yaw_rate;
@@ -199,51 +233,89 @@ class Odometry {
   }
 
  private:
-  Pose pose_;
-  bool calibrated_ = false;
-  float bias_ = 0.0F;
-  float bias_sum_ = 0.0F;
-  int bias_samples_ = 0;
-  float last_wheel_angle_ = 0.0F;
+  Pose pose_;                      // the estimate
+  bool calibrated_ = false;        // whether bias_ is known
+  float bias_ = 0.0F;              // the gyroscope's bias, rad/s
+  float bias_sum_ = 0.0F;          // rad/s, summed while calibrating
+  int bias_samples_ = 0;           // readings summed
+  float last_wheel_angle_ = 0.0F;  // rad, at the last Update
 };
 
+// One cell of the occupancy grid.
+// Example: Cell cell = OccupancyGrid::CellAt(pose.x, pose.y);
 struct Cell {
-  int x;
-  int y;
+  int x;  // column
+  int y;  // row
   friend bool operator==(const Cell&, const Cell&) = default;
 };
 
 // What the robot knows of the maze: log-odds of each cell being occupied,
 // from every scan so far, placed at the pose estimate at the time.
+// Example: grid.Integrate(odometry.Estimate(), scan.value);
 class OccupancyGrid {
  public:
+  // A grid of unknown cells, log-odds 0.
+  //
+  // Example: OccupancyGrid grid;
   OccupancyGrid() : log_odds_(kGridArea, 0.0F) {}
 
+  // Whether a cell is on the grid.
+  //
+  // cell: the cell.
+  // Returns: true if it is.
+  // Example: if (!OccupancyGrid::Contains(next)) { continue; }
   static bool Contains(Cell cell) {
     return cell.x >= 0 && cell.y >= 0 && cell.x < kGridCells &&
            cell.y < kGridCells;
   }
+  // The cell holding a floor point.
+  //
+  // x: in m.
+  // y: in m.
+  // Returns: the cell, possibly off the grid.
+  // Example: Cell start = OccupancyGrid::CellAt(pose.x, pose.y);
   static Cell CellAt(float x, float y) {
     return {
         static_cast<int>(std::floor((x - kGridOrigin) / kCellSize)),
         static_cast<int>(std::floor((y - kGridOrigin) / kCellSize))
     };
   }
+  // A cell's center on the floor.
+  //
+  // cell: the cell.
+  // Returns: its (x, y), in m.
+  // Example: path.push_back(OccupancyGrid::Center(cell));
   static std::array<float, 2> Center(Cell cell) {
     return {
         kGridOrigin + ((static_cast<float>(cell.x) + 0.5F) * kCellSize),
         kGridOrigin + ((static_cast<float>(cell.y) + 0.5F) * kCellSize)
     };
   }
+  // A cell's index into the grid's arrays, row by row.
+  //
+  // cell: a cell on the grid.
+  // Returns: the index.
+  // Example: float& value = log_odds_[Index(cell)];
   static std::size_t Index(Cell cell) {
     return (static_cast<std::size_t>(cell.y) * kGridCells) +
            static_cast<std::size_t>(cell.x);
   }
 
+  // Whether a cell's log-odds say it's occupied.
+  //
+  // cell: a cell on the grid.
+  // Returns: true past kOccupiedLogOdds.
+  // Example: if (grid.Occupied({x, y})) { ... }
   bool Occupied(Cell cell) const {
     return log_odds_[Index(cell)] > kOccupiedLogOdds;
   }
 
+  // Folds one lidar scan in at `pose`: each beam's cells seen free up to its
+  // end, the end occupied if it hit.
+  //
+  // pose: the pose estimate at the scan.
+  // scan: the scan.
+  // Example: grid_.Integrate(odometry_.Estimate(), scan.value);
   void Integrate(const Pose& pose, const LidarScan& scan) {
     for (std::size_t i = 0; i < scan.beams; ++i) {
       float azimuth =
@@ -259,13 +331,23 @@ class OccupancyGrid {
   }
 
  private:
+  // Adds to a cell's log-odds, clamped.
+  //
+  // cell: a cell on the grid.
+  // amount: the log-odds to add.
+  // Example: Add(cell, kMissLogOdds);
   void Add(Cell cell, float amount) {
     float& value = log_odds_[Index(cell)];
     value = std::clamp(value + amount, kMinLogOdds, kMaxLogOdds);
   }
 
-  // Bresenham from `from` to `to`: every cell before `to` is seen free,
-  // `to` itself occupied if the beam hit something there.
+  // Bresenham from `from` to `to`: every cell before `to` is seen free, `to`
+  // itself occupied if the beam hit something there.
+  //
+  // from: the robot's cell.
+  // to: the beam's end cell.
+  // hit: whether the beam hit.
+  // Example: Trace(CellAt(pose.x, pose.y), end, hit);
   void Trace(Cell from, Cell to, bool hit) {
     int dx = std::abs(to.x - from.x);
     int dy = -std::abs(to.y - from.y);
@@ -293,18 +375,23 @@ class OccupancyGrid {
     }
   }
 
-  std::vector<float> log_odds_;
+  std::vector<float> log_odds_;  // per cell, by Index
 };
 
-// A* over the grid, 8-connected. A cell's cost grows as it nears a known
-// wall, steeply inside kRobotRadius -- steep rather than forbidden, so a
-// pose estimate that drifts against a wall can still plan its way out.
-// Unknown cells cost the same as known free ones: the robot assumes open
-// space until it sees otherwise.
+// A* over the grid, 8-connected. A cell's cost grows near a known wall,
+// steeply inside kRobotRadius but not forbidden, so an estimate drifted
+// against a wall can still plan out. Unknown cells cost as free ones do: the
+// robot assumes open space until it sees otherwise.
+// Example: path_ = planner_.Plan(grid_, start, goal);
 class Planner {
  public:
-  // The path from `start` to `goal`, as cell centers, start first; empty
-  // if there is none.
+  // The path from `start` to `goal`.
+  //
+  // grid: the map.
+  // start: the robot's cell.
+  // goal: the exit's cell.
+  // Returns: the cell centers, start first; empty if there's no path.
+  // Example: auto path = planner.Plan(grid, start, goal);
   std::vector<std::array<float, 2>> Plan(
       const OccupancyGrid& grid, Cell start, Cell goal
   ) {
@@ -358,6 +445,11 @@ class Planner {
   }
 
  private:
+  // A cell's extra cost for its clearance from the nearest wall.
+  //
+  // clearance: in m.
+  // Returns: kBlockedCost inside kRobotRadius, falling to 0 at kComfortRadius.
+  // Example: float cost = step * (1.0F + Penalty(clearance_[index]));
   static float Penalty(float clearance) {
     if (clearance < kRobotRadius) {
       return kBlockedCost;
@@ -369,8 +461,11 @@ class Planner {
     return 0.0F;
   }
 
-  // Each cell's distance to the nearest occupied cell, out to
-  // kComfortRadius (beyond that, it doesn't matter how far).
+  // Each cell's distance to the nearest occupied cell, out to kComfortRadius;
+  // beyond that, how far doesn't matter.
+  //
+  // grid: the map.
+  // Example: ComputeClearance(grid);
   void ComputeClearance(const OccupancyGrid& grid) {
     constexpr int kReach = static_cast<int>(kComfortRadius / kCellSize) + 1;
     clearance_.assign(kGridArea, kComfortRadius);
@@ -396,6 +491,13 @@ class Planner {
     }
   }
 
+  // The path A* found, walked back from the goal.
+  //
+  // came_from: each cell's predecessor.
+  // start: the start cell.
+  // goal: the goal cell.
+  // Returns: the cell centers, start first.
+  // Example: return Walk(came_from, start, goal);
   static std::vector<std::array<float, 2>> Walk(
       const std::vector<std::size_t>& came_from, Cell start, Cell goal
   ) {
@@ -416,16 +518,23 @@ class Planner {
     return path;
   }
 
-  std::vector<float> clearance_;
+  std::vector<float> clearance_;  // per cell, m, by Index
 };
 
+// What to drive at.
+// Example: Command command = Follow(pose, path);
 struct Command {
   float speed;     // m/s forward
   float yaw_rate;  // rad/s, counterclockwise from above
 };
 
-// Pure pursuit: steer at the point kLookahead along the path, slowing as
-// the heading error grows and turning in place when it's large.
+// Pure pursuit: steers at the point kLookahead along the path, slowing as the
+// heading error grows and turning in place when it's large.
+//
+// pose: the pose estimate.
+// path: the planned path.
+// Returns: the command; zero with no path.
+// Example: command = Follow(odometry_.Estimate(), path_);
 Command Follow(const Pose& pose, std::span<const std::array<float, 2>> path) {
   if (path.empty()) {
     return {0.0F, 0.0F};
@@ -447,10 +556,16 @@ Command Follow(const Pose& pose, std::span<const std::array<float, 2>> path) {
   return {kCruiseSpeed * std::cos(error), yaw_rate};
 }
 
-// The robot's whole brain: its sensors, its estimate of where it is, its
-// map, its plan, and its wheels.
+// The robot's whole brain: its sensors, its estimate of where it is, its map,
+// its plan, and its wheels. It only reads sensors and only acts through wheel
+// torques.
+// Example: Navigator navigator(sim); navigator.Tick(time, kDt);
 class Navigator {
  public:
+  // A navigator over the robot's lidar, gyroscope and four wheels.
+  //
+  // sim: the sim.
+  // Example: Navigator navigator(sim);
   explicit Navigator(const Simulation& sim)
       : lidar_(sim.Sensor<Lidar>("lidar")),
         gyroscope_(sim.Sensor<Gyroscope>("gyroscope")),
@@ -461,9 +576,13 @@ class Navigator {
             AttachWheel(sim, "right_rear")
         } {}
 
-  // One control tick: read every sensor (as of the last Step), update the
-  // pose estimate, and on a new scan the map and plan; then command the
-  // wheels for the next Step.
+  // One control tick: reads every sensor as of the last Step, updates the pose
+  // estimate, and on a new scan the map and plan; then commands the wheels for
+  // the next Step.
+  //
+  // time: sim time, in s.
+  // dt: the tick's length, in s.
+  // Example: navigator.Tick(time, kDt);
   void Tick(float time, float dt) {
     float wheel_angle = 0.0F;
     for (Wheel& wheel : wheels_) {
@@ -495,15 +614,28 @@ class Navigator {
     wheels_[3].Drive(right, dt);
   }
 
+  // Whether the estimate is within kExitRadius of the exit.
+  //
+  // Returns: true once it is.
+  // Example: if (navigator.AtExit()) { ... }
   bool AtExit() const {
     const Pose& pose = odometry_.Estimate();
     return std::hypot(kExitX - pose.x, kExitY - pose.y) < kExitRadius;
   }
+  // The pose estimate.
   const Pose& Estimate() const { return odometry_.Estimate(); }
+  // The map so far.
   const OccupancyGrid& Map() const { return grid_; }
+  // The current plan.
   std::span<const std::array<float, 2>> Path() const { return path_; }
 
  private:
+  // A wheel, over its `_motor` actuator and `_encoder` sensor.
+  //
+  // sim: the sim.
+  // name: the wheel's name prefix.
+  // Returns: the wheel.
+  // Example: AttachWheel(sim, "left_front")
   static Wheel AttachWheel(const Simulation& sim, const std::string& name) {
     return {
         sim.Actuator<truth::Torque>(name + "_motor"),
@@ -511,6 +643,9 @@ class Navigator {
     };
   }
 
+  // Plans from the pose estimate to the exit over the current map.
+  //
+  // Example: Replan();
   void Replan() {
     const Pose& pose = odometry_.Estimate();
     path_ = planner_.Plan(
@@ -520,18 +655,22 @@ class Navigator {
     );
   }
 
-  SensorHandle<Lidar> lidar_;
-  SensorHandle<Gyroscope> gyroscope_;
+  SensorHandle<Lidar> lidar_;          // the scans
+  SensorHandle<Gyroscope> gyroscope_;  // the yaw rate
   std::array<Wheel, 4> wheels_;  // left front, left rear, right front, rear
-  Odometry odometry_;
-  OccupancyGrid grid_;
-  Planner planner_;
-  std::vector<std::array<float, 2>> path_;
-  std::uint32_t last_scan_ = 0;
+  Odometry odometry_;            // the pose estimate
+  OccupancyGrid grid_;           // the map
+  Planner planner_;              // the planner
+  std::vector<std::array<float, 2>> path_;  // the plan, m
+  std::uint32_t last_scan_ = 0;             // the last scan's sequence
 };
 
-// Where the robot really is -- for the printout only; the controller never
-// sees it.
+// Where the robot really is, for the printout only; the controller never sees
+// it.
+//
+// chassis: the chassis's world transform truth sensor.
+// Returns: the true pose.
+// Example: Pose truth = TruePose(chassis);
 Pose TruePose(const SensorHandle<truth::WorldTransform>& chassis) {
   auto world = chassis.Read().value;
   // The chassis's forward is its local +z.
@@ -543,14 +682,24 @@ Pose TruePose(const SensorHandle<truth::WorldTransform>& chassis) {
   };
 }
 
+// The command line, as ParseArgs reads it.
+// Example: Args args; if (!ParseArgs(argc, argv, args)) { return 1; }
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  bool headless = false;
-  float seconds = 0.0F;  // 0: run until stopped
-  std::uint64_t seed = 1;
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config
+  bool headless = false;    // print instead of opening windows
+  float seconds = 0.0F;     // s to run; 0: until stopped
+  std::uint64_t seed = 1;   // keys every sensor's noise
 };
 
+// Reads the command line (the usage line above); a headless run with no
+// --seconds gets a default.
+//
+// argc: the argument count.
+// argv: the arguments.
+// args: (out) what they say.
+// Returns: false for a malformed command line.
+// Example: if (!ParseArgs(argc, argv, args)) { return 1; }
 bool ParseArgs(int argc, char** argv, Args& args) {
   std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   if (argv_span.size() < 3) {
@@ -578,7 +727,13 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 
 }  // namespace
 
-// The whole demo; throws on a bad scene (a missing joint, say).
+// Drives the robot out of the maze in real time, with its windows, or headless
+// for args.seconds, printing the true and estimated pose once per simulated
+// second and stopping at the exit.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(args);
 int Run(const Args& args) {
   Simulation sim;
   sim.LoadArowFile(args.arow_path);
@@ -677,6 +832,12 @@ int Run(const Args& args) {
   return 0;
 }
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: maze scene.arow sim_config.yaml --headless
 int main(int argc, char** argv) {
   Args args;
   if (!ParseArgs(argc, argv, args)) {

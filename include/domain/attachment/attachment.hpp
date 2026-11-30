@@ -141,8 +141,7 @@ class Attachment {
   // last: what it last published.
   // out: (out) what it publishes this tick.
   // update: makes a new output.
-  // Example: UpdateIfDue(clock, dt, last, out, [&](auto& tick, auto* v) { ...
-  // });
+  // Example: UpdateIfDue(clock, dt, last, out, [&](auto& tick, auto* v) {});
   template <typename OutputT, typename UpdateFn>
   void UpdateIfDue(
       const clock::SimClock& clock,

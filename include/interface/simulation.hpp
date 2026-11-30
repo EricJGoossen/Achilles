@@ -59,23 +59,35 @@ using domain::sensing::truth::SpatialVelocity;
 using domain::sensing::truth::WorldTransform;
 }  // namespace truth
 
+// The sim, as a program uses it: load a scene and config, Init(), then Step()
+// it, reading sensors and commanding actuators through handles found once.
+// Every throw a caller can meet comes from here.
+// Example:
+//   Simulation sim;
+//   sim.LoadArowFile("scene.arow");
+//   sim.Init(42);
+//   sim.Step(0.002F);
 class Simulation {
+  // Builds every registered Algorithm's memory.
   using Allocator =
       engine::allocation::SimAllocatorForT<algorithms::RegisteredAlgorithms>;
 
  public:
-  // See algorithms/step_lists.hpp for what each one is.
+  // Which integrator Step() runs (step_lists.hpp says what each is).
   using Integrator = Integrator;
 
-  // kSemiImplicitEuler by default. Resolves `integrator` to its tick once,
-  // here, so Step() itself never branches on which integrator is selected.
-  // Valid before or after Init().
+  // Picks the integrator Step() runs; kSemiImplicitEuler by default. Resolves
+  // it to its tick once, here, so Step() never branches on it. Valid before or
+  // after Init().
+  //
+  // integrator: the integrator.
+  // Example: sim.SetIntegrator(Integrator::kRungeKutta4);
   void SetIntegrator(Integrator integrator) {
     integrator_step_ = StepFnFor(integrator);
   }
 
-  // Loads the sim config at `path`. Never fails: a missing or unreadable
-  // file, or a malformed setting, falls back to its default with a warning
+  // Loads the sim config at `path`. Never fails: a missing or unreadable file,
+  // or a malformed setting, falls back to its default with a warning
   // (LoadSimConfig).
   //
   // path: the sim_config.yaml file.
@@ -84,8 +96,8 @@ class Simulation {
     config_ = LoadSimConfig(path);
   }
 
-  // Loads the scene at `path` and every file it includes, replacing any
-  // scene loaded before. Takes effect at the next Init().
+  // Loads the scene at `path` and every file it includes, replacing any scene
+  // loaded before. Takes effect at the next Init().
   //
   // path: the scene's .arow file.
   // Throws: ArchetypeLoadError for a missing, malformed or inconsistent file.
@@ -95,14 +107,12 @@ class Simulation {
   }
 
   // Builds the sim from the loaded .arow and runs its Setup list. Without a
-  // seed, a fresh one is drawn (GenerateSeed), read back with Seed() to
-  // reproduce the run. On a throw, the sim is left uninitialized.
+  // seed, a fresh one is drawn, read back with Seed() to reproduce the run. On
+  // a throw, the sim is left uninitialized.
   //
-  // seed: keys every sensor's noise -- the same seed gives the same
-  //   readings, run after run.
-  // Throws: std::runtime_error before LoadArowFile();
-  //   std::invalid_argument for an attachment its kind rejects, or a camera
-  //   with no GPU to render it.
+  // seed: keys every sensor's noise: the same seed, the same readings.
+  // Throws: std::runtime_error before LoadArowFile(); std::invalid_argument for
+  // an attachment its kind rejects, or a camera with no GPU to render it.
   // Example: sim.Init(42);
   void Init(std::optional<std::uint64_t> seed = std::nullopt) {
     if (archetypes_.All().empty()) {
@@ -128,25 +138,25 @@ class Simulation {
     }
   }
 
-  // A seed drawn from the system's random source -- what Init() uses when
-  // it's given none.
+  // A seed from the system's random source: what Init() uses when given none.
+  //
+  // Returns: the seed.
+  // Example: std::uint64_t seed = Simulation::GenerateSeed();
   static std::uint64_t GenerateSeed() { return domain::random::GenerateSeed(); }
 
   // The seed the sim was last Init()ed with.
   std::uint64_t Seed() const { return seed_; }
 
-  // Sim time, in seconds since Init(): the sum of every dt a successful
-  // Step() advanced over (domain::SimClock). 0 before Init().
+  // Sim time, in s since Init(): the sum of every successful Step()'s dt. 0
+  // before Init().
   double Time() const { return Clock().time; }
 
   // How many Step()s have succeeded since Init().
   std::uint64_t StepCount() const { return Clock().tick; }
 
-  // Advances the physics by one tick of the selected integrator (see
-  // SetIntegrator). Every integrator starts by swapping actuator torque
-  // (aba::SwapTorqueStep), so the tick reads exactly what actuators
-  // Apply()ed since the previous Step() -- however many times its step list
-  // evaluates ABA.
+  // Advances one tick of the selected integrator. Every integrator starts by
+  // swapping actuator torque, so the tick reads exactly what actuators were
+  // given since the last Step(), however often it runs ABA.
   //
   // dt: the tick's length, in s.
   // Throws: std::runtime_error before Init().
@@ -155,24 +165,32 @@ class Simulation {
     integrator_step_(Context("Step"), config_, dt);
   }
 
-  // The built sim itself, and the archetypes it was built from -- for a
-  // caller that really means to go around the handles (and a test checking
-  // what they're built on). Nothing here keeps a write consistent with the
-  // rest of the sim, and rows and fields can change: reads go through
-  // Sensor() and effort through Actuator() everywhere else. Context()
-  // throws std::runtime_error before Init().
+  // The built sim itself, for a caller that means to go around the handles,
+  // such as a test. Nothing keeps a write through it consistent, and rows and
+  // fields can change; reads go through Sensor() and effort through Actuator()
+  // everywhere else.
+  //
+  // Returns: the context.
+  // Throws: std::runtime_error before Init().
+  // Example: auto view = sim.Context().ViewFor<ABAView>();
   const algorithms::RegisteredSimContext& Context() const {
     return Context("Context");
   }
+  // The archetypes the sim was built from.
   const domain::archetype::ArchetypeSet& Archetypes() const {
     return archetypes_;
   }
 
-  // Instance `instance` of the sensor named `name`, as a handle of its kind
-  // K -- e.g. Sensor<truth::WorldTransform>("body_pose"). Instance i is the
-  // one mounted on instance i of the archetype it's attached to. Throws
-  // std::runtime_error before Init(), std::invalid_argument for an unknown
-  // sensor or instance, or one that isn't a K.
+  // Instance `instance` of the sensor named `name`, as a handle of kind K.
+  // Instance i is mounted on instance i of its archetype.
+  //
+  // K: the sensor's kind.
+  // name: its name in the .arow.
+  // instance: which copy.
+  // Returns: the handle.
+  // Throws: std::runtime_error before Init(); std::invalid_argument for an
+  // unknown sensor or instance, or one that isn't a K.
+  // Example: auto pose = sim.Sensor<truth::WorldTransform>("body_pose");
   template <domain::attachment::SensorLike K>
   SensorHandle<K> Sensor(std::string_view name, std::size_t instance = 0)
       const {
@@ -183,11 +201,16 @@ class Simulation {
     );
   }
 
-  // Instance `instance` of the actuator named `name`, as a handle of its kind
-  // K -- e.g. Actuator<truth::Torque>("elbow_motor"). Instance i is the one on
-  // instance i of the archetype it's attached to. Throws std::runtime_error
-  // before Init(), std::invalid_argument for an unknown actuator or instance,
-  // or one that isn't a K.
+  // Instance `instance` of the actuator named `name`, as a handle of kind K.
+  // Instance i is on instance i of its archetype.
+  //
+  // K: the actuator's kind.
+  // name: its name in the .arow.
+  // instance: which copy.
+  // Returns: the handle.
+  // Throws: std::runtime_error before Init(); std::invalid_argument for an
+  // unknown actuator or instance, or one that isn't a K.
+  // Example: auto elbow = sim.Actuator<truth::Torque>("elbow_motor");
   template <domain::attachment::ActuatorLike K>
   ActuatorHandle<K> Actuator(std::string_view name, std::size_t instance = 0)
       const {
@@ -198,14 +221,17 @@ class Simulation {
     );
   }
 
-  // A raw handle on joint `joint`'s value of quantity S, for debugging and
-  // logging: unsynchronized, read in place (interface/state_handle.hpp).
-  // State<const S> reads any quantity a state handle reaches
-  // (interface/state_quantities.hpp); State<S> writes it too, for
-  // one listed ReadWrite -- one listed ReadOnly doesn't compile writable.
-  // E.g. State<quantity::JointPosition>({"rig", "pan"}). Throws
-  // std::runtime_error before Init(), std::invalid_argument for an unknown
-  // archetype, joint or instance.
+  // A raw, unsynchronized handle on a joint's value of S, for debugging and
+  // logging (state_handle.hpp). State<const S> reads any listed quantity;
+  // State<S> also writes one listed ReadWrite, and doesn't compile for one
+  // listed ReadOnly.
+  //
+  // S: the quantity, const to only read.
+  // joint: the joint.
+  // Returns: the handle.
+  // Throws: std::runtime_error before Init(); std::invalid_argument for an
+  // unknown archetype, joint or instance.
+  // Example: auto q = sim.State<quantity::JointPosition>({"rig", "pan"});
   template <typename S>
     requires kReadableV<std::remove_const_t<S>>
   StateHandle<S> State(const JointAddress& joint) const {
@@ -217,16 +243,20 @@ class Simulation {
     return StateHandle<S>::At(Context("State"), JointRow(joint, "State"));
   }
 
-  // Every joint of the scene, as the address State() takes:
-  // archetype by archetype, instance by instance. Empty until a .arow is
-  // loaded.
+  // Every joint of the scene, as State() takes it: archetype by archetype,
+  // instance by instance.
+  //
+  // Returns: the addresses; empty until a .arow is loaded.
+  // Example: for (const JointAddress& joint : sim.Joints()) { ... }
   std::vector<JointAddress> Joints() const {
     return archetypes_.JointAddresses();
   }
 
-  // The world's up: straight against gravity -- the base's acceleration
-  // (base_acceleration, minus gravity), as a unit vector -- or +z for a world
-  // without gravity. What a FlyCamera rises along.
+  // The world's up: against gravity, as base_acceleration's linear part
+  // normalized, or +z with no gravity. What a FlyCamera rises along.
+  //
+  // Returns: a unit vector.
+  // Example: Vector3<float> up = sim.Up();
   domain::math::Vector3<float> Up() const {
     // Every lane of the config holds the same value: the first's.
     const auto linear = config_.base_acceleration.Linear();
@@ -238,12 +268,14 @@ class Simulation {
                          : domain::math::Vector3<float>(0.0F, 0.0F, 1.0F);
   }
 
-  // Every sensor and actuator the scene declares, one list per kind (see
-  // AttachmentLists), each with its handle, the name and instance Sensor() or
-  // Actuator() would find it by, and the joint it's attached to. For a caller
-  // that keeps every handle, such as a display: the .arow declares them all, so
-  // one call after Init() has each one, and the handles stay valid until the
-  // next Init(). Throws std::runtime_error before Init().
+  // Every sensor and actuator the scene declares, one list per kind, each with
+  // its handle, name, instance and joint. For a caller keeping every handle,
+  // such as a display: one call after Init() has them all, valid until the next
+  // Init().
+  //
+  // Returns: the lists.
+  // Throws: std::runtime_error before Init().
+  // Example: auto lists = sim.Attachments();
   AttachmentLists Attachments() const {
     const auto& context = Context("Attachments");
     AttachmentLists lists;
@@ -281,7 +313,10 @@ class Simulation {
   }
 
  private:
-  // The sim's clock; a stopped one before Init().
+  // The sim's clock.
+  //
+  // Returns: the clock; a stopped one before Init().
+  // Example: double time = Clock().time;
   domain::clock::SimClock Clock() const {
     using algorithms::clock::ClockField;
     using algorithms::clock::ClockView;
@@ -293,6 +328,9 @@ class Simulation {
   }
 
   // Whether any attachment in the scene is a camera.
+  //
+  // Returns: true if one is.
+  // Example: if (HasCamera()) { ... }
   bool HasCamera() const {
     for (const auto& archetype : archetypes_.All()) {
       for (const auto& attachment : archetype.attachments) {
@@ -304,9 +342,11 @@ class Simulation {
     return false;
   }
 
-  // What's wrong when the scene has more visible meshes than one camera can
-  // hold, or nothing: every body with visual extents is
-  // Camera::MeshesFor(its shape) of them.
+  // What's wrong when the scene has more visible meshes than a camera holds:
+  // each body with visual extents is Camera::MeshesFor(its shape) of them.
+  //
+  // Returns: the reason, or std::nullopt.
+  // Example: ThrowIfInvalid(WhyTooManyMeshes());
   std::optional<std::string> WhyTooManyMeshes() const {
     using algorithms::attachment::AttachmentField;
     using algorithms::attachment::AttachmentFieldTraits;
@@ -349,16 +389,25 @@ class Simulation {
     return std::nullopt;
   }
 
-  // Throws std::invalid_argument with `why`, if there is one: a lookup the
-  // user named wrong.
+  // Throws for a lookup the user named wrong, if there's a reason.
+  //
+  // why: the reason, or std::nullopt.
+  // Throws: std::invalid_argument with `why`.
+  // Example: ThrowIfInvalid(archetypes_.WhyInvalid(joint));
   static void ThrowIfInvalid(const std::optional<std::string>& why) {
     if (why.has_value()) {
       throw std::invalid_argument(*why);
     }
   }
 
-  // The row of joint `joint` in every field kept per joint. Throws as
-  // Context(caller) does, and std::invalid_argument for an unknown joint.
+  // A joint's row in every per-joint field.
+  //
+  // joint: the joint.
+  // caller: the public method's name, for the message.
+  // Returns: the row.
+  // Throws: std::runtime_error before Init(); std::invalid_argument for an
+  // unknown joint.
+  // Example: std::size_t row = JointRow(joint, "State");
   std::size_t JointRow(const JointAddress& joint, const char* caller) const {
     const auto& layout =
         Context(caller)
@@ -367,8 +416,12 @@ class Simulation {
     return archetypes_.RowOf(joint, layout);
   }
 
-  // The built sim's context, for a call that needs one; throws before
-  // Init().
+  // The built sim's context, for a call that needs one.
+  //
+  // caller: the public method's name, for the message.
+  // Returns: the context.
+  // Throws: std::runtime_error before Init().
+  // Example: const auto& context = Context("Sensor");
   const algorithms::RegisteredSimContext& Context(const char* caller) const {
     if (!state_.has_value()) {
       throw std::runtime_error(
@@ -380,10 +433,11 @@ class Simulation {
     return state_->context;
   }
 
-  SimConfig config_;
-  std::optional<Allocator::State> state_;
-  domain::archetype::ArchetypeSet archetypes_;
-  std::uint64_t seed_ = 0;
+  SimConfig config_;                            // the loaded config
+  std::optional<Allocator::State> state_;       // the built sim, after Init()
+  domain::archetype::ArchetypeSet archetypes_;  // the loaded scene
+  std::uint64_t seed_ = 0;                      // the last Init()'s seed
+  // The selected integrator's tick.
   IntegratorStepFn integrator_step_ = StepFnFor(Integrator::kSemiImplicitEuler);
 };
 

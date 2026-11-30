@@ -16,14 +16,23 @@
 
 namespace achilles::examples {
 
-// Runs an example in real time: each pass, as many fixed-dt ticks as the
-// wall clock covers -- clamped, so a hitch doesn't turn into a burst -- each
-// a tick() that returns false to stop, until done(). With the display
-// (WithDisplay, by default whether this build has one), each pass is also
-// one frame of the displays attach(renderer) puts up, titled `title`, and
-// closing them all stops the run; without one, or with no display server,
-// it runs window-less. A template parameter rather than an if on
-// kWithDisplay alone, so a build without the display never names it.
+// Runs an example in real time: each pass, as many fixed-dt ticks as the wall
+// clock covers, clamped so a hitch isn't a burst, until a tick returns false
+// or done(). With the display, each pass also draws one frame of the windows
+// attach() opens, and closing them all stops it; with none, it runs
+// window-less.
+//
+// WithDisplay: whether to open windows; a parameter, so a build without the
+// display never names it.
+// AttachFn: attach's type.
+// TickFn: tick's type.
+// DoneFn: done's type.
+// title: the windows' title.
+// dt: the tick's length, in s.
+// attach: opens the windows on a display::Renderer&.
+// tick: one tick; returns false to stop.
+// done: whether the run is over.
+// Example: RunInRealTime("maze", kDt, attach, tick, [&] { return finished; });
 template <
     bool WithDisplay = kWithDisplay,
     typename AttachFn,
@@ -50,7 +59,7 @@ void RunInRealTime(
     }
   }
 
-  constexpr float kMaxFrameTime = 0.25F;
+  constexpr float kMaxFrameTime = 0.25F;  // s of wall time one pass covers
   float accumulator = 0.0F;
   auto last_time = std::chrono::steady_clock::now();
   bool running = true;

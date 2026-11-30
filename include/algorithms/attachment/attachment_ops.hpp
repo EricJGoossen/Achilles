@@ -16,9 +16,8 @@
 
 namespace achilles::algorithms::attachment {
 
-// Which field each kind's input reads: another algorithm's shared field, or
-// one of this algorithm's own.
-// The field each own input is.
+// The field of this Algorithm's own that an own input of Quantity reads
+// (the specializations below); kCount for any other quantity.
 template <typename Quantity>
 inline constexpr AttachmentField kOwnFieldOf = AttachmentField::kCount;
 template <>
@@ -38,8 +37,8 @@ inline constexpr AttachmentField
     kOwnFieldOf<domain::attachment::quantity::VisualShape> =
         AttachmentField::kVisualShape;
 
-// Input's own field: AttachmentInputs' entries follow kFirstInput (scene inputs
-// included -- the index, not the field, says where it's read), and an own
+// The field an input reads: AttachmentInputs' entries follow kFirstInput, scene
+// inputs included (the index, not the field, says where it's read), and an own
 // input is the field kOwnFieldOf names.
 template <typename Input>
 inline constexpr AttachmentField kInputFieldOf = static_cast<
@@ -48,7 +47,7 @@ template <typename Quantity>
 inline constexpr AttachmentField
     kInputFieldOf<attachment_kinds::OwnInput<Quantity>> = kOwnFieldOf<Quantity>;
 
-// An own input's field gives its quantity's Value.
+// Whether an own input's field assembles to its quantity's Value.
 template <typename Quantity>
 inline constexpr bool kOwnFieldGivesValue = std::is_same_v<
     typename Quantity::Value,
@@ -61,15 +60,23 @@ static_assert(kOwnFieldGivesValue<domain::attachment::quantity::VisualShape>);
 
 namespace detail {
 
+// ReadOp, with the kind's inputs unpacked (the specialization below).
+// Example: detail::ReadOpImpl<Encoder, KindInputs<Encoder>>
 template <typename S, typename Inputs>
 struct ReadOpImpl;
 
+// ReadOp for one sensor kind S over its Inputs.
+// Example: ReadOp<Encoder> op(dt);
 template <typename S, typename... Inputs>
 struct ReadOpImpl<S, util::TypeList<Inputs...>> {
   using FieldEnum = AttachmentField;
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: ReadOp<Encoder> op(0.002F);
   explicit ReadOpImpl(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, sizeof...(Inputs) + 3> kInputs = {
@@ -83,6 +90,8 @@ struct ReadOpImpl<S, util::TypeList<Inputs...>> {
       ArgData{AttachmentField::kOutput, ArgIndex::kTarget},
   };
 
+  // Updates the sensor's state and output from its inputs.
+  // Example: op(sensor, clock, inputs..., last, &state, &out);
   void operator()(
       const S& sensor,
       const domain::clock::SimClock& clock,
@@ -97,12 +106,17 @@ struct ReadOpImpl<S, util::TypeList<Inputs...>> {
   }
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 
+// ObserveOp, with the kind's inputs and scene unpacked (the specialization
+// below).
+// Example: detail::ObserveOpImpl<Lidar, KindInputs<Lidar>, KindScene<Lidar>>
 template <typename S, typename Inputs, typename Scene>
 struct ObserveOpImpl;
 
+// ObserveOp for one scanning kind S over its Inputs and scene inputs.
+// Example: ObserveOp<Lidar> op(dt);
 template <typename S, typename... Inputs, typename... SceneIns>
 struct ObserveOpImpl<
     S,
@@ -112,6 +126,10 @@ struct ObserveOpImpl<
   using ArgData = engine::spec::ArgData<FieldEnum>;
   using ArgIndex = engine::spec::ArgIndex;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: ObserveOp<Lidar> op(0.002F);
   explicit ObserveOpImpl(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<
@@ -128,6 +146,8 @@ struct ObserveOpImpl<
       ArgData{AttachmentField::kState, ArgIndex::kTarget},
   };
 
+  // Scans one body into the sensor's state.
+  // Example: op(sensor, clock, inputs..., scene..., last, &state);
   void operator()(
       const S& sensor,
       const domain::clock::SimClock& clock,
@@ -140,12 +160,16 @@ struct ObserveOpImpl<
   }
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 
+// DriveOp, with the kind's inputs unpacked (the specialization below).
+// Example: detail::DriveOpImpl<DcMotor, KindInputs<DcMotor>>
 template <typename S, typename Inputs>
 struct DriveOpImpl;
 
+// DriveOp for one actuator kind S over its Inputs.
+// Example: DriveOp<DcMotor> op(dt);
 template <typename S, typename... Inputs>
 struct DriveOpImpl<S, util::TypeList<Inputs...>> {
   using FieldEnum = AttachmentField;
@@ -155,6 +179,10 @@ struct DriveOpImpl<S, util::TypeList<Inputs...>> {
       attachment_kinds::InputValueT<attachment_kinds::SubspaceInput>;
   using Torque = attachment_kinds::InputValueT<attachment_kinds::TorqueTarget>;
 
+  // An op for a tick of `dt`.
+  //
+  // dt: the tick's length, in s.
+  // Example: DriveOp<DcMotor> op(0.002F);
   explicit DriveOpImpl(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, sizeof...(Inputs) + 4> kInputs = {
@@ -171,6 +199,8 @@ struct DriveOpImpl<S, util::TypeList<Inputs...>> {
       ArgData{kInputFieldOf<attachment_kinds::TorqueTarget>, ArgIndex::kLink},
   };
 
+  // Updates the actuator and adds its effort onto the joint's torque.
+  // Example: op(motor, clock, S, inputs..., last, &cmd, &state, &out, &tau);
   void operator()(
       const S& actuator,
       const domain::clock::SimClock& clock,
@@ -195,12 +225,16 @@ struct DriveOpImpl<S, util::TypeList<Inputs...>> {
   }
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the tick, in s
 };
 
+// InitOp, with the kind's inputs unpacked (the specialization below).
+// Example: detail::InitOpImpl<Encoder, KindInputs<Encoder>>
 template <typename S, typename Inputs>
 struct InitOpImpl;
 
+// InitOp for one kind S over its Inputs.
+// Example: InitOp<Encoder> op;
 template <typename S, typename... Inputs>
 struct InitOpImpl<S, util::TypeList<Inputs...>> {
   using FieldEnum = AttachmentField;
@@ -217,6 +251,8 @@ struct InitOpImpl<S, util::TypeList<Inputs...>> {
       ArgData{AttachmentField::kOutput, ArgIndex::kTarget},
   };
 
+  // Clears the command and fills the first state and output.
+  // Example: op(attachment, inputs..., &command, &state, &out);
   void operator()(
       const S& attachment,
       const attachment_kinds::InputValueT<Inputs>&... inputs,
@@ -238,35 +274,32 @@ struct InitOpImpl<S, util::TypeList<Inputs...>> {
 
 }  // namespace detail
 
-// One (instance, body) pair of a scanning kind: on a tick it samples, hands
-// the instance its own inputs (at its mount joint) and that body's scene
-// values to accumulate into its state. Run over the kind's segment against
-// every body (policy::traversal::LinkedSegmentScanTraversal).
+// One (instance, body) pair of a scanning kind: on a sampling tick, hands the
+// instance its own inputs at its mount and that body's scene values to fold
+// into its state. Run over the kind's segment against every body
+// (LinkedSegmentScanTraversal).
 template <domain::attachment::SensorHasScene S>
 using ObserveOp = detail::ObserveOpImpl<
     S,
     attachment_kinds::KindInputs<S>,
     attachment_kinds::KindScene<S>>;
 
-// Runs one kind's sensor on its inputs, read in place at its mount row,
-// when a sample is due, into kOutput -- or carries the last published
-// reading forward when it isn't.
-// Run over that kind's segment of the sensing rows only.
+// Runs one sensor kind on its inputs, read in place at its mount, into
+// kOutput when a sample is due, or carries the last reading forward. Run over
+// that kind's segment only.
 template <domain::attachment::SensorLike S>
 using ReadOp = detail::ReadOpImpl<S, attachment_kinds::KindInputs<S>>;
 
-// Runs one actuator kind's instances, the mirror of ReadOp: each works out its
-// effort from its command and its inputs, read in place at its joint, when an
-// update is due -- or carries its last one forward when it isn't -- and adds it
-// to the torque the coming tick reads. Actuators on one joint add: a list's
+// ReadOp's mirror for one actuator kind: works out each effort from its
+// command and inputs when due, or carries the last forward, and adds it onto
+// the torque the coming tick reads. Actuators on one joint add, since a list's
 // rows run one at a time.
 template <domain::attachment::ActuatorLike S>
 using DriveOp = detail::DriveOpImpl<S, attachment_kinds::KindInputs<S>>;
 
-// Starts one kind's instances, sensor or actuator: clears their commands, seeds
-// their state from their configuration, and fills their first output, if their
-// kind has one. An output's sequence stays 0, so the first tick updates. Reads
-// the kind's inputs at its mount row, like ReadOp.
+// Starts one kind's instances: clears their commands, seeds their state from
+// their configuration, and fills their first output if the kind has one. The
+// output's sequence stays 0, so the first tick updates.
 template <domain::attachment::AttachmentLike S>
 using InitOp = detail::InitOpImpl<S, attachment_kinds::KindInputs<S>>;
 

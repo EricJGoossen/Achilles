@@ -42,13 +42,23 @@ constexpr float kDt = 0.002F;
 constexpr std::size_t kDominoes = 10;
 constexpr float kRadToDeg = 57.2957795F;
 
+// The command line, as ParseArgs reads it.
+// Example: Args args; if (!ParseArgs(argc, argv, args)) { return 1; }
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  bool headless = false;
-  float seconds = 0.0F;  // 0: run until stopped
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config
+  bool headless = false;    // print instead of opening windows
+  float seconds = 0.0F;     // s to run; 0: until stopped
 };
 
+// Reads the command line (the usage line above); a headless run with no
+// --seconds gets a default.
+//
+// argc: the argument count.
+// argv: the arguments.
+// args: (out) what they say.
+// Returns: false for a malformed command line.
+// Example: if (!ParseArgs(argc, argv, args)) { return 1; }
 bool ParseArgs(int argc, char** argv, Args& args) {
   const std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   if (argv_span.size() < 3) {
@@ -72,6 +82,12 @@ bool ParseArgs(int argc, char** argv, Args& args) {
   return true;
 }
 
+// Runs the chain in real time, with its camera and the tilt plot, or headless
+// for args.seconds, printing every domino's tilt once per simulated second.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(args);
 int Run(const Args& args) {
   Simulation sim;
   sim.LoadArowFile(args.arow_path);
@@ -141,6 +157,12 @@ int Run(const Args& args) {
 
 }  // namespace
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: dominoes scene.arow sim_config.yaml --headless
 int main(int argc, char** argv) {
   Args args;
   if (!ParseArgs(argc, argv, args)) {

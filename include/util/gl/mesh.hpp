@@ -14,8 +14,7 @@ namespace achilles::util::gl {
 // uploaded once, and every copy drawn is one instance -- a model matrix and a
 // color, uploaded together per draw -- so a draw costs one call per mesh,
 // however many copies share it.
-// Example: SolidMesh mesh(vertices, indices); mesh.SetInstances(i);
-// mesh.Draw();
+// Example: SolidMesh mesh(vertices, indices); mesh.Draw();
 class SolidMesh {
  public:
   // Floats per instance: a model matrix, column-major (16), then rgb (3).

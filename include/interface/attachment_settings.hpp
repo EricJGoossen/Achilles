@@ -27,24 +27,50 @@ namespace achilles::interface {
 // One attachment's settings, as its .arow file gives them. Every setting given
 // must be read: Finish throws for any left over, so a misspelled one doesn't
 // silently do nothing.
+// Example: Lidar::Params params = AttachmentSettings(entries).Read<Lidar>();
 class AttachmentSettings {
  public:
+  // Each setting's name and numbers.
   using Entries = std::span<const std::pair<std::string, std::vector<double>>>;
 
+  // Settings over an attachment's entries, none read yet.
+  //
+  // entries: each setting's name and numbers, which must outlive this.
+  // Example: AttachmentSettings settings(attachment.settings);
   explicit AttachmentSettings(Entries entries)
       : entries_(entries), read_(entries.size(), false) {}
 
+  // A one-number setting.
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the setting, or fallback.
+  // Throws: std::invalid_argument when it holds more than one number.
+  // Example: float period = settings.Scalar("period", 0.0F);
   float Scalar(std::string_view key, float fallback) {
     const std::vector<double>* values = Take(key, 1);
     return values == nullptr ? fallback : static_cast<float>((*values)[0]);
   }
 
-  // A true/false setting (the .arow gives true/false or 1/0).
+  // A true/false setting; the .arow gives true/false or 1/0.
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the setting, or fallback.
+  // Throws: std::invalid_argument when it holds more than one number.
+  // Example: bool multi = settings.Flag("multi_turn", true);
   bool Flag(std::string_view key, bool fallback) {
     const std::vector<double>* values = Take(key, 1);
     return values == nullptr ? fallback : (*values)[0] != 0.0;
   }
 
+  // A whole-number setting.
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the setting, truncated, or fallback.
+  // Throws: std::invalid_argument when it's negative or not one number.
+  // Example: std::uint32_t rays = settings.Count("rays", 360);
   std::uint32_t Count(std::string_view key, std::uint32_t fallback) {
     const std::vector<double>* values = Take(key, 1);
     if (values == nullptr) {
@@ -56,6 +82,13 @@ class AttachmentSettings {
     return static_cast<std::uint32_t>((*values)[0]);
   }
 
+  // A three-number setting.
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the setting, or fallback.
+  // Throws: std::invalid_argument when it doesn't hold three numbers.
+  // Example: auto axis = settings.Vector("axis", {0, 0, 1});
   domain::math::Vector3<float> Vector(
       std::string_view key, const domain::math::Vector3<float>& fallback
   ) {
@@ -63,7 +96,12 @@ class AttachmentSettings {
     return values == nullptr ? fallback : ToVector(*values);
   }
 
-  // The same, for a setting that has no default.
+  // A three-number setting with no default.
+  //
+  // key: the setting's name.
+  // Returns: the setting.
+  // Throws: std::invalid_argument when it's absent or not three numbers.
+  // Example: auto axis = settings.RequiredVector("axis");
   domain::math::Vector3<float> RequiredVector(std::string_view key) {
     const std::vector<double>* values = Take(key, 3);
     if (values == nullptr) {
@@ -73,8 +111,15 @@ class AttachmentSettings {
   }
 
   // A pose, given like a joint's fixed_joint_transform: {translation:
-  // [x, y, z], rotation: [w, x, y, z]}, seven numbers in that order; the
-  // rotation is normalized.
+  // [x, y, z], rotation: [w, x, y, z]}, seven numbers; the rotation is
+  // normalized.
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the pose, or fallback.
+  // Throws: std::invalid_argument when it isn't seven numbers or its rotation
+  // is zero.
+  // Example: auto mount = settings.Pose("mount", Transform<float>::Identity());
   domain::spatial::Transform<float> Pose(
       std::string_view key, const domain::spatial::Transform<float>& fallback
   ) {
@@ -94,12 +139,19 @@ class AttachmentSettings {
     };
   }
 
-  // The options every attachment has (AttachmentOptions): `period`.
+  // The options every attachment has: `period`.
+  //
+  // Returns: the options.
+  // Throws: std::invalid_argument when `period` isn't one number.
+  // Example: AttachmentOptions options = settings.Options();
   domain::attachment::AttachmentOptions Options() {
     return {Scalar("period", 0.0F)};
   }
 
-  // Throws for any setting no read asked for.
+  // Checks every given setting was read.
+  //
+  // Throws: std::invalid_argument naming the first setting no read asked for.
+  // Example: settings.Finish();
   void Finish() const {
     for (std::size_t i = 0; i < entries_.size(); ++i) {
       if (!read_[i]) {
@@ -111,6 +163,11 @@ class AttachmentSettings {
   }
 
   // Kind K's params: each of its kSettings read, or left at its default.
+  //
+  // K: the kind.
+  // Returns: the params.
+  // Throws: std::invalid_argument for a malformed setting or an invalid group.
+  // Example: Lidar::Params params = settings.Read<Lidar>();
   template <typename K>
   typename K::Params Read() {
     typename K::Params params{};
@@ -120,6 +177,14 @@ class AttachmentSettings {
 
  private:
   // Fills `params` from `settings`, each name under `prefix`.
+  //
+  // Params: the params type.
+  // Settings: the settings' types.
+  // params: (out) the params.
+  // settings: the kind's or group's kSettings.
+  // prefix: the names' prefix, or empty.
+  // Throws: std::invalid_argument for a malformed setting.
+  // Example: Fill(params, K::kSettings, {});
   template <typename Params, typename... Settings>
   void Fill(
       Params& params,
@@ -132,6 +197,15 @@ class AttachmentSettings {
     );
   }
 
+  // Reads one plain setting into the member its path names.
+  //
+  // Params: the params type.
+  // Members: the path's member pointer types.
+  // params: (out) the params.
+  // setting: the setting.
+  // prefix: its name's prefix.
+  // Throws: std::invalid_argument for a malformed setting.
+  // Example: FillOne(params, setting, prefix);
   template <typename Params, typename... Members>
   void FillOne(
       Params& params,
@@ -145,6 +219,16 @@ class AttachmentSettings {
     target = ReadValue(Key(prefix, setting.name), target);
   }
 
+  // Reads a flag into a two-valued member: if_set when true, else if_unset.
+  //
+  // Params: the params type.
+  // Member: the member pointer's type.
+  // Value: the member's type.
+  // params: (out) the params.
+  // choice: the flag choice.
+  // prefix: its name's prefix.
+  // Throws: std::invalid_argument for a malformed flag.
+  // Example: FillOne(params, choice, prefix);
   template <typename Params, typename Member, typename Value>
   void FillOne(
       Params& params,
@@ -157,6 +241,15 @@ class AttachmentSettings {
                  : choice.if_unset;
   }
 
+  // Reads the `mount` pose into a member, inverted if the kind stores it so.
+  //
+  // Params: the params type.
+  // Member: the member pointer's type.
+  // params: (out) the params.
+  // mount: the mount setting.
+  // prefix: its name's prefix.
+  // Throws: std::invalid_argument for a malformed pose.
+  // Example: FillOne(params, mount, prefix);
   template <typename Params, typename Member>
   void FillOne(
       Params& params,
@@ -168,6 +261,16 @@ class AttachmentSettings {
     params.*mount.member = mount.inverted ? pose.Inverse() : pose;
   }
 
+  // Reads a nested group under its prefix, then checks it.
+  //
+  // Params: the params type.
+  // Member: the member pointer's type.
+  // params: (out) the params.
+  // group: the group setting.
+  // prefix: the outer prefix.
+  // Throws: std::invalid_argument for a malformed setting, or with WhyInvalid's
+  // reason.
+  // Example: FillOne(params, group, prefix);
   template <typename Params, typename Member>
   void FillOne(
       Params& params,
@@ -188,6 +291,15 @@ class AttachmentSettings {
   }
 
   // The member a chain of member pointers names inside `object`.
+  //
+  // T: the object's type.
+  // Member: the first member pointer's type.
+  // Rest: the rest's types.
+  // object: the object.
+  // member: the first member pointer.
+  // rest: the rest.
+  // Returns: the member.
+  // Example: float& range = Follow(params, &Params::scan, &Scan::range);
   template <typename T, typename Member, typename... Rest>
   static auto& Follow(T& object, Member member, Rest... rest) {
     if constexpr (sizeof...(Rest) == 0) {
@@ -197,27 +309,42 @@ class AttachmentSettings {
     }
   }
 
-  // One setting as its member's own type, or `fallback` when it's absent.
+  // A setting read as a float (Scalar).
+  //
+  // key: the setting's name.
+  // fallback: the value when it's absent.
+  // Returns: the setting, or fallback.
+  // Throws: std::invalid_argument when it's malformed.
+  // Example: target = ReadValue(key, target);
   float ReadValue(std::string_view key, float fallback) {
     return Scalar(key, fallback);
   }
+  // Forwards to Count.
   std::uint32_t ReadValue(std::string_view key, std::uint32_t fallback) {
     return Count(key, fallback);
   }
+  // Forwards to Flag.
   bool ReadValue(std::string_view key, bool fallback) {
     return Flag(key, fallback);
   }
+  // Forwards to Vector.
   domain::math::Vector3<float> ReadValue(
       std::string_view key, const domain::math::Vector3<float>& fallback
   ) {
     return Vector(key, fallback);
   }
+  // Forwards to Pose.
   domain::spatial::Transform<float> ReadValue(
       std::string_view key, const domain::spatial::Transform<float>& fallback
   ) {
     return Pose(key, fallback);
   }
 
+  // Three numbers as a vector.
+  //
+  // values: the numbers, at least three.
+  // Returns: the vector.
+  // Example: ToVector(*values)
   static domain::math::Vector3<float> ToVector(const std::vector<double>& values
   ) {
     return {
@@ -227,12 +354,23 @@ class AttachmentSettings {
     };
   }
 
+  // A setting's full name.
+  //
+  // prefix: the group prefix, or empty.
+  // name: the setting's own name.
+  // Returns: prefix then name.
+  // Example: Key("noise_", "stddev")
   static std::string Key(std::string_view prefix, std::string_view name) {
     return std::string(prefix) + std::string(name);
   }
 
-  // The setting named `key`, marked read, checked to hold `count` numbers;
-  // null when it isn't given.
+  // The setting named `key`, marked read and checked to hold `count` numbers.
+  //
+  // key: the setting's name.
+  // count: how many numbers it must hold.
+  // Returns: its numbers, or nullptr when it isn't given.
+  // Throws: std::invalid_argument when it holds another count.
+  // Example: const auto* values = Take(key, 3);
   const std::vector<double>* Take(std::string_view key, std::size_t count) {
     for (std::size_t i = 0; i < entries_.size(); ++i) {
       if (entries_[i].first == key) {
@@ -246,14 +384,20 @@ class AttachmentSettings {
     return nullptr;
   }
 
+  // Throws for a bad setting.
+  //
+  // key: the setting's name.
+  // why: what's wrong, completing "setting 'key' ...".
+  // Throws: std::invalid_argument, always.
+  // Example: Fail(key, "is required");
   [[noreturn]] void Fail(std::string_view key, const std::string& why) const {
     throw std::invalid_argument(
         "setting '" + std::string(key) + "' " + why + "."
     );
   }
 
-  Entries entries_;
-  std::vector<bool> read_;
+  Entries entries_;         // every setting given
+  std::vector<bool> read_;  // which of them a read asked for
 };
 
 }  // namespace achilles::interface

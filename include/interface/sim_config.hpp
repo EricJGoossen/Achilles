@@ -7,13 +7,16 @@
 
 namespace achilles::interface {
 
-// Each algorithm that reads config declares its own, and the sim's config
-// derives from all of them, so a step takes its own config by reference to the
-// base it declared (const ABAConfig&) without naming this type.
+// The whole sim's config. Each Algorithm that reads config declares its own,
+// and this derives from all of them, so a Step takes the base it declared
+// (const ABAConfig&) without naming this type.
+// Example: SimConfig config = LoadSimConfig("config.yaml");
 struct SimConfig : algorithms::aba::ABAConfig {
-  // Same values as a default-constructed SimConfig -- named, the same way
-  // Transform::Identity()/Velocity::Zero() are, so LoadSimConfig has an
-  // explicit thing to fall back to rather than relying on an implicit {}.
+  // A default-constructed SimConfig, named so LoadSimConfig has an explicit
+  // fallback.
+  //
+  // Returns: the defaults.
+  // Example: SimConfig config = SimConfig::Default();
   static SimConfig Default() { return SimConfig{}; }
 };
 

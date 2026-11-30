@@ -16,56 +16,33 @@
 
 namespace achilles::interface {
 
-// Which integrator a tick runs. Every integrator's fields are hosted all
-// the time (registry.hpp), so this can change between any two ticks. See
-// each algorithm's own *_step.hpp for its derivation and tradeoffs:
-//
-// kSemiImplicitEuler -- ABA, collision and the contact solver, then the
-// Euler velocity kick and position update (algorithms/euler).
-// One ABA evaluation per tick.
-//
-// kVelocityVerlet (algorithms/verlet) -- ABA -> half kick -> full drift
-// -> ABA -> half kick. Two ABA evaluations; one order better than Euler
-// for the position-dependent part of the dynamics, but ABA's velocity-
-// dependent bias terms are evaluated at an extrapolated velocity.
-//
-// kImplicitMidpoint (algorithms/midpoint) -- the time-symmetric scheme:
-// ABA at the average of the old and new state, converged by fixed-point
-// iteration (four ABA evaluations).
-//
-// kRungeKutta4 (algorithms/rk4) -- classical RK4: four ABA evaluations,
-// fourth-order accurate. MuJoCo points at RK4 for energy-conserving
-// systems specifically.
-//
-// kImplicitFast is MuJoCo's own recommended default, and for *this*
-// engine it is deliberately identical to kSemiImplicitEuler. That is not
-// a stub: implicitfast's whole content is integrating the *non*-RNE
-// velocity-dependent forces implicitly -- joint damping, actuator and
-// fluid-drag terms -- while explicitly dropping the Coriolis/centripetal
-// derivatives that MuJoCo's full `implicit` keeps. This engine models none
-// of those forces (no damping coefficient, no actuators, no fluid), so
-// implicitfast's D matrix is identically zero here and the scheme
-// collapses to semi-implicit Euler exactly. It is named separately anyway
-// so a benchmark across "every MuJoCo integrator" can report it honestly
-// rather than quietly omitting it -- and so that the day joint damping is
-// added, there is an obvious place for it to become real.
+// Which integrator a tick runs. Every integrator's fields are hosted at once
+// (registry.hpp), so this can change between any two ticks. Each algorithm's
+// *_step.hpp gives its derivation and tradeoffs.
 enum class Integrator : std::uint8_t {
-  kSemiImplicitEuler,
-  kVelocityVerlet,
-  kImplicitMidpoint,
-  kRungeKutta4,
-  kImplicitFast,
+  kSemiImplicitEuler,  // ABA, collision, contacts, then Euler: one ABA a tick
+  kVelocityVerlet,     // kick, drift, kick: two ABAs, second order
+  kImplicitMidpoint,   // time-centered, fixed-point iterated: four ABAs
+  kRungeKutta4,        // classical RK4: four ABAs, fourth order
+  kImplicitFast,       // MuJoCo's default; with no damping, semi-implicit Euler
 
   kCount
 };
 
+// One tick of some integrator, over the registered sim.
 using IntegratorStepFn = void (*)(
     const algorithms::RegisteredSimContext&,
     const SimConfig&,
     algorithms::ScalarOperationT
 );
 
-// One tick of StepList -- what an IntegratorStepFn points at.
+// One tick of StepList: what an IntegratorStepFn points at.
+//
+// StepList: the integrator's step list (step_lists.hpp).
+// sim_context: the sim.
+// sim_config: the sim's config.
+// dt: the tick's length, in s.
+// Example: StepIntegrator<algorithms::RungeKutta4>(context, config, dt);
 template <typename StepList>
 void StepIntegrator(
     const algorithms::RegisteredSimContext& sim_context,
@@ -75,15 +52,17 @@ void StepIntegrator(
   sim_context.template Step<StepList>(dt, sim_config);
 }
 
-// Every Integrator's name and tick, indexed by the enum. A caller resolves
-// an Integrator to its IntegratorStepFn once (StepFnFor) and calls that per
-// tick, so choosing an integrator costs nothing on the step path.
+// One Integrator's name and tick. A caller resolves an Integrator to its step
+// function once (StepFnFor) and calls that per tick, so choosing one costs
+// nothing on the step path.
+// Example: IntegratorStepFn step = EntryFor(Integrator::kRungeKutta4).step;
 struct IntegratorEntry {
-  Integrator integrator;
-  std::string_view name;
-  IntegratorStepFn step;
+  Integrator integrator;  // which one
+  std::string_view name;  // as config files spell it
+  IntegratorStepFn step;  // its tick
 };
 
+// Every Integrator's entry, indexed by the enum.
 inline constexpr std::
     array<IntegratorEntry, static_cast<std::size_t>(Integrator::kCount)>
         kIntegrators = {{
@@ -105,6 +84,10 @@ inline constexpr std::
         }};
 
 namespace detail {
+// Whether kIntegrators lists every Integrator in enum order.
+//
+// Returns: true when it does.
+// Example: static_assert(detail::IntegratorsIndexedByEnum());
 consteval bool IntegratorsIndexedByEnum() {
   for (std::size_t i = 0; i < kIntegrators.size(); ++i) {
     if (static_cast<std::size_t>(kIntegrators[i].integrator) != i) {
@@ -119,19 +102,38 @@ static_assert(
     "kIntegrators must list every Integrator, in enum order"
 );
 
+// An Integrator's entry.
+//
+// integrator: the integrator.
+// Returns: its entry in kIntegrators.
+// Example: const IntegratorEntry& entry = EntryFor(Integrator::kRungeKutta4);
 constexpr const IntegratorEntry& EntryFor(Integrator integrator) {
   return kIntegrators[static_cast<std::size_t>(integrator)];
 }
 
+// An Integrator's tick, resolved once so the step path holds a plain pointer.
+//
+// integrator: the integrator.
+// Returns: its step function.
+// Example: IntegratorStepFn step = StepFnFor(Integrator::kRungeKutta4);
 constexpr IntegratorStepFn StepFnFor(Integrator integrator) {
   return EntryFor(integrator).step;
 }
 
+// An Integrator's name, as config files and logs spell it.
+//
+// integrator: the integrator.
+// Returns: its name, e.g. "rk4".
+// Example: std::cout << NameOf(integrator);
 constexpr std::string_view NameOf(Integrator integrator) {
   return EntryFor(integrator).name;
 }
 
-// The Integrator called `name` (kIntegrators' names), or std::nullopt.
+// The Integrator a name spells.
+//
+// name: one of kIntegrators' names.
+// Returns: the Integrator, or std::nullopt for an unknown name.
+// Example: auto integrator = IntegratorFromName("verlet");
 constexpr std::optional<Integrator> IntegratorFromName(std::string_view name) {
   for (const IntegratorEntry& entry : kIntegrators) {
     if (entry.name == name) {

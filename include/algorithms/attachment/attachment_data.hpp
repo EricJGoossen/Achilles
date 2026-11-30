@@ -37,6 +37,9 @@
 
 namespace achilles::algorithms::attachment {
 
+// The attachments' fields: every sensor's and actuator's own records, each
+// body's look for cameras, and one field per input quantity, aliasing its
+// source's block.
 enum class AttachmentField : std::uint8_t {
   kConfig,     // each attachment itself
   kCommand,    // its kind's Command, the caller's latest
@@ -45,8 +48,8 @@ enum class AttachmentField : std::uint8_t {
   kPublished,  // the last complete output, what the user reads
   // How each body looks, from the .arow -- per joint, read by a camera at
   // every body (quantity::Visual*, OwnInput):
-  kVisualPose,     // the seen shape's frame, in the body's own
-  kVisualExtents,  // its half-extents, or zero to be unseen
+  kVisualPose,     // the seen shape's frame, in the body's
+  kVisualExtents,  // its half-extents, m, or zero to be unseen
   kVisualColor,    // rgb in [0, 1]; zero lets the camera pick one
   kVisualShape,    // which shape, a domain::geometry::VisualShape code
   kFirstInput,  // then one per AttachmentInputs entry, read at the mount joint
@@ -56,12 +59,14 @@ enum class AttachmentField : std::uint8_t {
 };
 static_assert(engine::spec::FieldEnumLike<AttachmentField>);
 
+// How each AttachmentField is stored (the specializations below).
+// Example: AttachmentFieldTraits<AttachmentField::kOutput>::Buffering
 template <AttachmentField F>
 struct AttachmentFieldTraits;
 
-// Config, command, state and output hold a different record type per kind, so
-// they use SegmentedLayout: each kind's rows take exactly its own records'
-// size.
+// Each attachment itself. The record type differs per kind, so the record
+// fields use SegmentedLayout: each kind's rows take its own record's size.
+// Example: auto config = view.Field<AttachmentField::kConfig>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kConfig> {
   using Assembler = util::ApplyT<
@@ -70,6 +75,8 @@ struct AttachmentFieldTraits<AttachmentField::kConfig> {
   using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
+// Each attachment's latest Command from the caller.
+// Example: auto command = view.Field<AttachmentField::kCommand>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kCommand> {
   using Assembler = util::ApplyT<
@@ -78,6 +85,8 @@ struct AttachmentFieldTraits<AttachmentField::kCommand> {
   using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
+// Each attachment's State.
+// Example: auto state = view.Field<AttachmentField::kState>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kState> {
   using Assembler = util::ApplyT<
@@ -86,9 +95,10 @@ struct AttachmentFieldTraits<AttachmentField::kState> {
   using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
-// Only the output is double-buffered: it's the one thing handed to the
-// user. This is the sim's side, the half this tick's output goes into;
-// ReadStep flips the group once its passes are done, so it becomes kPublished.
+// The sim's side of the output, the only double-buffered record, since it's
+// what the user is handed. ReadStep flips it into kPublished once its passes
+// are done.
+// Example: auto output = view.Field<AttachmentField::kOutput>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kOutput> {
   using Assembler = util::ApplyT<
@@ -101,8 +111,9 @@ struct AttachmentFieldTraits<AttachmentField::kOutput> {
   using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
-// The user's side: the last complete output, read between ticks, and by the
-// Read and Drive passes as the output to carry forward when none is due.
+// The user's side: the last complete output, read between ticks, and carried
+// forward by the passes when no output is due.
+// Example: auto published = view.Field<AttachmentField::kPublished>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kPublished> {
   using Assembler = util::ApplyT<
@@ -115,8 +126,8 @@ struct AttachmentFieldTraits<AttachmentField::kPublished> {
   using Ordering = attachment_kinds::AttachmentOrdering;
   using Layout = policy::layout::SegmentedLayout;
 };
-// The visual fields are one value per joint, loaded from the .arow under their
-// kName; nothing writes them after.
+// Each body's seen shape frame, loaded; nothing writes it.
+// Example: auto pose = view.Field<AttachmentField::kVisualPose>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualPose> {
   using Assembler = algorithms::TransformAssembler<ScalarOperationT>;
@@ -124,6 +135,8 @@ struct AttachmentFieldTraits<AttachmentField::kVisualPose> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_pose";
 };
+// Each body's seen half-extents, loaded.
+// Example: auto extents = view.Field<AttachmentField::kVisualExtents>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualExtents> {
   using Assembler = algorithms::Vector3Assembler<ScalarOperationT>;
@@ -131,6 +144,8 @@ struct AttachmentFieldTraits<AttachmentField::kVisualExtents> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_extents";
 };
+// Each body's seen color, loaded.
+// Example: auto color = view.Field<AttachmentField::kVisualColor>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualColor> {
   using Assembler = algorithms::Vector3Assembler<ScalarOperationT>;
@@ -138,6 +153,8 @@ struct AttachmentFieldTraits<AttachmentField::kVisualColor> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_color";
 };
+// Each body's seen shape code, loaded.
+// Example: auto shape = view.Field<AttachmentField::kVisualShape>();
 template <>
 struct AttachmentFieldTraits<AttachmentField::kVisualShape> {
   using Assembler = algorithms::ScalarAssembler<ScalarOperationT>;
@@ -145,9 +162,9 @@ struct AttachmentFieldTraits<AttachmentField::kVisualShape> {
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "visual_shape";
 };
-// An input's source field, exactly as its own Algorithm declared it -- the
-// same SharedAs slot, so this is the source's block, not a copy -- minus
-// any kName (the source already populates it).
+// An input's source field exactly as its Algorithm declared it, through the
+// same SharedAs slot, so it's the source's block, minus any kName.
+// Example: auto x_world = view.Field<AttachmentField::kFirstInput>();
 template <AttachmentField F>
   requires(F >= AttachmentField::kFirstInput && F < AttachmentField::kCount)
 struct AttachmentFieldTraits<F> {
@@ -165,10 +182,12 @@ struct AttachmentFieldTraits<F> {
 static_assert(engine::spec::
                   FieldTraitsLike<AttachmentField, AttachmentFieldTraits>);
 
+// The attachments' View.
 using AttachmentView =
     engine::view::ViewFactory<AttachmentField, AttachmentFieldTraits>;
 static_assert(engine::spec::ViewLike<AttachmentView, AttachmentField>);
 
+// The attachments, as hosted (registry.hpp).
 using AttachmentAlgorithm =
     engine::Algorithm<AttachmentField, AttachmentFieldTraits>;
 static_assert(engine::AlgorithmLike<AttachmentAlgorithm>);

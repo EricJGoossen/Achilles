@@ -69,8 +69,7 @@ struct BufferGroupsOf<Buffering> {
 // Traits: its field traits.
 // Is: every field's index.
 // Returns: the list type.
-// Example: decltype(CollectFieldBufferGroups<E,
-// T>(std::make_index_sequence<N>{}))
+// Example: decltype(CollectFieldBufferGroups<E, T>(Indices{}))
 template <typename EnumT, template <EnumT> class Traits, std::size_t... Is>
 auto CollectFieldBufferGroups(std::index_sequence<Is...>)
     -> util::ConcatT<typename BufferGroupsOf<

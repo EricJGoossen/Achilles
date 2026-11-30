@@ -40,8 +40,8 @@ using achilles::interface::Simulation;
 namespace truth = achilles::interface::truth;
 
 // Geometry, matching shared/robots/wheeled_robot.arow.
-constexpr float kWheelRadius = 0.1F;
-constexpr float kHalfTrack = 0.27F;  // axle center to each side's wheels
+constexpr float kWheelRadius = 0.1F;  // m
+constexpr float kHalfTrack = 0.27F;   // m, axle center to each side's wheels
 
 // Controller tuning.
 constexpr float kCruiseSpeed = 0.8F;       // m/s along the path
@@ -50,9 +50,9 @@ constexpr float kMaxYawRate = 2.0F;        // rad/s
 constexpr float kWaypointRadius = 0.3F;    // m: close enough to move on
 constexpr float kWheelTorqueLimit = 3.0F;  // N*m per wheel
 constexpr float kSpeedGain = 0.6F;         // N*m per rad/s of speed error
-constexpr float kSpeedIntegralGain = 2.0F;
+constexpr float kSpeedIntegralGain = 2.0F;  // N*m per rad of speed error
 
-constexpr ScalarOperationT kDt = 0.004F;
+constexpr ScalarOperationT kDt = 0.004F;  // s per tick
 
 // A figure-eight-ish loop on the ground plane, as (x, z) points.
 constexpr std::array<std::array<float, 2>, 8> kWaypoints = {{
@@ -69,18 +69,31 @@ constexpr std::array<std::array<float, 2>, 8> kWaypoints = {{
 // A wheel's speed controller: drives its wheel toward a target speed with a PI
 // loop, limited to what the motor can deliver, through the actuator the sim
 // hands out.
+// Example: WheelMotor wheel = AttachWheel(sim, "left_front");
 class WheelMotor {
  public:
+  // A controller over a wheel's motor and speed sensor.
+  //
+  // motor: the wheel's torque actuator.
+  // speed: its joint velocity sensor.
+  // Example: WheelMotor wheel(sim.Actuator<truth::Torque>("m"), speed);
   WheelMotor(AngularActuator motor, SensorHandle<truth::JointVelocity> speed)
       : motor_(motor), speed_(speed) {}
 
-  // The wheel's spin rate about its axle: its joint velocity's one
+  // The wheel's spin rate about its axle, in rad/s: its joint velocity's one
   // coordinate.
+  //
+  // Returns: the rate.
+  // Example: wheel.Drive(target, wheel.Speed(), dt);
   float Speed() const { return speed_.Read().value.Angular().X(); }
 
-  // One control tick: torque toward `target_speed` (rad/s) given the
-  // wheel's `measured_speed`. Integrates only while unsaturated, so a long
-  // stall doesn't wind up a huge correction.
+  // One control tick: torque toward the target. Integrates only while
+  // unsaturated, so a long stall doesn't wind up a huge correction.
+  //
+  // target_speed: in rad/s.
+  // measured_speed: the wheel's, in rad/s.
+  // dt: the tick's length, in s.
+  // Example: wheel.Drive(left, wheel.Speed(), dt);
   void Drive(float target_speed, float measured_speed, float dt) {
     float error = target_speed - measured_speed;
     float torque = (kSpeedGain * error) + (kSpeedIntegralGain * integral_);
@@ -91,17 +104,25 @@ class WheelMotor {
   }
 
  private:
-  AngularActuator motor_;
-  SensorHandle<truth::JointVelocity> speed_;
-  float integral_ = 0.0F;
+  AngularActuator motor_;                     // the wheel's torque
+  SensorHandle<truth::JointVelocity> speed_;  // the wheel's spin
+  float integral_ = 0.0F;                     // rad of speed error
 };
 
+// The chassis's pose on the ground plane.
+// Example: Pose pose = ChassisPose(chassis);
 struct Pose {
-  float x;
-  float z;
-  float heading;  // yaw about +y; 0 faces +z
+  float x;        // m
+  float z;        // m
+  float heading;  // rad, yaw about +y; 0 faces +z
 };
 
+// The chassis's pose on the ground, from its world transform: its forward
+// (local +z) projected onto the plane.
+//
+// sensor: the chassis's world transform sensor.
+// Returns: the pose.
+// Example: Pose pose = ChassisPose(chassis);
 Pose ChassisPose(const SensorHandle<truth::WorldTransform>& sensor) {
   auto world = sensor.Read().value;
   const auto& q = world.Rotation();
@@ -115,6 +136,11 @@ Pose ChassisPose(const SensorHandle<truth::WorldTransform>& sensor) {
   };
 }
 
+// An angle wrapped into [-pi, pi].
+//
+// angle: in rad.
+// Returns: the wrapped angle, in rad.
+// Example: float error = WrapAngle(bearing - pose.heading);
 float WrapAngle(float angle) {
   constexpr float kPi = std::numbers::pi_v<float>;
   while (angle > kPi) {
@@ -126,16 +152,25 @@ float WrapAngle(float angle) {
   return angle;
 }
 
-// Steers toward the current waypoint and moves on once it's reached: aim
-// the heading at it, and slow down while the heading is far off so the
-// robot turns instead of swinging wide.
+// Steers toward the current waypoint and moves on once it's reached: aims the
+// heading at it, slowing while the heading is far off so the robot turns
+// instead of swinging wide.
+// Example: WaypointFollower::Command command = follower.Update(pose);
 class WaypointFollower {
  public:
+  // What to drive at.
+  // Example: DriveWheels(wheels, follower.Update(pose), dt);
   struct Command {
     float speed;     // m/s forward
     float yaw_rate;  // rad/s about +y
   };
 
+  // The command toward the current waypoint, moving on to the next once within
+  // kWaypointRadius.
+  //
+  // pose: the chassis's pose.
+  // Returns: the command.
+  // Example: auto command = follower.Update(ChassisPose(chassis));
   Command Update(const Pose& pose) {
     const auto& target = kWaypoints[next_];
     float dx = target[0] - pose.x;
@@ -151,29 +186,43 @@ class WaypointFollower {
     return {speed, yaw_rate};
   }
 
+  // How many waypoints it has reached.
   std::size_t Reached() const { return reached_; }
 
  private:
-  std::size_t next_ = 0;
-  std::size_t reached_ = 0;
+  std::size_t next_ = 0;     // the waypoint being steered to
+  std::size_t reached_ = 0;  // waypoints reached so far
 };
 
+// The robot's four wheels' controllers.
+// Example: Wheels wheels{AttachWheel(sim, "left_front"), ...};
 struct Wheels {
-  WheelMotor left_front;
-  WheelMotor left_rear;
-  WheelMotor right_front;
-  WheelMotor right_rear;
+  WheelMotor left_front;   // front left
+  WheelMotor left_rear;    // rear left
+  WheelMotor right_front;  // front right
+  WheelMotor right_rear;   // rear right
 };
 
+// A wheel's controller, over its `_motor` actuator and `_speed` sensor.
+//
+// sim: the sim.
+// name: the wheel's name prefix.
+// Returns: the controller.
+// Example: WheelMotor wheel = AttachWheel(sim, "left_front");
 WheelMotor AttachWheel(const Simulation& sim, const std::string& name) {
   auto speed = sim.Sensor<truth::JointVelocity>(name + "_speed");
   return {sim.Actuator<truth::Torque>(name + "_motor"), speed};
 }
 
 // Skid steering: a yaw rate w about +y moves a wheel at lateral offset x
-// backward by w * x, so the wheels on each side get v -/+ w * kHalfTrack.
-// Rolling without slip, a wheel spinning at +s about its axle moves its
-// axle forward (+z) at s * kWheelRadius.
+// backward by w x, so each side gets v -/+ w kHalfTrack. Rolling without
+// slip, a wheel spinning at +s about its axle moves forward at
+// s kWheelRadius.
+//
+// wheels: the four wheels.
+// command: the speed and yaw rate to drive at.
+// dt: the tick's length, in s.
+// Example: DriveWheels(wheels, follower.Update(pose), kDt);
 void DriveWheels(
     Wheels& wheels, const WaypointFollower::Command& command, float dt
 ) {
@@ -188,13 +237,23 @@ void DriveWheels(
   }
 }
 
+// The command line, as ParseArgs reads it.
+// Example: Args args; if (!ParseArgs(argc, argv, args)) { return 1; }
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  bool headless = false;
-  float seconds = 0.0F;  // 0: run until stopped
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config
+  bool headless = false;    // print instead of opening windows
+  float seconds = 0.0F;     // s to run; 0: until stopped
 };
 
+// Reads the command line (the usage line above); a headless run with no
+// --seconds gets a default.
+//
+// argc: the argument count.
+// argv: the arguments.
+// args: (out) what they say.
+// Returns: false for a malformed command line.
+// Example: if (!ParseArgs(argc, argv, args)) { return 1; }
 bool ParseArgs(int argc, char** argv, Args& args) {
   std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   if (argv_span.size() < 3) {
@@ -220,7 +279,12 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 
 }  // namespace
 
-// The whole demo; throws on a bad scene (a missing joint, say).
+// Drives the robot around its loop in real time, with its windows, or headless
+// for args.seconds, printing its pose once per simulated second.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(args);
 int Run(const Args& args) {
   Simulation sim;
   sim.LoadArowFile(args.arow_path);
@@ -323,6 +387,12 @@ int Run(const Args& args) {
   return 0;
 }
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: waypoint_robot scene.arow sim_config.yaml --headless
 int main(int argc, char** argv) {
   Args args;
   if (!ParseArgs(argc, argv, args)) {

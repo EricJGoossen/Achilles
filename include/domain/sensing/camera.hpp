@@ -228,8 +228,7 @@ class BasicCamera : public Sensor<
   // color: its rgb, or zero for a fallback.
   // shape: its visual_shape code.
   // state: (out) what this sample sees.
-  // Example: camera.Observe(tick, own, body, visual, extents, rgb, shape,
-  // &state);
+  // Example: camera.Observe(tick, own, body, visual, extents, rgb, shape, &s);
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& /*pose*/,
@@ -424,8 +423,7 @@ class BasicCamera : public Sensor<
   //
   // rgb: the body's color.
   // Returns: the stripe's.
-  // Example: See(world_from_shape, extents, StripeColor(rgb), kStripeMesh,
-  // state);
+  // Example: See(world_from_shape, extents, StripeColor(rgb), mesh, state);
   static math::Vector3<float> StripeColor(const math::Vector3<float>& rgb) {
     const float luminance =
         (0.2126F * rgb.X()) + (0.7152F * rgb.Y()) + (0.0722F * rgb.Z());

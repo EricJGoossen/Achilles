@@ -185,8 +185,7 @@ class Lidar
   // extents: the shape's inner half-extents.
   // radius: the shape's radius.
   // returns: (out) the nearest hit per beam so far.
-  // Example: lidar.Observe(tick, own_pose, body, shape, extents, radius,
-  // &returns);
+  // Example: lidar.Observe(tick, pose, body, shape, extents, radius, &out);
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& pose,

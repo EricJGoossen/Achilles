@@ -30,8 +30,7 @@ class JointLayout {
   // joints: one entry per padded row: the joint there, or {kNoInstance,
   //   kNoInstance} for padding.
   // Requires: instance_offsets ends at sorted_rows.size().
-  // Example: JointLayout layout(plan.instance_offsets, plan.sorted_rows,
-  // plan.joints);
+  // Example: JointLayout layout(offsets, plan.sorted_rows, plan.joints);
   JointLayout(
       std::span<const std::size_t> instance_offsets,
       std::span<const std::size_t> sorted_rows,

@@ -90,9 +90,7 @@
 // of an archetype shares the exact same per-joint field values; `copies`
 // only repeats the shape, it never varies the data.
 //
-// Static joints aren't supported yet -- every joint this loader produces
-// is non-static, matching Ordering, which has no
-// notion of "static" at all today.
+// Every joint is non-static: Ordering has no notion of a static joint.
 
 namespace achilles::interface {
 
@@ -100,41 +98,60 @@ using domain::archetype::Archetype;
 
 namespace {
 
-// One field's raw per-leaf values for a single instance of one joint, in
-// the order they were parsed -- broadcast across every instance of the
-// owning archetype when the real domain::JointField is built (see
-// BuildFields).
+// One joint as its .arow gives it: each field's raw per-leaf values for one
+// instance, in parse order, broadcast across the archetype's copies when the
+// real domain::JointField is built (BuildFields).
+// Example: ParsedJoint joint = ParseJoint(joint_node, parsed);
 struct ParsedJoint {
-  std::string name;
+  std::string name;         // unique within its archetype
   std::string parent_name;  // empty => this joint is its archetype's root
+  // Each field's name and flat values.
   std::vector<std::pair<std::string, std::vector<double>>> fields;
 };
 
-// A sensor or an actuator: the two are declared the same way.
+// A sensor or an actuator, as its file declares it: the two are declared the
+// same way.
+// Example: ParsedAttachment parsed = ParseAttachment(doc, path, "sensor");
 struct ParsedAttachment {
-  std::string name;
-  std::string kind;
-  std::string attach_archetype;
-  std::string attach_joint;
+  std::string name;              // unique across the scene
+  std::string kind;              // the kind's kListName
+  std::string attach_archetype;  // the archetype it's on
+  std::string attach_joint;      // the joint it's on
+  // Each setting's name and flat values.
   std::vector<std::pair<std::string, std::vector<double>>> config;
   std::string source_file;  // for error messages only
   std::string key;          // "sensor" or "actuator"
 };
 
+// One archetype as its .arow gives it, before the tree is placed.
+// Example: archetypes.emplace(parsed.name, std::move(parsed));
 struct ParsedArchetype {
-  std::string name;
-  std::size_t copies = 1;
-  bool has_attach = false;
-  std::string attach_archetype;
-  std::string attach_joint;
-  std::vector<ParsedJoint> joints;
-  std::string source_file;  // for error messages only
+  std::string name;                 // unique across the scene
+  std::size_t copies = 1;           // instances of it
+  bool has_attach = false;          // false only for the root
+  std::string attach_archetype;     // the archetype it attaches to
+  std::string attach_joint;         // the joint it attaches to
+  std::vector<ParsedJoint> joints;  // in file order
+  std::string source_file;          // for error messages only
 };
 
+// Throws for a bad .arow, naming the file.
+//
+// file: the file at fault.
+// message: what's wrong.
+// Throws: ArchetypeLoadError, always.
+// Example: Fail(path.string(), "could not be opened.");
 [[noreturn]] void Fail(const std::string& file, const std::string& message) {
   throw ArchetypeLoadError(file + ": " + message);
 }
 
+// One field value as a number: a number, or true/false as 1/0.
+//
+// node: the scalar node.
+// file: its file, for the message.
+// Returns: the number.
+// Throws: ArchetypeLoadError for anything else.
+// Example: out.push_back(ParseScalar(node, file));
 double ParseScalar(const YAML::Node& node, const std::string& file) {
   double as_double = 0.0;
   if (util::TryParseNumber(node, as_double)) {
@@ -152,6 +169,15 @@ double ParseScalar(const YAML::Node& node, const std::string& file) {
   Fail(file, "field value '" + node.Scalar() + "' is not a number or boolean.");
 }
 
+// Appends a field value's numbers in order: sequences in order, mappings in
+// key order, scalars as themselves.
+//
+// node: the field value.
+// file: its file, for the message.
+// out: (out) the flat values, appended to.
+// Throws: ArchetypeLoadError for a value that isn't numbers, booleans,
+// sequences or mappings.
+// Example: FlattenNode(field_entry.second, parsed.source_file, values);
 void FlattenNode(
     const YAML::Node& node, const std::string& file, std::vector<double>& out
 ) {
@@ -172,6 +198,12 @@ void FlattenNode(
   }
 }
 
+// An include's path, relative to the including file's directory.
+//
+// including_file: the file with the `includes` entry.
+// include: the entry.
+// Returns: the normalized path.
+// Example: auto path = ResolveInclude(path, include.as<std::string>());
 std::filesystem::path ResolveInclude(
     const std::filesystem::path& including_file, const std::string& include
 ) {
@@ -179,6 +211,12 @@ std::filesystem::path ResolveInclude(
   return (base / include).lexically_normal();
 }
 
+// A file's YAML document.
+//
+// path: the file.
+// Returns: the document.
+// Throws: ArchetypeLoadError for an unreadable file or a syntax error.
+// Example: YAML::Node doc = LoadYamlFile(path);
 YAML::Node LoadYamlFile(const std::filesystem::path& path) {
   try {
     return YAML::LoadFile(path.string());
@@ -189,6 +227,13 @@ YAML::Node LoadYamlFile(const std::filesystem::path& path) {
   }
 }
 
+// An archetype's `copies`, 1 when absent.
+//
+// doc: the archetype's document.
+// parsed: the archetype so far, for the message.
+// Returns: the copy count.
+// Throws: ArchetypeLoadError for 0 copies.
+// Example: parsed.copies = ParseCopies(doc, parsed);
 std::size_t ParseCopies(const YAML::Node& doc, const ParsedArchetype& parsed) {
   YAML::Node copies = doc["copies"];
   if (!copies) {
@@ -204,6 +249,12 @@ std::size_t ParseCopies(const YAML::Node& doc, const ParsedArchetype& parsed) {
   return count;
 }
 
+// Reads an archetype's `attach` target, if it has one.
+//
+// doc: the archetype's document.
+// parsed: (out) the archetype, given its attach target.
+// Throws: ArchetypeLoadError when `attach` lacks `archetype` or `joint`.
+// Example: ParseAttach(doc, parsed);
 void ParseAttach(const YAML::Node& doc, ParsedArchetype& parsed) {
   YAML::Node attach = doc["attach"];
   if (!attach) {
@@ -223,6 +274,13 @@ void ParseAttach(const YAML::Node& doc, ParsedArchetype& parsed) {
   parsed.attach_joint = attach_joint.as<std::string>();
 }
 
+// One entry of an archetype's `joints`.
+//
+// joint_node: the entry.
+// parsed: the archetype, for the message.
+// Returns: the joint.
+// Throws: ArchetypeLoadError for a joint with no name or a bad field value.
+// Example: result.push_back(ParseJoint(joint_node, parsed));
 ParsedJoint ParseJoint(
     const YAML::Node& joint_node, const ParsedArchetype& parsed
 ) {
@@ -250,6 +308,13 @@ ParsedJoint ParseJoint(
   return joint;
 }
 
+// Every entry of an archetype's `joints`.
+//
+// doc: the archetype's document.
+// parsed: the archetype, for the message.
+// Returns: the joints, in file order.
+// Throws: ArchetypeLoadError for no joints, or a bad joint.
+// Example: parsed.joints = ParseJoints(doc, parsed);
 std::vector<ParsedJoint> ParseJoints(
     const YAML::Node& doc, const ParsedArchetype& parsed
 ) {
@@ -268,6 +333,8 @@ std::vector<ParsedJoint> ParseJoints(
   return result;
 }
 
+// Declared here, defined below: ProcessIncludes and it recurse into each
+// other.
 void ParseArchetypeFile(
     const std::filesystem::path& path,
     std::unordered_map<std::string, ParsedArchetype>& archetypes,
@@ -275,6 +342,15 @@ void ParseArchetypeFile(
     std::unordered_set<std::string>& in_progress_files
 );
 
+// Parses every file a document `includes`.
+//
+// doc: the including document.
+// path: its file.
+// archetypes: (out) every archetype parsed, added to.
+// attachments: (out) every attachment parsed, added to.
+// in_progress_files: (out) the files being parsed, for cycle detection.
+// Throws: ArchetypeLoadError for any bad included file.
+// Example: ProcessIncludes(doc, path, archetypes, attachments, in_progress);
 void ProcessIncludes(
     const YAML::Node& doc,
     const std::filesystem::path& path,
@@ -297,7 +373,14 @@ void ProcessIncludes(
 }
 
 // A sensor or actuator file's body: its name, kind, attach target and
-// settings. `what` is the key that declares it.
+// settings.
+//
+// doc: the file's document.
+// path: the file.
+// what: the key declaring it, "sensor" or "actuator".
+// Returns: the attachment.
+// Throws: ArchetypeLoadError for a missing kind or attach target.
+// Example: ParsedAttachment parsed = ParseAttachment(doc, path, what);
 ParsedAttachment ParseAttachment(
     const YAML::Node& doc,
     const std::filesystem::path& path,
@@ -339,6 +422,13 @@ ParsedAttachment ParseAttachment(
 
 // Parses a sensor or actuator file onto `attachments`, whose names must stay
 // unique.
+//
+// doc: the file's document.
+// path: the file.
+// what: the key declaring it, "sensor" or "actuator".
+// attachments: (out) every attachment, appended to.
+// Throws: ArchetypeLoadError for a bad file or a duplicate name.
+// Example: AddAttachment(doc, path, "sensor", attachments);
 void AddAttachment(
     const YAML::Node& doc,
     const std::filesystem::path& path,
@@ -359,6 +449,16 @@ void AddAttachment(
   attachments.push_back(std::move(parsed));
 }
 
+// Parses one .arow file, after everything it includes: a sensor, an actuator
+// or an archetype.
+//
+// path: the file.
+// archetypes: (out) every archetype parsed, added to.
+// attachments: (out) every attachment parsed, added to.
+// in_progress_files: (out) the files being parsed, for cycle detection.
+// Throws: ArchetypeLoadError for an include cycle, a missing `archetype` key,
+// a duplicate archetype name, or any bad content.
+// Example: ParseArchetypeFile(root_file, parsed, attachments, in_progress);
 void ParseArchetypeFile(
     const std::filesystem::path& path,
     std::unordered_map<std::string, ParsedArchetype>& archetypes,
@@ -409,7 +509,13 @@ void ParseArchetypeFile(
   in_progress_files.erase(canonical);
 }
 
-// Local joint index for `name` within `archetype`, or throws.
+// A joint's index within its archetype.
+//
+// archetype: the archetype.
+// name: the joint's name.
+// Returns: the index.
+// Throws: ArchetypeLoadError for no joint of that name.
+// Example: std::size_t joint = LocalJointIndex(target, entry.attach_joint);
 std::size_t LocalJointIndex(
     const ParsedArchetype& archetype, const std::string& name
 ) {
@@ -424,9 +530,14 @@ std::size_t LocalJointIndex(
   );
 }
 
-// Resolves every joint's parent_name to a local physical index (or
-// kNoParent), and validates the result is a single tree: exactly one
-// local root, every joint reachable from it.
+// Resolves every joint's parent to a local index, or kNoParent, checking they
+// form a single tree: one local root, every joint reachable.
+//
+// archetype: the archetype.
+// Returns: each joint's parent.
+// Throws: ArchetypeLoadError for an unknown parent, a self-parent, not one
+// root, or an unreachable joint.
+// Example: auto parents = BuildTreeStructure(archetype);
 std::vector<std::size_t> BuildTreeStructure(const ParsedArchetype& archetype) {
   std::size_t n = archetype.joints.size();
   std::vector<std::size_t> parents(n, domain::layout::kNoParent);
@@ -494,12 +605,14 @@ std::vector<std::size_t> BuildTreeStructure(const ParsedArchetype& archetype) {
   return parents;
 }
 
-// A field must be declared on every joint of an archetype or none of them,
-// with the same leaf count throughout -- partial coverage would leave
-// some (instance, joint) slots in domain::JointField::values with no
-// defined source, which BuildTreeStructure's own caller has no reasonable
-// default for. Returns every such field, broadcasting each joint's one-instance
-// values across every one of the archetype's `copies`.
+// Every field of an archetype, each joint's values broadcast across its
+// copies. A field must be on every joint or none, with one leaf count, since
+// partial coverage would leave slots with no source.
+//
+// archetype: the archetype.
+// Returns: the fields, in the order first declared.
+// Throws: ArchetypeLoadError for partial coverage or a leaf count mismatch.
+// Example: archetype.fields = BuildFields(parsed);
 std::vector<domain::layout::JointField> BuildFields(
     const ParsedArchetype& archetype
 ) {
@@ -562,9 +675,14 @@ std::vector<domain::layout::JointField> BuildFields(
   return result;
 }
 
-// Depth-first placement order (root first), and validates the attach
-// graph is a tree while computing it: exactly one root, every other
-// archetype's attach target exists and isn't reached via a cycle.
+// The archetypes in depth-first placement order, root first, checking the
+// attach graph is a tree: one root of one copy, every attach target loaded,
+// no cycle.
+//
+// archetypes: every archetype parsed.
+// Returns: their names, in order.
+// Throws: ArchetypeLoadError when the graph isn't such a tree.
+// Example: std::vector<std::string> order = DepthFirstOrder(parsed);
 std::vector<std::string> DepthFirstOrder(
     const std::unordered_map<std::string, ParsedArchetype>& archetypes
 ) {
@@ -654,6 +772,13 @@ std::vector<std::string> DepthFirstOrder(
 namespace {
 
 // Every attachment, on the archetype it's attached to, in load order.
+//
+// parsed: every archetype parsed.
+// attachments: every attachment parsed.
+// Returns: the attachments, by archetype name.
+// Throws: ArchetypeLoadError for an attachment on an unknown archetype or
+// joint.
+// Example: auto by_archetype = ByArchetype(parsed, attachments);
 std::unordered_map<std::string, std::vector<domain::layout::JointAttachment>>
 ByArchetype(
     const std::unordered_map<std::string, ParsedArchetype>& parsed,
@@ -682,6 +807,13 @@ ByArchetype(
   return result;
 }
 
+// LoadArchetypes, without its catch for YAML's own exceptions.
+//
+// root_file: the root .arow file.
+// Returns: every archetype, placed, root first.
+// Throws: ArchetypeLoadError for anything it checks; YAML::Exception for a
+// value YAML rejects.
+// Example: return LoadArchetypesImpl(root_file);
 std::vector<Archetype> LoadArchetypesImpl(const std::filesystem::path& root_file
 ) {
   std::unordered_map<std::string, ParsedArchetype> parsed;
@@ -766,12 +898,9 @@ std::vector<Archetype> LoadArchetypesImpl(const std::filesystem::path& root_file
 }  // namespace
 
 std::vector<Archetype> LoadArchetypes(const std::filesystem::path& root_file) {
-  // Every explicit validation failure above already throws
-  // ArchetypeLoadError with a specific file/archetype named -- this only
-  // catches what slips through it: a malformed value a YAML::Node::as<T>()
-  // call rejects (e.g. `copies: "four"`) that no explicit check above
-  // happens to guard first. Still surfaced as ArchetypeLoadError, just
-  // with less specific context than a deliberate Fail() call gives.
+  // Every explicit check already throws ArchetypeLoadError naming its file.
+  // This catches what slips past them, a value YAML::Node::as<T>() rejects
+  // (`copies: "four"`), as one too, with less context.
   try {
     return LoadArchetypesImpl(root_file);
   } catch (const ArchetypeLoadError&) {
