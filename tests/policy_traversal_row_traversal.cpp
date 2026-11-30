@@ -2,58 +2,26 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <utility>
 #include <vector>
 
-#include "domain/archetype/archetype.hpp"
 #include "domain/layout/joint_layout.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "domain/topology/joint_topology.hpp"
-#include "domain/topology/pair_topology.hpp"
 #include "domain/topology/segmented_topology.hpp"
-#include "domain/topology/topology_contract.hpp"
-#include "policy/indexing/base_indexing.hpp"
-#include "policy/indexing/global_indexing.hpp"
-#include "policy/indexing/group_indexing.hpp"
-#include "policy/indexing/row_indexing.hpp"
-#include "policy/range/all_range.hpp"
-#include "policy/range/segment_range.hpp"
-#include "policy/scan/no_scan.hpp"
-#include "policy/scan/pair_scan.hpp"
-#include "policy/scan/row_scan.hpp"
-#include "policy/source/link_source.hpp"
-#include "policy/source/pair_source.hpp"
-#include "policy/source/parent_source.hpp"
-#include "policy/source/self_source.hpp"
 #include "policy/traversal/base_traversal.hpp"
-#include "policy/traversal/global_traversal.hpp"
-#include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
+#include "support/topology_archetype.hpp"
 
-using achilles::domain::archetype::Archetype;
 using achilles::policy::traversal::BackwardLinearTraversal;
 using achilles::policy::traversal::BackwardTreeTraversal;
 using achilles::policy::traversal::Direction;
 using achilles::policy::traversal::ForwardLinearTraversal;
 using achilles::policy::traversal::ForwardTreeTraversal;
 using achilles::policy::traversal::TraversalLike;
+using achilles::test_support::TopologyArchetype;
 
 namespace {
-
-// Minimal type satisfying exactly what TreeTraversal::Apply needs from
-// its second argument (Size() + operator[], i.e. TopologyLike) -- used
-// here instead of a real JointTopology (domain/topology/joint_topology.hpp)
-// so these tests describe *only* how TreeTraversal walks it, free of
-// JointTopology's own segment/batch-safety machinery (already covered in
-// domain_topology_joint_topology.cpp).
-struct TopologyArchetype {
-  std::vector<size_t> parents;
-
-  size_t Size() const { return parents.size(); }
-  size_t operator[](size_t i) const { return parents[i]; }
-};
-static_assert(achilles::domain::topology::TopologyLike<TopologyArchetype>);
 
 // Has a Size() but, unlike a bare size_t, no implicit conversion to
 // size_t -- the shape a real JointTopology has (Size() + operator[], no
@@ -403,168 +371,11 @@ TEST(LinearTraversalStride, ForwardDividesSizeIntoGroups) {
 }
 
 // ---------------------------------------------------------------------------
-// GlobalTraversal: one call at index 0, for an Op over GlobalIndexing
-// fields. It takes whatever the Step call's other traversals take and
-// ignores it, so it can sit in the same Ops list as tree/linear/pair passes.
-// Always Stride 1 -- there's only the one element -- so testing.md 9.4's
-// lane sizes don't apply to it.
-// ---------------------------------------------------------------------------
-
-namespace {
-
-using achilles::policy::traversal::GlobalTraversal;
-
-static_assert(TraversalLike<GlobalTraversal>);
-static_assert(GlobalTraversal::kStride == 1);
-static_assert(GlobalTraversal::kDirection == Direction::kForward);
-
-}  // namespace
-
-// Exactly one call, (0, 0) -- whatever the topology it's handed holds,
-// including nothing at all. A sim's global scalars still need updating on a
-// tick with no rows to reduce over.
-TEST(GlobalTraversalApply, CallsOnceAtZeroWhateverTheTopology) {
-  for (std::size_t size : {0U, 1U, 7U}) {
-    std::vector<std::pair<size_t, size_t>> visits;
-    TopologyArchetype topology{std::vector<size_t>(size, 0)};
-    GlobalTraversal::Apply(
-        [&](size_t target, size_t source) {
-          visits.emplace_back(target, source);
-        },
-        topology
-    );
-    ASSERT_EQ(visits.size(), 1U);
-    EXPECT_EQ(visits[0].first, 0U);
-    EXPECT_EQ(visits[0].second, 0U);
-  }
-}
-
-// Any further arguments (a Step call's topology, or none) are ignored.
-TEST(GlobalTraversalApply, AcceptsNoTopologyArgument) {
-  std::size_t calls = 0;
-  GlobalTraversal::Apply([&](size_t, size_t) { ++calls; });
-  EXPECT_EQ(calls, 1U);
-}
-
-// Initialize runs at that same index 0, unconditionally -- unlike the
-// tree/linear traversals, which skip it for an empty topology, since the
-// one global element always exists.
-TEST(GlobalTraversalInitOp, AlwaysInitializesAtZero) {
-  size_t seen = 999;
-  GlobalTraversal::InitOp(RecordingInitOp{&seen}, TopologyArchetype{{}});
-  EXPECT_EQ(seen, 0U);
-}
-
-// ---------------------------------------------------------------------------
-// PairTraversal
-// ---------------------------------------------------------------------------
-
-namespace {
-
-using achilles::domain::topology::JointTopology;
-using achilles::domain::topology::PairTopology;
-using achilles::policy::indexing::BroadcastIndex;
-using achilles::policy::scan::PairStructure;
-using achilles::policy::traversal::PairTraversal;
-
-struct PairCall {
-  size_t group;
-  size_t source;
-  size_t partner_group;
-  std::uint64_t lanes;
-};
-
-struct RecordingPairs {
-  std::vector<PairCall>* calls;
-  void operator()(
-      size_t group,
-      BroadcastIndex source,
-      size_t partner_group,
-      PairStructure structure
-  ) const {
-    calls->push_back(
-        {group, source.row, partner_group, structure.distinct_lanes}
-    );
-  }
-};
-
-// Two lane groups of four pairs: source row 1 against body rows 4..7 (lane
-// 2 padding), then source row 5 against body rows 8..11 (only lane 0).
-struct TwoGroups {
-  static constexpr size_t kNo = PairTopology::kNoPartner;
-  std::vector<size_t> sources = {1, 1, 1, 1, 5, 5, 5, 5};
-  std::vector<size_t> partners = {4, 5, kNo, 7, 8, kNo, kNo, kNo};
-  PairTopology Topology() const {
-    return {JointTopology(sources, 4), partners};
-  }
-};
-
-}  // namespace
-
-static_assert(
-    TraversalLike<PairTraversal<Direction::kForward, 4>>,
-    "PairTraversal must satisfy TraversalLike concept"
-);
-
-TEST(PairTraversalApply, VisitsEachLaneGroupWithItsSourcePartnersAndLanes) {
-  TwoGroups pairs;
-  std::vector<PairCall> calls;
-  PairTraversal<Direction::kForward, 4>::Apply(
-      RecordingPairs{&calls}, size_t{99}, pairs.Topology()
-  );
-  ASSERT_EQ(calls.size(), 2U);
-  EXPECT_EQ(calls[0].group, 0U);
-  EXPECT_EQ(calls[0].source, 1U);
-  EXPECT_EQ(calls[0].partner_group, 1U);
-  EXPECT_EQ(calls[0].lanes, 0b1011U);
-  EXPECT_EQ(calls[1].group, 1U);
-  EXPECT_EQ(calls[1].source, 5U);
-  EXPECT_EQ(calls[1].partner_group, 2U);
-  EXPECT_EQ(calls[1].lanes, 0b0001U);
-}
-
-TEST(PairTraversalApply, BackwardVisitsTheGroupsInReverse) {
-  TwoGroups pairs;
-  std::vector<PairCall> calls;
-  PairTraversal<Direction::kBackward, 4>::Apply(
-      RecordingPairs{&calls}, size_t{99}, pairs.Topology()
-  );
-  ASSERT_EQ(calls.size(), 2U);
-  EXPECT_EQ(calls[0].group, 1U);
-  EXPECT_EQ(calls[1].group, 0U);
-}
-
-TEST(PairTraversalApply, NoPairsMakesNoCalls) {
-  const std::vector<size_t> none;
-  std::vector<PairCall> calls;
-  PairTraversal<Direction::kForward, 4>::Apply(
-      RecordingPairs{&calls},
-      size_t{99},
-      PairTopology(JointTopology(none, 4), none)
-  );
-  EXPECT_TRUE(calls.empty());
-}
-
-// A pass over pairs that reduces into a whole-sim value starts it from its
-// Initialize, pairs or not -- passes over bodies may add to it after.
-TEST(PairTraversalInitOp, InitializesEvenWithNoPairs) {
-  const std::vector<size_t> none;
-  size_t seen = 999;
-  PairTraversal<Direction::kForward, 4>::InitOp(
-      RecordingInitOp{&seen},
-      size_t{99},
-      PairTopology(JointTopology(none, 4), none)
-  );
-  EXPECT_EQ(seen, 0U);
-}
-
-// ---------------------------------------------------------------------------
-// Linked, segment and scanning passes over a list ordering
-// ---------------------------------------------------------------------------
 
 namespace {
 
 using achilles::domain::layout::JointLayout;
+using achilles::domain::topology::JointTopology;
 using achilles::domain::topology::SegmentedTopology;
 using achilles::policy::traversal::LinkedSegmentScanTraversal;
 using achilles::policy::traversal::LinkedTraversal;

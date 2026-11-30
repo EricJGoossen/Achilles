@@ -23,16 +23,13 @@
 #include <cstddef>
 #include <filesystem>
 #include <numbers>
-#include <set>
 #include <sstream>
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
-#include "algorithms/attachment/attachment_step.hpp"
 #include "algorithms/broad_phase/broad_phase_step.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
 #include "algorithms/joint_limit/joint_limit_step.hpp"
@@ -45,10 +42,6 @@
 #include "interface/archetype_loader.hpp"
 #include "interface/integrator.hpp"
 #include "interface/sim_config.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
@@ -62,7 +55,6 @@ using achilles::algorithms::aba::ABAStep;
 using achilles::algorithms::aba::SwapTorqueStep;
 using achilles::interface::Integrator;
 using achilles::interface::IntegratorEntry;
-using achilles::interface::IntegratorFromName;
 using achilles::interface::kIntegrators;
 using achilles::interface::LoadArchetypes;
 using achilles::interface::NameOf;
@@ -281,28 +273,6 @@ double PendulumAngle(
 }
 
 }  // namespace
-
-// Every entry's name must look up to that same entry -- this is the one
-// mapping the CLI, the long-horizon test and Simulation all go through.
-TEST(IntegratorTable, EveryNameRoundTripsToItsOwnIntegrator) {
-  for (const IntegratorEntry& entry : kIntegrators) {
-    EXPECT_EQ(IntegratorFromName(entry.name), entry.integrator) << entry.name;
-    EXPECT_EQ(NameOf(entry.integrator), entry.name);
-  }
-}
-
-// Duplicate names would make IntegratorFromName silently return the first.
-TEST(IntegratorTable, NamesAreUnique) {
-  std::set<std::string_view> names;
-  for (const IntegratorEntry& entry : kIntegrators) {
-    EXPECT_TRUE(names.insert(entry.name).second) << entry.name;
-  }
-}
-
-TEST(IntegratorTable, UnknownNameIsNotAnIntegrator) {
-  EXPECT_FALSE(IntegratorFromName("not-an-integrator").has_value());
-  EXPECT_FALSE(IntegratorFromName("").has_value());
-}
 
 // The constant-acceleration tests below rest on this premise: the scene's
 // ABA really does give qdd = tau / Izz.

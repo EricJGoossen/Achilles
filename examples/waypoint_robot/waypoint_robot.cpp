@@ -1,15 +1,19 @@
 // The actuator demo: a four-wheeled robot (waypoint_robot.arow) that drives
 // itself around a loop of waypoints. Everything control-related lives in
 // this file -- the sim only ever sees torques through the actuators it
-// hands out.
+// hands out. The controller reads only the robot's own sensors: four wheel
+// encoders, for each wheel's speed and the distance driven, and a
+// gyroscope, for the heading; its pose is dead reckoned from those, after
+// standing still for kCalibrationTime to calibrate out the gyroscope's bias.
 //
 // Usage: waypoint_robot <waypoint_robot.arow> <sim_config.yaml> [--headless]
 //                  [--seconds N]
 // (scripts/run-waypoint-robot.sh passes this folder's files). Run in real time,
 // with the display built (ACHILLES_WITH_DISPLAY), it opens a window each for
 // the loop from above (waypoint_robot_camera.arow), the wheels' torques and
-// speeds, and the chassis's pose; closing them stops the run. Headless runs
-// print the robot's pose once per simulated second instead.
+// encoder speeds, and the chassis's true pose; closing them stops the run.
+// Headless runs print the robot's true and estimated pose once per simulated
+// second instead.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,12 +32,16 @@
 #include "algorithms/sim_types.hpp"
 #include "display/renderer.hpp"
 #include "display/views/reading_view.hpp"
+#include "domain/sensing/encoder.hpp"
+#include "domain/sensing/gyroscope.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/simulation.hpp"
 
 namespace {
 
 using achilles::algorithms::ScalarOperationT;
+using achilles::domain::sensing::Encoder;
+using achilles::domain::sensing::Gyroscope;
 using achilles::interface::AngularActuator;
 using achilles::interface::SensorHandle;
 using achilles::interface::Simulation;
@@ -44,6 +52,7 @@ constexpr float kWheelRadius = 0.1F;  // m
 constexpr float kHalfTrack = 0.27F;   // m, axle center to each side's wheels
 
 // Controller tuning.
+constexpr float kCalibrationTime = 1.0F;   // s standing still at the start
 constexpr float kCruiseSpeed = 0.8F;       // m/s along the path
 constexpr float kTurnGain = 2.5F;          // rad/s of yaw rate per rad of error
 constexpr float kMaxYawRate = 2.0F;        // rad/s
@@ -67,35 +76,39 @@ constexpr std::array<std::array<float, 2>, 8> kWaypoints = {{
 }};
 
 // A wheel's speed controller: drives its wheel toward a target speed with a PI
-// loop, limited to what the motor can deliver, through the actuator the sim
-// hands out.
+// loop on its encoder's velocity, limited to what the motor can deliver,
+// through the actuator the sim hands out.
 // Example: WheelMotor wheel = AttachWheel(sim, "left_front");
 class WheelMotor {
  public:
-  // A controller over a wheel's motor and speed sensor.
+  // A controller over a wheel's motor and encoder.
   //
   // motor: the wheel's torque actuator.
-  // speed: its joint velocity sensor.
-  // Example: WheelMotor wheel(sim.Actuator<truth::Torque>("m"), speed);
-  WheelMotor(AngularActuator motor, SensorHandle<truth::JointVelocity> speed)
-      : motor_(motor), speed_(speed) {}
+  // encoder: its encoder.
+  // Example: WheelMotor wheel(sim.Actuator<truth::Torque>("m"), encoder);
+  WheelMotor(AngularActuator motor, SensorHandle<Encoder> encoder)
+      : motor_(motor), encoder_(encoder) {}
 
-  // The wheel's spin rate about its axle, in rad/s: its joint velocity's one
-  // coordinate.
+  // Reads the encoder; call once per tick, before Drive, Speed and Angle.
   //
-  // Returns: the rate.
-  // Example: wheel.Drive(target, wheel.Speed(), dt);
-  float Speed() const { return speed_.Read().value.Angular().X(); }
+  // Example: wheel.Sense();
+  void Sense() { reading_ = encoder_.Read().value; }
 
-  // One control tick: torque toward the target. Integrates only while
-  // unsaturated, so a long stall doesn't wind up a huge correction.
+  // The wheel's spin rate about its axle, in rad/s, as last sensed.
+  float Speed() const { return reading_.velocity; }
+
+  // The wheel's turn about its axle so far, in rad, as last sensed.
+  float Angle() const { return reading_.position; }
+
+  // One control tick: torque toward `target_speed`, from the last Sense().
+  // Integrates only while unsaturated, so a long stall doesn't wind up a
+  // huge correction.
   //
   // target_speed: in rad/s.
-  // measured_speed: the wheel's, in rad/s.
   // dt: the tick's length, in s.
-  // Example: wheel.Drive(left, wheel.Speed(), dt);
-  void Drive(float target_speed, float measured_speed, float dt) {
-    float error = target_speed - measured_speed;
+  // Example: wheel.Drive(left, dt);
+  void Drive(float target_speed, float dt) {
+    float error = target_speed - reading_.velocity;
     float torque = (kSpeedGain * error) + (kSpeedIntegralGain * integral_);
     if (std::abs(torque) < kWheelTorqueLimit) {
       integral_ += error * dt;
@@ -104,26 +117,28 @@ class WheelMotor {
   }
 
  private:
-  AngularActuator motor_;                     // the wheel's torque
-  SensorHandle<truth::JointVelocity> speed_;  // the wheel's spin
-  float integral_ = 0.0F;                     // rad of speed error
+  AngularActuator motor_;                              // the wheel's torque
+  SensorHandle<Encoder> encoder_;                      // the wheel's turn
+  achilles::domain::sensing::EncoderReading reading_;  // the last Sense()
+  float integral_ = 0.0F;                              // rad of speed error
 };
 
 // The chassis's pose on the ground plane.
-// Example: Pose pose = ChassisPose(chassis);
+// Example: const Pose& pose = odometry.Estimate();
 struct Pose {
   float x;        // m
   float z;        // m
   float heading;  // rad, yaw about +y; 0 faces +z
 };
 
-// The chassis's pose on the ground, from its world transform: its forward
-// (local +z) projected onto the plane.
+// Where the chassis really is, from its world transform: its forward (local
+// +z) projected onto the plane. For the printout only; the controller never
+// sees it.
 //
 // sensor: the chassis's world transform sensor.
 // Returns: the pose.
-// Example: Pose pose = ChassisPose(chassis);
-Pose ChassisPose(const SensorHandle<truth::WorldTransform>& sensor) {
+// Example: Pose truth = TruePose(chassis);
+Pose TruePose(const SensorHandle<truth::WorldTransform>& sensor) {
   auto world = sensor.Read().value;
   const auto& q = world.Rotation();
   // The chassis's local +z (its forward) in the world: R * z.
@@ -151,6 +166,60 @@ float WrapAngle(float angle) {
   }
   return angle;
 }
+
+// Dead reckoning: heading from the gyroscope's yaw rate, distance from the
+// wheels' mean turn. The gyroscope's bias is the mean of its readings over the
+// first kCalibrationTime, while the robot stands still.
+// Example: odometry.Update(time, yaw_rate, wheel_angle, dt);
+class Odometry {
+ public:
+  // Odometry from the origin, facing +z, uncalibrated.
+  //
+  // Example: Odometry odometry;
+  Odometry() = default;
+
+  // Whether the gyroscope's bias is known yet.
+  bool Calibrated() const { return calibrated_; }
+
+  // The pose estimate.
+  const Pose& Estimate() const { return pose_; }
+
+  // One tick: while calibrating, averages the bias; after, moves the estimate
+  // by the wheels' turn along the mid-tick heading.
+  //
+  // time: sim time, in s.
+  // yaw_rate: the gyroscope's reading about +y, in rad/s.
+  // wheel_angle: the wheels' mean turn, in rad.
+  // dt: the tick's length, in s.
+  // Example: odometry.Update(time, gyroscope.Read().value.Y(), angle, dt);
+  void Update(float time, float yaw_rate, float wheel_angle, float dt) {
+    if (!calibrated_) {
+      bias_sum_ += yaw_rate;
+      ++bias_samples_;
+      last_wheel_angle_ = wheel_angle;
+      if (time >= kCalibrationTime) {
+        bias_ = bias_sum_ / static_cast<float>(bias_samples_);
+        calibrated_ = true;
+      }
+      return;
+    }
+    float turn = (yaw_rate - bias_) * dt;
+    float distance = (wheel_angle - last_wheel_angle_) * kWheelRadius;
+    last_wheel_angle_ = wheel_angle;
+    float mid_heading = pose_.heading + (turn / 2);
+    pose_.x += distance * std::sin(mid_heading);
+    pose_.z += distance * std::cos(mid_heading);
+    pose_.heading = WrapAngle(pose_.heading + turn);
+  }
+
+ private:
+  Pose pose_{0.0F, 0.0F, 0.0F};    // the estimate
+  bool calibrated_ = false;        // whether bias_ is known
+  float bias_ = 0.0F;              // the gyroscope's bias, rad/s
+  float bias_sum_ = 0.0F;          // rad/s, summed while calibrating
+  int bias_samples_ = 0;           // readings summed
+  float last_wheel_angle_ = 0.0F;  // rad, at the last Update
+};
 
 // Steers toward the current waypoint and moves on once it's reached: aims the
 // heading at it, slowing while the heading is far off so the robot turns
@@ -203,15 +272,17 @@ struct Wheels {
   WheelMotor right_rear;   // rear right
 };
 
-// A wheel's controller, over its `_motor` actuator and `_speed` sensor.
+// A wheel's controller, over its `_motor` actuator and `_encoder` sensor.
 //
 // sim: the sim.
 // name: the wheel's name prefix.
 // Returns: the controller.
 // Example: WheelMotor wheel = AttachWheel(sim, "left_front");
 WheelMotor AttachWheel(const Simulation& sim, const std::string& name) {
-  auto speed = sim.Sensor<truth::JointVelocity>(name + "_speed");
-  return {sim.Actuator<truth::Torque>(name + "_motor"), speed};
+  return {
+      sim.Actuator<truth::Torque>(name + "_motor"),
+      sim.Sensor<Encoder>(name + "_encoder")
+  };
 }
 
 // Skid steering: a yaw rate w about +y moves a wheel at lateral offset x
@@ -230,10 +301,10 @@ void DriveWheels(
   float right =
       (command.speed + (command.yaw_rate * kHalfTrack)) / kWheelRadius;
   for (WheelMotor* wheel : {&wheels.left_front, &wheels.left_rear}) {
-    wheel->Drive(left, wheel->Speed(), dt);
+    wheel->Drive(left, dt);
   }
   for (WheelMotor* wheel : {&wheels.right_front, &wheels.right_rear}) {
-    wheel->Drive(right, wheel->Speed(), dt);
+    wheel->Drive(right, dt);
   }
 }
 
@@ -293,7 +364,10 @@ int Run(const Args& args) {
   // Semi-implicit Euler: the integrator with collision.
   sim.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
 
+  // The true pose, for the printout only.
   const auto chassis = sim.Sensor<truth::WorldTransform>("chassis_pose");
+  const auto gyroscope = sim.Sensor<Gyroscope>("gyroscope");
+  Odometry odometry;
   Wheels wheels{
       AttachWheel(sim, "left_front"),
       AttachWheel(sim, "left_rear"),
@@ -302,24 +376,42 @@ int Run(const Args& args) {
   };
   WaypointFollower follower;
 
-  // One control tick per physics tick: read the state the last Step left,
-  // command the wheels, step. The actuators' torque applies to exactly the
-  // Step that follows.
+  // One control tick per physics tick: read the sensors as the last Step
+  // left them, update the pose estimate, command the wheels, step. The
+  // actuators' torque applies to exactly the Step that follows. Until the
+  // gyroscope is calibrated, the wheels are held still.
   float sim_time = 0.0F;
   float next_report = 0.0F;
   auto tick = [&] {
-    Pose pose = ChassisPose(chassis);
-    DriveWheels(wheels, follower.Update(pose), kDt);
+    float wheel_angle = 0.0F;
+    for (WheelMotor* wheel :
+         {&wheels.left_front,
+          &wheels.left_rear,
+          &wheels.right_front,
+          &wheels.right_rear}) {
+      wheel->Sense();
+      wheel_angle += wheel->Angle() / 4.0F;
+    }
+    odometry.Update(sim_time, gyroscope.Read().value.Y(), wheel_angle, kDt);
+    WaypointFollower::Command command{0.0F, 0.0F};
+    if (odometry.Calibrated()) {
+      command = follower.Update(odometry.Estimate());
+    }
+    DriveWheels(wheels, command, kDt);
     sim.Step(kDt);
     sim_time += kDt;
     if (args.headless && sim_time >= next_report) {
+      const Pose truth = TruePose(chassis);
+      const Pose& estimate = odometry.Estimate();
+      constexpr float kDegrees = 180.0F / std::numbers::pi_v<float>;
       std::cout << std::fixed << std::setprecision(2) << "t=" << std::setw(5)
-                << sim_time << "s  x=" << std::setw(6) << pose.x
-                << "  z=" << std::setw(6) << pose.z
-                << "  heading=" << std::setw(7)
-                << pose.heading * 180.0F /
-                       std::numbers::pi_v<float> << " deg  waypoints="
-                << follower.Reached() << '\n';
+                << sim_time << "s  true x=" << std::setw(6) << truth.x
+                << " z=" << std::setw(6) << truth.z
+                << " heading=" << std::setw(7) << truth.heading * kDegrees
+                << "  estimate x=" << std::setw(6) << estimate.x
+                << " z=" << std::setw(6) << estimate.z
+                << " heading=" << std::setw(7) << estimate.heading * kDegrees
+                << "  waypoints=" << follower.Reached() << '\n';
       next_report += 1.0F;
     }
     return true;
@@ -335,15 +427,15 @@ int Run(const Args& args) {
   }
 
   // Real time, with what the actuators do to the robot: the loop from above,
-  // the torque each wheel's motor applied and the speed it got the wheel to
-  // (each four on one plot), and where that put the chassis.
+  // the torque each wheel's motor applied and the speed its encoder read
+  // (each four on one plot), and where that truly put the chassis.
   achilles::examples::RunInRealTime(
       "Achilles: waypoint robot",
       kDt,
       [&](achilles::display::Renderer& renderer) {
         using achilles::display::ReadingView;
         using achilles::display::EffortChannel;
-        using achilles::display::MotionChannel;
+        using achilles::display::EncoderChannel;
         using achilles::display::PoseChannel;
         constexpr std::array<std::string_view, 4> kWheels = {
             "left front", "left rear", "right front", "right rear"
@@ -362,12 +454,12 @@ int Run(const Args& args) {
             "Wheel torques"
         );
         renderer.Attach(
-            ReadingView<truth::JointVelocity, 4>(
-                {sim.Sensor<truth::JointVelocity>("left_front_speed"),
-                 sim.Sensor<truth::JointVelocity>("left_rear_speed"),
-                 sim.Sensor<truth::JointVelocity>("right_front_speed"),
-                 sim.Sensor<truth::JointVelocity>("right_rear_speed")},
-                {.channels = {MotionChannel::kAngularX}, .names = kWheels}
+            ReadingView<Encoder, 4>(
+                {sim.Sensor<Encoder>("left_front_encoder"),
+                 sim.Sensor<Encoder>("left_rear_encoder"),
+                 sim.Sensor<Encoder>("right_front_encoder"),
+                 sim.Sensor<Encoder>("right_rear_encoder")},
+                {.channels = {EncoderChannel::kVelocity}, .names = kWheels}
             ),
             "Wheel speeds"
         );

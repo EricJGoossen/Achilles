@@ -62,7 +62,7 @@ struct ComputeInverseInertiaOp : SolverOp {
       ArgData{FieldEnum::kDofInvWeight, ArgIndex::kTarget},
   };
   // Computes one body's Omega and both inverse weights.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, U, D_inv, x_up, I, omega_parent, &omega, &invweight, ...);
   void operator()(
       const MotionSubspace& S,
       const InertiaOperator<false>& U,
@@ -115,7 +115,7 @@ struct ApplyInertiaForwardOp : SolverOp {
       ArgData{FieldEnum::kBodyForce, ArgIndex::kTarget},
   };
   // Computes one body's acceleration and its I a.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, I, x_up, x, a_parent, &a, &f);
   void operator()(
       const MotionSubspace& S,
       const Inertia& I,
@@ -165,7 +165,7 @@ struct ApplyInertiaBackwardOp : SolverOp {
       ArgData{FieldEnum::kBodyForce, ArgIndex::kParent},
   };
   // Writes the joint's (M x) and passes the body force up.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, x_up, f, &m_search, &f_parent);
   void operator()(
       const MotionSubspace& S,
       const Transform& x_up,
@@ -212,7 +212,7 @@ struct InverseInertiaBackwardOp : SolverOp {
       ArgData{FieldEnum::kInverseBiasForce, ArgIndex::kParent},
   };
   // Writes the joint's u and passes the bias up.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, x_up, U, D_inv, grad, p, &u, &p_parent);
   void operator()(
       const MotionSubspace& S,
       const Transform& x_up,
@@ -262,7 +262,7 @@ struct InverseInertiaForwardOp : SolverOp {
       ArgData{FieldEnum::kBodyAcceleration, ArgIndex::kTarget},
   };
   // Writes the joint's M^-1 grad and its body's acceleration.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, x_up, U, D_inv, u, a_parent, &m_grad, &a);
   void operator()(
       const MotionSubspace& S,
       const Transform& x_up,
@@ -315,7 +315,7 @@ struct ConstraintForceOp : SolverOp {
       ArgData{FieldEnum::kBodyForce, ArgIndex::kParent},
   };
   // Writes the joint's J^T f and passes the body force up.
-  // Example: op(inputs..., outputs...);
+  // Example: op(S, x_up, x_world, wrench_target, wrench_source, ...);
   void operator()(
       const MotionSubspace& S,
       const Transform& x_up,
@@ -386,7 +386,7 @@ struct SetupRowsOp : SolverOp {
       ArgData{FieldEnum::kRowResidual, ArgIndex::kTarget},
   };
   // Sets up every row of one lane group of pairs.
-  // Example: op(inputs..., outputs...);
+  // Example: op(normal, distance, point, active, margin_t, margin_s, ...);
   void operator()(
       const Vector3& normal,
       const math::Matrix<MathematicalT, kSweptBoxContactSlots, 1>& distance,
@@ -438,7 +438,7 @@ struct ProjectSearchOp : SolverOp {
       ArgData{FieldEnum::kRowSearch, ArgIndex::kTarget},
   };
   // Writes every row's J search.
-  // Example: op(inputs..., outputs...);
+  // Example: op(edges, point, x_target, x_source, a_target, a_source, &s);
   void operator()(
       const EdgeDirections& edges,
       const math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>& point,
@@ -473,7 +473,7 @@ struct ContactForceOp : SolverOp {
       ArgData{FieldEnum::kBodyWrenchSource, ArgIndex::kSource},
   };
   // Steps the residuals and writes both bodies' contact wrenches.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, search, weight, edges, point, &residual, ...);
   void operator()(
       const Scalar& alpha,
       const ContactRows& search,
@@ -518,7 +518,7 @@ struct WarmstartCostOp : SolverOp {
       ArgData{FieldEnum::kRowCostWarm, ArgIndex::kTarget},
   };
   // Adds the rows' two costs into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(residual, search, weight, &smooth, &warm);
   void operator()(
       const ContactRows& residual,
       const ContactRows& search,
@@ -563,7 +563,7 @@ struct LineSearchRowsOp : SolverOp {
       ArgData{FieldEnum::kRowCurvature, ArgIndex::kTarget},
   };
   // Adds the rows' slope and curvature into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, residual, search, weight, &slope, &curvature);
   void operator()(
       const Scalar& alpha,
       const ContactRows& residual,
@@ -617,7 +617,7 @@ struct SetupLimitRowsOp : SolverOp {
       ArgData{FieldEnum::kLimitResidual, ArgIndex::kTarget},
   };
   // Sets up every limit row of one joint.
-  // Example: op(inputs..., outputs...);
+  // Example: op(distance, side, active, margin, solref, solimp, ...);
   void operator()(
       const JointCoordinates& distance,
       const JointCoordinates& side,
@@ -650,7 +650,7 @@ struct ProjectLimitSearchOp : SolverOp {
       ArgData{FieldEnum::kLimitSearch, ArgIndex::kTarget},
   };
   // Writes every limit row's J search.
-  // Example: op(inputs..., outputs...);
+  // Example: op(side, search, &search);
   void operator()(
       const JointCoordinates& side,
       const Acceleration& search,
@@ -682,7 +682,7 @@ struct LimitForceOp : SolverOp {
       ArgData{FieldEnum::kConstraintForce, ArgIndex::kTarget},
   };
   // Steps the limit residuals and adds their J^T f.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, search, weight, side, &residual, &constraint_force);
   void operator()(
       const Scalar& alpha,
       const JointCoordinates& search,
@@ -708,7 +708,7 @@ struct WarmstartLimitCostOp : SolverOp {
       ArgData{FieldEnum::kRowCostWarm, ArgIndex::kTarget},
   };
   // Adds the limit rows' two costs into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(residual, search, weight, &smooth, &warm);
   void operator()(
       const JointCoordinates& residual,
       const JointCoordinates& search,
@@ -735,7 +735,7 @@ struct LineSearchLimitsOp : SolverOp {
       ArgData{FieldEnum::kRowCurvature, ArgIndex::kTarget},
   };
   // Adds the limit rows' slope and curvature into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, residual, search, weight, &slope, &curvature);
   void operator()(
       const Scalar& alpha,
       const JointCoordinates& residual,
@@ -768,7 +768,7 @@ struct BeginSolveOp : SolverOp {
       ArgData{FieldEnum::kMa, ArgIndex::kTarget},
   };
   // Starts the joint's solve state.
-  // Example: op(inputs..., outputs...);
+  // Example: op(qdd, &qacc_smooth, &qacc, &search, &ma);
   void operator()(
       const Acceleration& qdd,
       Acceleration* qacc_smooth_out,
@@ -803,7 +803,7 @@ struct StepJointOp : SolverOp {
       ArgData{FieldEnum::kInverseBiasForce, ArgIndex::kTarget},
   };
   // Steps qacc and Ma, and clears the body accumulators.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, search, m_search, &qacc, &ma, &wrench_target, ...);
   void operator()(
       const Scalar& alpha,
       const Acceleration& search,
@@ -842,7 +842,7 @@ struct StepBodyAccelerationOp : SolverOp {
       ArgData{FieldEnum::kSpatialAcceleration, ArgIndex::kTarget},
   };
   // Steps the body's acceleration.
-  // Example: op(inputs..., outputs...);
+  // Example: op(alpha, search_motion, &a);
   void operator()(
       const Scalar& alpha,
       const Acceleration& search_motion,
@@ -871,7 +871,7 @@ struct GradientOp : SolverOp {
       ArgData{FieldEnum::kMgradPrev, ArgIndex::kTarget},
   };
   // Writes the gradient, keeping the previous one.
-  // Example: op(inputs..., outputs...);
+  // Example: op(ma, constraint_force, m_grad, &grad, &grad_prev, &m_grad_prev);
   void operator()(
       const Force& ma,
       const Force& constraint_force,
@@ -917,7 +917,7 @@ struct GaussTermsOp : SolverOp {
       ArgData{FieldEnum::kSearchMa, ArgIndex::kTarget},
   };
   // Adds the joint's two Gauss terms into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(search, m_search, ma, &s_m_s, &s_ma);
   void operator()(
       const Acceleration& search,
       const Force& m_search,
@@ -987,7 +987,7 @@ struct ConjugacyTermsOp : SolverOp {
       ArgData{FieldEnum::kGradNormSq, ArgIndex::kTarget},
   };
   // Adds the joint's six dot products into the sums.
-  // Example: op(inputs..., outputs...);
+  // Example: op(search, grad, grad_prev, m_grad, m_grad_prev, &d_y, ...);
   void operator()(
       const Acceleration& search,
       const Force& grad,
@@ -1018,7 +1018,7 @@ struct UpdateSearchOp : SolverOp {
       ArgData{FieldEnum::kSearch, ArgIndex::kTarget},
   };
   // Writes the new search direction.
-  // Example: op(inputs..., outputs...);
+  // Example: op(m_grad, beta, &search);
   void operator()(
       const Acceleration& m_grad, const Scalar& beta, Acceleration* search_out
   ) const {
@@ -1038,7 +1038,7 @@ struct FinishSolveOp : SolverOp {
       ArgData{FieldEnum::kJointAcceleration, ArgIndex::kTarget},
   };
   // Copies qacc into qdd.
-  // Example: op(inputs..., outputs...);
+  // Example: op(qacc, &qdd);
   void operator()(const Acceleration& qacc, Acceleration* qdd_out) const {
     *qdd_out = qacc;
   }
@@ -1067,7 +1067,7 @@ struct ChooseWarmstartOp : SolverOp {
       ArgData{FieldEnum::kRestart, ArgIndex::kTarget},
   };
   // Picks alpha and sets the restart flag.
-  // Example: op(inputs..., outputs...);
+  // Example: op(cost_smooth, cost_warm, s_m_s, s_ma, &alpha, &restart);
   void operator()(
       const GlobalScalar& cost_smooth,
       const GlobalScalar& cost_warm,
@@ -1098,7 +1098,7 @@ struct ConjugateOp : SolverOp {
       ArgData{FieldEnum::kRestart, ArgIndex::kTarget},
   };
   // Writes beta, and clears the restart flag.
-  // Example: op(inputs..., outputs...);
+  // Example: op(d_y, y_my, y_mgrad, d_grad, d_d, grad_grad, &beta, &restart);
   void operator()(
       const GlobalScalar& d_y,
       const GlobalScalar& y_my,
@@ -1124,7 +1124,7 @@ struct BeginLineSearchOp : SolverOp {
       ArgData{FieldEnum::kStepHigh, ArgIndex::kTarget},
   };
   // Resets alpha and the bracket.
-  // Example: op(inputs..., outputs...);
+  // Example: op(&alpha, &low, &high);
   void operator()(
       GlobalScalar* alpha_out, GlobalScalar* low_out, GlobalScalar* high_out
   ) const;
@@ -1152,7 +1152,7 @@ struct NewtonStepOp : SolverOp {
       ArgData{FieldEnum::kStepHigh, ArgIndex::kTarget},
   };
   // Takes one Newton step of alpha.
-  // Example: op(inputs..., outputs...);
+  // Example: op(row_slope, row_curvature, s_m_s, s_ma, &alpha, &low, &high);
   void operator()(
       const GlobalScalar& row_slope,
       const GlobalScalar& row_curvature,

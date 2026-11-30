@@ -15,24 +15,24 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "achilles/build_config.hpp"
 #include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
 #include "algorithms/sim_types.hpp"
 #include "domain/layout/joint_records.hpp"
+#include "domain/math/vector3.hpp"
+#include "domain/sensing/camera.hpp"
+#include "domain/sensing/encoder.hpp"
 #include "domain/spatial/transform.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/simulation.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/joint_row.hpp"
 #include "support/temp_dir.hpp"
@@ -40,6 +40,8 @@
 using achilles::algorithms::ScalarOperationT;
 using achilles::algorithms::aba::ABAAlgorithm;
 using achilles::algorithms::aba::ABAField;
+using achilles::domain::sensing::Camera;
+using achilles::domain::sensing::Encoder;
 using achilles::interface::AngularActuator;
 using achilles::interface::JointAddress;
 using achilles::interface::Simulation;
@@ -128,7 +130,7 @@ Rig AttachRig(const Simulation& sim, std::size_t instance) {
 }
 
 // The ball's center relative to its plate's pivot, in the scene's axes -- the
-// same reading ball_balance.cpp's Plate::BallOnPlate makes.
+// same reading ball_balance.cpp's TrueBallOnPlate makes.
 std::array<float, 3> BallOnPlate(const Simulation& sim, const Rig& rig) {
   auto view = sim.Context().ViewFor<ABAAlgorithm>();
   auto ball = view.Load<ABAField::kWorldTransform, ScalarOperationT>(rig.ball);
@@ -147,9 +149,10 @@ std::array<float, 3> BallOnPlate(const Simulation& sim, const Rig& rig) {
   return {x, z, -y};
 }
 
-// ball_balance.cpp's inner loop: drives one pivot to `target` radians.
-// `use_z` picks the angle about Z (the plate's pivot) rather than X (the
-// gimbal's); either way the rate is the joint's one generalized velocity.
+// ball_balance.cpp's inner loop, on the pivot's exact angle rather than its
+// encoder's: drives one pivot to `target` radians. `use_z` picks the angle
+// about Z (the plate's pivot) rather than X (the gimbal's); either way the
+// rate is the joint's one generalized velocity.
 void HoldPivot(
     const Simulation& sim,
     const AngularActuator& motor,
@@ -229,7 +232,139 @@ class BallBalanceScene : public ::testing::Test {
   std::vector<Rig> rigs_;
 };
 
+// The real scene, unchanged: one plate, one ball, the plate camera and the
+// pivot encoders, as ball_balance.cpp reads them.
+class BallBalanceSensors : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    if constexpr (!achilles::kWithGpu) {
+      GTEST_SKIP() << "the scene's camera renders only on the GPU";
+    }
+    sim_.LoadArowFile((ExampleDir() / "ball_balance.arow").string());
+    sim_.LoadConfigFile((ExampleDir() / "sim_config.yaml").string());
+    sim_.Init();
+    sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
+    rig_ = std::make_unique<Rig>(AttachRig(sim_, 0));
+  }
+
+  // Turns a pivot to `angle` about its axis and stops it.
+  void Turn(std::size_t row, float angle, bool about_z) {
+    auto view = sim_.Context().ViewFor<ABAAlgorithm>();
+    const float c = std::cos(0.5F * angle);
+    const float s = std::sin(0.5F * angle);
+    view.Store<ABAField::kJointPosition, ScalarOperationT>(
+        row,
+        achilles::domain::spatial::Transform<ScalarOperationT>(
+            0.0F, 0.0F, 0.0F, c, about_z ? 0.0F : s, 0.0F, about_z ? s : 0.0F
+        )
+    );
+    view.Store<ABAField::kJointVelocity, ScalarOperationT>(row, {});
+  }
+
+  Simulation sim_;
+  std::unique_ptr<Rig> rig_;
+};
+
 }  // namespace
+
+// ball_balance.cpp's kPivot: the plate's pivot sits 0.5 m above the world
+// origin, whatever the plate's tilt. A move in plate_rig.arow that broke it
+// would offset every sighting the tracker makes.
+TEST_F(BallBalanceSensors, PivotSitsWhereTheControllerAssumes) {
+  Turn(rig_->gimbal, 0.1F, false);
+  Turn(rig_->plate, -0.1F, true);
+  sim_.Step(kDt);
+  auto pivot =
+      sim_.Context()
+          .ViewFor<ABAAlgorithm>()
+          .Load<ABAField::kWorldTransform, ScalarOperationT>(rig_->plate)
+          .Translation();
+  EXPECT_NEAR(pivot.X(), 0.0F, 1e-4F);
+  EXPECT_NEAR(pivot.Y(), 0.0F, 1e-4F);
+  EXPECT_NEAR(pivot.Z(), 0.5F, 1e-4F);
+}
+
+// Each pivot's encoder reads its own pivot's angle, with the sign the inner
+// loop drives toward: positive about +X for the gimbal, +Z for the plate.
+TEST_F(BallBalanceSensors, EachEncoderReadsItsOwnPivotsAngle) {
+  Turn(rig_->gimbal, 0.1F, false);
+  Turn(rig_->plate, -0.05F, true);
+  sim_.Step(kDt);
+  EXPECT_NEAR(
+      sim_.Sensor<Encoder>("gimbal_encoder").Read().value.position, 0.1F, 0.005F
+  );
+  EXPECT_NEAR(
+      sim_.Sensor<Encoder>("plate_encoder").Read().value.position,
+      -0.05F,
+      0.005F
+  );
+}
+
+// The plate camera sees the ball as its orange pixels, and casting their
+// centroid back through the pinhole at their mean depth lands within a
+// couple of centimeters of the ball's true center: what BallTracker relies
+// on. Plate and ground pixels must not pass for the ball's.
+TEST_F(BallBalanceSensors, CameraSeesTheBallWhereItIs) {
+  Level(sim_, rig_->gimbal);
+  Level(sim_, rig_->plate);
+  Place(sim_, rig_->ball, 0.05F, kPlateTop, -0.04F);
+  // A few frames at 30 a second, pipelined: the latest one sees the ball
+  // where it was set down, rolling hardly at all on the level plate.
+  for (int i = 0; i < 40; ++i) {
+    sim_.Step(kDt);
+  }
+  const auto camera = sim_.Sensor<Camera>("plate_camera");
+  const auto frame = camera.Read().value;
+  ASSERT_GT(frame.width, 0U);
+  const auto& image = camera.State().images[frame.image];
+  double sum_u = 0.0;
+  double sum_v = 0.0;
+  double sum_depth = 0.0;
+  std::size_t count = 0;
+  for (std::uint32_t row = 0; row < frame.height; ++row) {
+    for (std::uint32_t col = 0; col < frame.width; ++col) {
+      const std::size_t pixel = (std::size_t{row} * frame.width) + col;
+      const int red = image.rgb[3 * pixel];
+      const int blue = image.rgb[(3 * pixel) + 2];
+      if (red - blue > 60 && std::isfinite(image.depth[pixel])) {
+        sum_u += (col + 0.5) / frame.width;
+        sum_v += (row + 0.5) / frame.height;
+        sum_depth += image.depth[pixel];
+        ++count;
+      }
+    }
+  }
+  // The ball, 16 cm across about 1.2 m away, is a few thousand pixels; the
+  // whole plate would be far more.
+  ASSERT_GT(count, 200U);
+  EXPECT_LT(count, 20000U);
+  const auto n = static_cast<double>(count);
+  const auto u = static_cast<float>(sum_u / n);
+  const auto v = static_cast<float>(sum_v / n);
+  const auto depth = static_cast<float>(sum_depth / n);
+  const float fov = camera.Config().GetParams().horizontal_fov;
+  const float focal_x = 1.0F / std::tan(0.5F * fov);
+  const float focal_y = focal_x * static_cast<float>(frame.width) /
+                        static_cast<float>(frame.height);
+  using Vector3 = achilles::domain::math::Vector3<float>;
+  const Vector3 ray = frame.world_from_camera.Rotation().Rotate(Vector3(
+      depth,
+      (1.0F - (2.0F * u)) * depth / focal_x,
+      (1.0F - (2.0F * v)) * depth / focal_y
+  ));
+  const Vector3 seen = frame.world_from_camera.Translation() + ray +
+                       (ray.Normalize() * (2.0F / 3.0F * kBallRadius));
+
+  auto ball =
+      sim_.Context()
+          .ViewFor<ABAAlgorithm>()
+          .Load<ABAField::kWorldTransform, ScalarOperationT>(rig_->ball);
+  const Vector3 up = ball.Rotation().Rotate(Vector3(0.0F, 1.0F, 0.0F));
+  const Vector3 center = ball.Translation() + (up * kBallRadius);
+  EXPECT_NEAR(seen.X(), center.X(), 0.02F);
+  EXPECT_NEAR(seen.Y(), center.Y(), 0.02F);
+  EXPECT_NEAR(seen.Z(), center.Z(), 0.02F);
+}
 
 // Holding plate 0 tilted positively about X must roll its ball toward +z,
 // and plate 1 tilted positively about Z must roll its ball toward -x --

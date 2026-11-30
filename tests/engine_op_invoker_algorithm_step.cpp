@@ -3,21 +3,18 @@
 
 #include <array>
 #include <cstddef>
-#include <vector>
 #include <xsimd/xsimd.hpp>
 
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
-#include "domain/topology/joint_topology.hpp"
-#include "domain/topology/topology_contract.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "engine/op_invoker/algorithm_step.hpp"
 #include "engine/spec/arg_data.hpp"
 #include "engine/spec/op_contract.hpp"
 #include "policy/traversal/base_traversal.hpp"
 #include "policy/traversal/global_traversal.hpp"
-#include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
+#include "support/topology_archetype.hpp"
 #include "support/toy_field.hpp"
 #include "support/toy_reduce_field.hpp"
 
@@ -34,18 +31,12 @@ using achilles::engine::spec::OpHasInit;
 using achilles::policy::traversal::ForwardLinearTraversal;
 using achilles::policy::traversal::ForwardTreeTraversal;
 using achilles::test_support::MakeToySim;
+using achilles::test_support::TopologyArchetype;
 using achilles::test_support::ToyAlgorithm;
 using achilles::test_support::ToyField;
 using achilles::test_support::ToyView;
 
 namespace {
-
-struct TopologyArchetype {
-  std::vector<size_t> parents;
-  size_t Size() const { return parents.size(); }
-  size_t operator[](size_t i) const { return parents[i]; }
-};
-static_assert(achilles::domain::topology::TopologyLike<TopologyArchetype>);
 
 // velocity[target] = position[target] + velocity[parent]. No
 // Initialize/kInitInputs/kInitOutputs -- deliberately, so this doubles as

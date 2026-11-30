@@ -17,20 +17,19 @@
 
 #include "achilles/build_config.hpp"
 #include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
 #include "algorithms/sim_types.hpp"
+#include "domain/sensing/encoder.hpp"
+#include "domain/sensing/gyroscope.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/simulation.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/joint_row.hpp"
 
 using achilles::algorithms::ScalarOperationT;
 using achilles::algorithms::aba::ABAAlgorithm;
 using achilles::algorithms::aba::ABAField;
+using achilles::domain::sensing::Encoder;
+using achilles::domain::sensing::Gyroscope;
 using achilles::interface::AngularActuator;
 using achilles::interface::Simulation;
 using achilles::policy::ordering::TopologicalOrdering;
@@ -61,7 +60,7 @@ struct Pose {
   float heading;  // yaw about +y; 0 faces +z
 };
 
-// Same convention as waypoint_robot.cpp's ChassisPose, plus height.
+// Same convention as waypoint_robot.cpp's TruePose, plus height.
 Pose ChassisPose(const Simulation& sim, std::size_t row) {
   auto world = sim.Context()
                    .ViewFor<ABAAlgorithm>()
@@ -177,4 +176,54 @@ TEST_F(WaypointRobotScene, RightForwardLeftBackTurnsTowardPositiveHeading) {
   EXPECT_GT(end.heading - start.heading, 0.05F);
   EXPECT_NEAR(end.x, start.x, 0.1F);
   EXPECT_NEAR(end.z, start.z, 0.1F);
+}
+
+// waypoint_robot.cpp's Odometry starts at the origin facing +z: the robot
+// must start there, or every estimate is off by the difference.
+TEST_F(WaypointRobotScene, RobotStartsWhereTheOdometryDoes) {
+  Pose start = ChassisPose(sim_, chassis_);
+  EXPECT_NEAR(start.x, 0.0F, 1e-3F);
+  EXPECT_NEAR(start.z, 0.0F, 1e-3F);
+  EXPECT_NEAR(start.heading, 0.0F, 1e-3F);
+}
+
+// Driving forward spins every wheel's encoder positive, and the wheels' mean
+// turn times the wheel radius is about the distance driven: what the
+// odometry's distance and the speed loops assume.
+TEST_F(WaypointRobotScene, EncodersReadForwardDriveAsPositiveSpin) {
+  constexpr float kWheelRadius = 0.1F;  // waypoint_robot.cpp's
+  const std::vector<std::string> names = {
+      "left_front", "left_rear", "right_front", "right_rear"
+  };
+  auto mean_angle = [&] {
+    float sum = 0.0F;
+    for (const std::string& name : names) {
+      sum += sim_.Sensor<Encoder>(name + "_encoder").Read().value.position;
+    }
+    return sum / static_cast<float>(names.size());
+  };
+  Wheels wheels = AttachWheels(sim_);
+  Pose start = ChassisPose(sim_, chassis_);
+  float start_angle = mean_angle();
+  ASSERT_TRUE(Drive(sim_, wheels, 1.0F, 1.0F, kSeconds));
+  Pose end = ChassisPose(sim_, chassis_);
+
+  for (const std::string& name : names) {
+    EXPECT_GT(
+        sim_.Sensor<Encoder>(name + "_encoder").Read().value.velocity, 0.0F
+    ) << name;
+  }
+  const float driven = end.z - start.z;
+  ASSERT_GT(driven, 0.05F);
+  EXPECT_NEAR(
+      (mean_angle() - start_angle) * kWheelRadius, driven, 0.2F * driven
+  );
+}
+
+// Turning toward +heading reads a positive yaw rate about the gyroscope's
+// +y: the sign the odometry integrates.
+TEST_F(WaypointRobotScene, GyroscopeReadsATurnTowardPositiveHeadingAsPositive) {
+  Wheels wheels = AttachWheels(sim_);
+  ASSERT_TRUE(Drive(sim_, wheels, -1.0F, 1.0F, kSeconds));
+  EXPECT_GT(sim_.Sensor<Gyroscope>("gyroscope").Read().value.Y(), 0.1F);
 }

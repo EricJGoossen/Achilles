@@ -24,7 +24,7 @@ enum class Integrator : std::uint8_t {
   kVelocityVerlet,     // kick, drift, kick: two ABAs, second order
   kImplicitMidpoint,   // time-centered, fixed-point iterated: four ABAs
   kRungeKutta4,        // classical RK4: four ABAs, fourth order
-  kImplicitFast,       // MuJoCo's default; with no damping, semi-implicit Euler
+  kImplicitFast,       // MuJoCo's default; here, semi-implicit Euler
 
   kCount
 };

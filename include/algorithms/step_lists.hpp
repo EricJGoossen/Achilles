@@ -136,10 +136,12 @@ using RungeKutta4 = util::ConcatT<
         clock::TickStep>>;
 
 // Integrator::kImplicitFast's tick (interface/integrator.hpp): MuJoCo's
-// implicitfast integrates joint damping and actuator and fluid forces
-// implicitly, and drops the Coriolis derivatives. The engine models none of
-// those forces, so its D is zero and the scheme is exactly semi-implicit
-// Euler.
+// implicitfast integrates velocity-dependent forces (joint damping, actuator
+// and fluid forces) implicitly, and drops the Coriolis derivatives. The
+// engine has no joint damping or fluid, and its actuators' velocity terms
+// (a DC motor's back-EMF and friction) are computed explicitly, inside the
+// actuator, from the tick's starting state. Nothing is left for D, so the
+// scheme is semi-implicit Euler.
 using ImplicitFast = SemiImplicitEuler;
 
 // What runs once at Simulation::Init, before the first tick (MuJoCo's

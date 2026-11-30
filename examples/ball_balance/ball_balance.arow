@@ -25,11 +25,8 @@
 archetype: scene
 includes:
   - plate_camera.arow
-  - ../shared/sensors/gimbal_angle.arow
-  - ../shared/sensors/gimbal_rate.arow
-  - ../shared/sensors/plate_angle.arow
-  - ../shared/sensors/plate_rate.arow
-  - ../shared/sensors/plate_pose.arow
+  - ../shared/sensors/gimbal_encoder.arow
+  - ../shared/sensors/plate_encoder.arow
   - ../shared/sensors/ball_pose.arow
   - ../shared/actuators/gimbal_motor.arow
   - ../shared/actuators/plate_motor.arow

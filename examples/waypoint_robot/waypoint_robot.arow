@@ -17,10 +17,11 @@ archetype: scene
 includes:
   - waypoint_robot_camera.arow
   - ../shared/sensors/chassis_pose.arow
-  - ../shared/sensors/left_front_speed.arow
-  - ../shared/sensors/left_rear_speed.arow
-  - ../shared/sensors/right_front_speed.arow
-  - ../shared/sensors/right_rear_speed.arow
+  - ../shared/sensors/gyroscope.arow
+  - ../shared/sensors/left_front_encoder.arow
+  - ../shared/sensors/left_rear_encoder.arow
+  - ../shared/sensors/right_front_encoder.arow
+  - ../shared/sensors/right_rear_encoder.arow
   - ../shared/actuators/left_front_motor.arow
   - ../shared/actuators/left_rear_motor.arow
   - ../shared/actuators/right_front_motor.arow

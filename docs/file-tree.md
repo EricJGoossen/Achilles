@@ -311,6 +311,9 @@ Mirrors `include/`; see the `(.cpp)` marks above.
 - `toy_reduce_field.hpp`: a minimal algorithm with a global field.
 - `mask_archetype.hpp`: the concept archetype for `MaskLike`.
 - `assembler_archetype.hpp`: the concept archetype for `AssemblerLike`.
+- `topology_archetype.hpp`: the concept archetype for `TopologyLike`.
+- `shared_block.hpp`: a compile-time check that two algorithms' fields are
+  one shared block.
 - `simd_test_helpers.hpp`: builds batches lane by lane.
 - `registered_sim.hpp`: every hosted algorithm, built from real `.arow`.
 - `aba_reference.hpp`: hand-derived ABA reference cases.
@@ -323,6 +326,8 @@ Mirrors `include/`; see the `(.cpp)` marks above.
   reading that motion gives in closed form.
 - `shaft_scene.hpp`: a one-body shaft scene and a test motor, for actuator
   tests.
+- `ball_on_ground.hpp`: a ball on a slide over a ground slab, for the
+  collision pipeline's tests.
 - `temp_dir.hpp`: a scratch directory removed on destruction.
 
 ## `examples/`

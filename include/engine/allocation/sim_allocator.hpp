@@ -108,13 +108,13 @@ class SimAllocator {
   State Extract() && { return std::move(state_); }
 
   // Forwards to SimContext::LayoutFor.
-  template <policy::layout::LayoutPolicyLike PolicyT>
+  template <policy::ordering::OrderingPolicyLike PolicyT>
   domain::layout::JointLayout LayoutFor() const {
     return state_.context.template LayoutFor<PolicyT>();
   }
 
   // Forwards to SimContext::TopologyFor.
-  template <policy::layout::LayoutPolicyLike PolicyT>
+  template <policy::ordering::OrderingPolicyLike PolicyT>
   policy::ordering::TopologyOfT<PolicyT> TopologyFor() const {
     return state_.context.template TopologyFor<PolicyT>();
   }

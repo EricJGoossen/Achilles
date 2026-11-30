@@ -29,13 +29,21 @@ file(GLOB ACHILLES_TEST_SOURCES CONFIGURE_DEPENDS
 
 foreach(_test_src ${ACHILLES_TEST_SOURCES})
     get_filename_component(target ${_test_src} NAME_WE)
-    # The display's own tests (display_*.cpp) need the display built.
-    if (target MATCHES "^display_" AND NOT ACHILLES_WITH_DISPLAY)
+    # The display's own tests (display_*.cpp), and the shared example helper
+    # that builds a display controller (examples_flying_camera.cpp), need the
+    # display built.
+    if (target MATCHES "^(display_|examples_flying_camera$)"
+        AND NOT ACHILLES_WITH_DISPLAY)
+        continue()
+    endif ()
+    # The OpenGL wrappers' own tests (util_gl_gl, _mesh, _shader) need the
+    # GPU built: without it those wrappers aren't compiled at all.
+    if (target MATCHES "^util_gl_(gl|mesh|shader)$" AND NOT ACHILLES_WITH_GPU)
         continue()
     endif ()
 
     add_executable(${target} ${_test_src})
-    if (target MATCHES "^display_")
+    if (target MATCHES "^(display_|examples_flying_camera$)")
         target_link_libraries(${target} PRIVATE achilles_display)
     endif ()
     target_include_directories(${target}

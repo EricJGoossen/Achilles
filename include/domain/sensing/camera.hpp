@@ -208,7 +208,7 @@ class BasicCamera : public Sensor<
   // point: in the camera's own axes, in front of it (x > 0).
   // Returns: fractions of the image's width and height from its top-left
   //   corner, outside [0, 1] when out of frame.
-  // Example: auto [u, v] = camera.ImagePoint(sensor_from_world.Apply(p));
+  // Example: auto [u, v] = camera.ImagePoint(point_in_sensor);
   std::array<float, 2> ImagePoint(const math::Vector3<float>& point) const {
     return {
         0.5F * (1.0F - (FocalX() * point.Y() / point.X())),

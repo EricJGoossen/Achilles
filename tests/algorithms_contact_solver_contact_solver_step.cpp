@@ -29,13 +29,9 @@
 #include "algorithms/step_lists.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/spatial/dual.hpp"
-#include "interface/integrator.hpp"
 #include "interface/sim_config.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
+#include "support/ball_on_ground.hpp"
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/tmp.hpp"
@@ -43,15 +39,20 @@
 using namespace achilles::algorithms;
 using achilles::interface::SimConfig;
 using achilles::policy::ordering::TopologicalOrdering;
+using achilles::test_support::BallJoint;
+using achilles::test_support::CollisionFields;
 using achilles::test_support::Dof0LimitFields;
+using achilles::test_support::kBallMass;
 using achilles::test_support::kPendulumInertia;
 using achilles::test_support::kPendulumIzz;
 using achilles::test_support::kPendulumK;
+using achilles::test_support::MakeBallOnGround;
 using achilles::test_support::MakeRegisteredSim;
 using achilles::test_support::PendulumConfig;
 using achilles::test_support::RegisteredSim;
 using achilles::test_support::RevoluteZJointArow;
 using achilles::test_support::TempDir;
+using achilles::test_support::WeldedJoint;
 using achilles::util::TypeList;
 using contact_solver::ContactSolverAlgorithm;
 using contact_solver::ContactSolverField;
@@ -404,90 +405,6 @@ TEST(Solve, LimitedJointInsideItsRangeIsUnconstrained) {
 // ---------------------------------------------------------------------------
 
 namespace {
-
-constexpr F kBallMass = 2.0F;
-
-std::string WeldedJoint(
-    const std::string& name,
-    const std::string& parent,
-    float y,
-    const std::string& collision
-) {
-  std::string out = "  - name: " + name + "\n";
-  if (!parent.empty()) {
-    out += "    parent: " + parent + "\n";
-  }
-  out +=
-      "    fields:\n"
-      "      joint_subspace: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
-      "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]\n"
-      "      joint_activation_mask: [0]\n"
-      "      fixed_joint_transform: [0," +
-      std::to_string(y) +
-      ",0, 1,0,0,0]\n"
-      "      rigid_body_inertia: [1, 0,0,0, 0.1,0.1,0.1, 0,0,0]\n"
-      "      joint_position: [0,0,0, 1,0,0,0]\n" +
-      collision;
-  return out;
-}
-
-// The collision fields every joint declares (LoadArchetypes takes an
-// archetype's field list from its first joint, so all three must).
-std::string CollisionFields(
-    const std::string& extents, float radius, int group, int mask
-) {
-  return "      collision_pose: [0,0,0, 1,0,0,0]\n"
-         "      collision_extents: " +
-         extents + "\n      collision_radius: [" + std::to_string(radius) +
-         "]\n      collision_group: [" + std::to_string(group) +
-         "]\n      collision_mask: [" + std::to_string(mask) + "]\n";
-}
-
-// Slide along y (subspace entry (4, 0)), 2 kg, a sphere of radius 0.1 in
-// collision group 2 (colliding with group 1, the ground). `x` places its
-// slide sideways; `extra` is any further field lines.
-std::string BallJoint(
-    float y,
-    const std::string& name = "ball",
-    float x = 0.0F,
-    float mass = kBallMass,
-    int group = 2,
-    int mask = 1,
-    const std::string& extra = ""
-) {
-  return "  - name: " + name +
-         "\n"
-         "    parent: world\n"
-         "    fields:\n"
-         "      joint_subspace: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
-         "0,0,1,0,0,0,0,0,0,0,0,0,0,0]\n"
-         "      joint_activation_mask: [1]\n"
-         "      fixed_joint_transform: [" +
-         std::to_string(x) +
-         ",0,0, 1,0,0,0]\n"
-         "      rigid_body_inertia: [" +
-         std::to_string(mass) +
-         ", 0,0,0, 0.01,0.01,0.01, 0,0,0]\n"
-         "      joint_position: [0," +
-         std::to_string(y) + ",0, 1,0,0,0]\n" +
-         CollisionFields("[0, 0, 0]", 0.1F, group, mask) + extra;
-}
-
-RegisteredSim MakeBallOnGround(const TempDir& dir, float ball_y) {
-  // The slab's frame sits 0.1 down, its box 0.1 thick: top face at y = 0.
-  // The root is in no collision group at all.
-  return MakeRegisteredSim(
-      dir,
-      WeldedJoint("world", "", 0.0F, CollisionFields("[0, 0, 0]", 0.0F, 0, 0)) +
-          WeldedJoint(
-              "ground",
-              "world",
-              -0.1F,
-              CollisionFields("[1, 0.1, 1]", 0.0F, 1, 2)
-          ) +
-          BallJoint(ball_y)
-  );
-}
 
 // Gravity -9.8 along y.
 SimConfig DownwardGravity() {

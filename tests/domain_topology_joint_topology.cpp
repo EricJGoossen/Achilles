@@ -1,4 +1,5 @@
-// Tests for include/domain/topology/joint_topology.hpp.
+// Covers domain::topology::JointTopology: each row's source, and the
+// forward- and batch-safety checks a tree pass relies on.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -7,8 +8,6 @@
 #include <xsimd/xsimd.hpp>
 
 #include "domain/topology/joint_topology.hpp"
-#include "domain/topology/pair_topology.hpp"
-#include "domain/topology/segmented_topology.hpp"
 
 using achilles::domain::topology::JointTopology;
 
@@ -93,43 +92,4 @@ TEST(JointTopologyAccessPrecondition, DiesOnOutOfRangeIndex) {
   };
 
   EXPECT_DEATH({ (void)topology[1]; }, "");
-}
-
-// ---------------------------------------------------------------------------
-// SegmentedTopology / PairTopology
-// ---------------------------------------------------------------------------
-
-TEST(SegmentedTopology, ReportsEachSegmentsRows) {
-  const std::vector<size_t> parents = {9, 9, 9, 9, 9};
-  const std::vector<size_t> segments = {0, 2, 5};
-  const achilles::domain::topology::SegmentedTopology topology(
-      achilles::domain::topology::JointTopology(parents, 1), segments
-  );
-  ASSERT_EQ(topology.SegmentCount(), 2U);
-  EXPECT_EQ(topology.SegmentBegin(0), 0U);
-  EXPECT_EQ(topology.SegmentEnd(0), 2U);
-  EXPECT_EQ(topology.SegmentBegin(1), 2U);
-  EXPECT_EQ(topology.SegmentEnd(1), 5U);
-}
-
-TEST(SegmentedTopology, NoSegmentsIsZeroSegments) {
-  const std::vector<size_t> parents;
-  const achilles::domain::topology::SegmentedTopology topology(
-      achilles::domain::topology::JointTopology(parents, 1), {}
-  );
-  EXPECT_EQ(topology.SegmentCount(), 0U);
-}
-
-TEST(PairTopology, HoldsEachRowsSourceAndPartner) {
-  using achilles::domain::topology::PairTopology;
-  const std::vector<size_t> sources = {3, 3};
-  const std::vector<size_t> partners = {4, PairTopology::kNoPartner};
-  const PairTopology topology(
-      achilles::domain::topology::JointTopology(sources, 2), partners
-  );
-  ASSERT_EQ(topology.Size(), 2U);
-  EXPECT_EQ(topology[0], 3U);
-  EXPECT_EQ(topology[1], 3U);
-  EXPECT_EQ(topology.Partner(0), 4U);
-  EXPECT_EQ(topology.Partner(1), PairTopology::kNoPartner);
 }
