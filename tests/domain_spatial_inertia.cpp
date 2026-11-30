@@ -105,7 +105,7 @@ TEST(InertiaConstruction, RejectsTriangleInequalityViolation) {
       Inertia<float>(
           1.0F, Vector3<float>::Zero(), 0.1F, 0.1F, 10.0F, 0.0F, 0.0F, 0.0F
       ),
-      ""
+      "physically realizable"
   );
 }
 

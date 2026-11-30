@@ -171,7 +171,7 @@ std::size_t AttachDisplays(
                   attach(display::LidarView(attachment.handle), attachment);
                 } else if constexpr (achilles::domain::attachment::SensorLike<
                                          K> &&
-                                     display::HasChannels<K>) {
+                                     display::KindHasChannels<K>) {
                   attach(
                       display::ReadingView<K>(attachment.handle), attachment
                   );

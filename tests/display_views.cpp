@@ -35,7 +35,7 @@ using achilles::display::DepthView;
 using achilles::display::EffortChannel;
 using achilles::display::EncoderChannel;
 using achilles::display::Frame;
-using achilles::display::HasChannels;
+using achilles::display::KindHasChannels;
 using achilles::display::LidarView;
 using achilles::display::MotionChannel;
 using achilles::display::MotorChannel;
@@ -52,8 +52,8 @@ using Torque = achilles::interface::truth::Torque;
 
 // A reading view takes its own reading's channels: an encoder's, a motor's
 // -- and there's none for a camera's image or a lidar's scan.
-static_assert(HasChannels<Encoder> && HasChannels<Torque>);
-static_assert(!HasChannels<Camera> && !HasChannels<Lidar>);
+static_assert(KindHasChannels<Encoder> && KindHasChannels<Torque>);
+static_assert(!KindHasChannels<Camera> && !KindHasChannels<Lidar>);
 static_assert(std::is_same_v<ReadingView<Encoder>::Channel, EncoderChannel>);
 static_assert(std::is_same_v<ReadingView<Torque>::Channel, EffortChannel>);
 
