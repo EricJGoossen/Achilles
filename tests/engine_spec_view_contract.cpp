@@ -1,6 +1,5 @@
-// Tests for include/engine/spec/view_contract.hpp.
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/spec/view_contract.hpp. Compile-time
+// only.
 #include <cstddef>
 #include <cstdint>
 
@@ -89,5 +88,3 @@ static_assert(achilles::engine::spec::ViewFieldLike<
               OneField::kField>);
 
 }  // namespace
-
-TEST(ViewLikeConcept, AcceptsRealViewsRejectsNonViews) { SUCCEED(); }

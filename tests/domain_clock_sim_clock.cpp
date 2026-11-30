@@ -8,12 +8,14 @@
 using achilles::domain::clock::Advance;
 using achilles::domain::clock::SimClock;
 
+// A new sim's clock reads zero time and no ticks.
 TEST(SimClock, StartsAtZero) {
   const SimClock clock;
   EXPECT_EQ(clock.time, 0.0);
   EXPECT_EQ(clock.tick, 0U);
 }
 
+// Time sums each tick's own dt, so a varying dt is counted right.
 TEST(SimClock, AdvancesByEachDtAndCountsTicks) {
   SimClock clock;
   Advance(&clock, 0.5F);

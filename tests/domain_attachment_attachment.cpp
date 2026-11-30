@@ -25,14 +25,17 @@ Reading<int> SampledAt(double time) {
 
 }  // namespace
 
+// However long the period, the first tick samples.
 TEST(AttachmentDue, TheFirstUpdateIsAlwaysDue) {
   EXPECT_TRUE(WithPeriod(100.0F).Due(0.0, kDt, Reading<int>{}));
 }
 
+// A zero period samples every tick.
 TEST(AttachmentDue, NoPeriodIsDueEveryTick) {
   EXPECT_TRUE(WithPeriod(0.0F).Due(1.0, kDt, SampledAt(1.0)));
 }
 
+// A period skips ticks until it has passed since the last sample.
 TEST(AttachmentDue, APeriodWaitsUntilItHasElapsed) {
   const Attachment attachment = WithPeriod(0.1F);
   EXPECT_FALSE(attachment.Due(1.05, kDt, SampledAt(1.0)));
@@ -46,6 +49,7 @@ TEST(AttachmentDue, APeriodIsDueWithinHalfATick) {
   EXPECT_FALSE(attachment.Due(1.09, kDt, SampledAt(1.0)));
 }
 
+// A fresh reading carries the tick's time, a new count and its stream.
 TEST(AttachmentUpdate, ADueUpdateIsStampedWithTheClock) {
   Attachment attachment;
   attachment.SetStream(9);
@@ -69,6 +73,7 @@ TEST(AttachmentUpdate, ADueUpdateIsStampedWithTheClock) {
   EXPECT_EQ(out.sequence, 4U);
 }
 
+// Between samples the last reading is reported again, untouched.
 TEST(AttachmentUpdate, AnUpdateThatIsntDueCarriesTheLastForward) {
   const Attachment attachment = WithPeriod(10.0F);
   const SimClock clock{.time = 2.0, .tick = 5};

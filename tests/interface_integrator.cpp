@@ -34,6 +34,7 @@ TEST(IntegratorTable, NamesAreUnique) {
   }
 }
 
+// A wrong or empty name finds nothing, not the first integrator.
 TEST(IntegratorTable, UnknownNameIsNotAnIntegrator) {
   EXPECT_FALSE(IntegratorFromName("not-an-integrator").has_value());
   EXPECT_FALSE(IntegratorFromName("").has_value());

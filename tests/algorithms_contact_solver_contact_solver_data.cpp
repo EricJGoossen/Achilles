@@ -58,6 +58,7 @@ RegisteredSim MakeHinge(const TempDir& dir, const std::string& extra = "") {
 
 }  // namespace
 
+// A misnamed parameter field would silently load as zero: the defaults.
 TEST(ContactSolverData, ContactAndLimitParametersLoadFromArowByName) {
   TempDir dir;
   RegisteredSim sim = MakeHinge(

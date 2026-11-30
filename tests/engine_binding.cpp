@@ -141,6 +141,7 @@ static_assert(!achilles::engine::FieldHasSlot<
 
 }  // namespace
 
+// A field naming no ordering gets LinearOrdering.
 TEST(ResolvedFieldOrdering, DefaultsToLinearOrderingWhenUndeclared) {
   EXPECT_TRUE((std::is_same_v<
                FieldOrderingT<
@@ -150,6 +151,7 @@ TEST(ResolvedFieldOrdering, DefaultsToLinearOrderingWhenUndeclared) {
                LinearOrdering>));
 }
 
+// A declared ordering wins over the default.
 TEST(ResolvedFieldOrdering, UsesExplicitlyDeclaredOrdering) {
   EXPECT_TRUE((std::is_same_v<
                FieldOrderingT<
@@ -159,6 +161,7 @@ TEST(ResolvedFieldOrdering, UsesExplicitlyDeclaredOrdering) {
                TopologicalOrdering>));
 }
 
+// A field naming no indexing gets one element per row.
 TEST(ResolvedFieldIndexing, DefaultsToRowIndexingWhenUndeclared) {
   EXPECT_TRUE((std::is_same_v<
                FieldIndexingT<
@@ -168,6 +171,7 @@ TEST(ResolvedFieldIndexing, DefaultsToRowIndexingWhenUndeclared) {
                RowIndexing>));
 }
 
+// A declared indexing wins over the default.
 TEST(ResolvedFieldIndexing, UsesExplicitlyDeclaredIndexing) {
   EXPECT_TRUE((std::is_same_v<
                FieldIndexingT<
@@ -177,6 +181,7 @@ TEST(ResolvedFieldIndexing, UsesExplicitlyDeclaredIndexing) {
                GlobalIndexing>));
 }
 
+// A field naming no buffering is read in place.
 TEST(ResolvedFieldBuffering, DefaultsToSingleBufferedWhenUndeclared) {
   EXPECT_TRUE((std::is_same_v<
                FieldBufferingT<
@@ -186,6 +191,7 @@ TEST(ResolvedFieldBuffering, DefaultsToSingleBufferedWhenUndeclared) {
                SingleBuffering>));
 }
 
+// A declared buffering wins over the default.
 TEST(ResolvedFieldBuffering, UsesExplicitlyDeclaredBuffering) {
   EXPECT_TRUE((std::is_same_v<
                FieldBufferingT<
@@ -209,6 +215,7 @@ TEST(ResolvedFieldBuffering, RejectsADeclaredTypeThatIsNotABufferingPolicy) {
                BindingTestField::kGlobalBuffered>));
 }
 
+// Only named fields are loaded from a .arow.
 TEST(FieldHasNameConcept, TrueOnlyForFieldsDeclaringKName) {
   EXPECT_TRUE((FieldHasName<
                BindingTestField,

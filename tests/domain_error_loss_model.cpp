@@ -23,6 +23,7 @@ float ApplyAt(const typename E::Params& params, float rate, float value) {
 
 }  // namespace
 
+// An actuator given no loss settings delivers all its effort.
 TEST(LossModel, DefaultParamsLoseNothing) {
   EXPECT_FLOAT_EQ(ApplyAt<LossModel>({}, 3.0F, 10.0F), 10.0F);
 }

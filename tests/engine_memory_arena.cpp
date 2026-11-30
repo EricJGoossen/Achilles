@@ -9,6 +9,7 @@
 
 using achilles::engine::memory::Arena;
 
+// A fresh arena is empty, with the size and alignment it was given.
 TEST(ArenaConstruction, AccessorsMatchArguments) {
   Arena arena(128, 16);
 
@@ -17,6 +18,7 @@ TEST(ArenaConstruction, AccessorsMatchArguments) {
   EXPECT_EQ(arena.BaseAlignment(), 16U);
 }
 
+// Aligned requests take exactly their bytes: SimAllocator's exact budget.
 TEST(ArenaAllocate, BumpsCursorByExactlyTheRequestedBytes) {
   Arena arena(128, 16);
 
@@ -40,6 +42,7 @@ TEST(ArenaAllocate, RoundsCursorUpToRequestedAlignment) {
   EXPECT_EQ(std::bit_cast<std::uintptr_t>(second) % 8, 0U);
 }
 
+// Two blocks never share a byte.
 TEST(ArenaAllocate, SequentialAllocationsNeverOverlap) {
   Arena arena(64, 16);
 
@@ -49,6 +52,7 @@ TEST(ArenaAllocate, SequentialAllocationsNeverOverlap) {
   EXPECT_GE(second, first + 10);
 }
 
+// Every byte of a carved block is zeroed, not just the first.
 TEST(ArenaZeroFill, WritesZeroToEveryByteOfTheGivenBlock) {
   Arena arena(16, 8);
   std::byte* block = arena.Allocate(16, 8);
@@ -63,6 +67,7 @@ TEST(ArenaZeroFill, WritesZeroToEveryByteOfTheGivenBlock) {
   }
 }
 
+// A block can't be more aligned than the arena's own base.
 TEST(ArenaAllocatePrecondition, DiesWhenAlignmentExceedsBaseAlignment) {
   Arena arena(128, 8);
 
@@ -71,6 +76,7 @@ TEST(ArenaAllocatePrecondition, DiesWhenAlignmentExceedsBaseAlignment) {
   );
 }
 
+// Alignment must be a power of two to round up to.
 TEST(ArenaAllocatePrecondition, DiesOnNonPowerOfTwoAlignment) {
   Arena arena(128, 16);
 
@@ -79,12 +85,14 @@ TEST(ArenaAllocatePrecondition, DiesOnNonPowerOfTwoAlignment) {
   EXPECT_DEATH(arena.Allocate(8, 3), "power of two");
 }
 
+// An empty block is a caller bug; SimAllocator skips them.
 TEST(ArenaAllocatePrecondition, DiesOnZeroBytes) {
   Arena arena(128, 16);
 
   EXPECT_DEATH(arena.Allocate(0, 8), "bytes must be > 0");
 }
 
+// The arena never grows: overrunning it is a budget bug.
 TEST(ArenaAllocatePrecondition, DiesOnOverflow) {
   Arena arena(8, 8);
 

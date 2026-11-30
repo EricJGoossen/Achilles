@@ -108,18 +108,21 @@ class LidarOverGround : public ::testing::Test {
 
 }  // namespace
 
+// A beam's range is the distance to the surface it hits.
 TEST_F(LidarOverGround, ABeamReadsTheDistanceToWhatItHits) {
   Simulation sim;
   Build(sim, 1);
   EXPECT_NEAR(Range(sim, "down"), 1.0F, 1e-3F);
 }
 
+// A miss reads infinity, never a made-up range.
 TEST_F(LidarOverGround, ABeamThatHitsNothingReadsInfinity) {
   Simulation sim;
   Build(sim, 1);
   EXPECT_TRUE(std::isinf(Range(sim, "up")));
 }
 
+// The range error model is applied to every beam's range.
 TEST_F(LidarOverGround, BiasAndResolutionApplyToTheRange) {
   Simulation sim;
   Build(sim, 1);
@@ -127,6 +130,7 @@ TEST_F(LidarOverGround, BiasAndResolutionApplyToTheRange) {
   EXPECT_FLOAT_EQ(Range(sim, "coarse"), 1.0F);
 }
 
+// Noise repeats with the seed and changes with it.
 TEST_F(LidarOverGround, NoiseIsTheSameForTheSameSeedAndDiffersForAnother) {
   Simulation first;
   Build(first, 7);

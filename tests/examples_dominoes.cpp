@@ -68,6 +68,7 @@ class Dominoes : public ::testing::Test {
 
 }  // namespace
 
+// The demo's whole premise: the chain runs to the end, in order.
 TEST_F(Dominoes, EachKnocksOverTheNextUntilEveryOneIsDown) {
   // When each domino first tipped past 30 degrees: falling, not just nudged.
   constexpr float kFalling = 30.0F;

@@ -11,6 +11,7 @@
 
 using achilles::domain::topology::JointTopology;
 
+// A topology has one row per parent given.
 TEST(JointTopologyConstruction, SizeMatchesTheSpanItWasBuiltFrom) {
   std::vector<std::size_t> parents = {
       4, 4, 4, 4
@@ -84,6 +85,7 @@ TEST(JointTopologyBatchSafety, SelfParentIsNotBatchSafe) {
   EXPECT_FALSE(topology.IsBatchSafe());
 }
 
+// Reading a parent past the last row is a traversal bug.
 TEST(JointTopologyAccessPrecondition, DiesOnOutOfRangeIndex) {
   std::vector<std::size_t> parents = {1};  // out of range: safe by construction
 

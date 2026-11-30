@@ -45,6 +45,7 @@ class Spinner : public ::testing::Test {
 
 }  // namespace
 
+// A truth sensor's reading is the field's value, bit for bit.
 TEST_F(Spinner, ATruthSensorReadsTheFieldExactly) {
   Steps(sim_, 50);
   using Truth = achilles::domain::sensing::truth::WorldTransform;

@@ -37,6 +37,7 @@ class Spinner : public ::testing::Test {
 
 }  // namespace
 
+// A multi-turn encoder keeps counting past pi instead of wrapping.
 TEST_F(Spinner, AMultiTurnEncoderUnwrapsPastHalfATurn) {
   Steps(sim_, 1000);  // 2 s: 4 rad, past pi
   const auto reading = sim_.Sensor<Encoder>("multi").Read();
@@ -45,6 +46,7 @@ TEST_F(Spinner, AMultiTurnEncoderUnwrapsPastHalfATurn) {
   EXPECT_NEAR(reading.value.velocity, kSpin, 1e-4F);
 }
 
+// A single-turn encoder wraps into one turn, as the hardware does.
 TEST_F(Spinner, ASingleTurnEncoderWrapsIntoOneTurn) {
   Steps(sim_, 1000);
   const auto multi = sim_.Sensor<Encoder>("multi").Read();

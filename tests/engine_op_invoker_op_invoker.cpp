@@ -249,6 +249,7 @@ void FillAscending(const ToyReduceView& view, std::size_t rows) {
 
 }  // namespace
 
+// Each input reads its own index's row; the output lands on the target.
 TEST(OpInvoker, ReadsTargetAndParentWritesTarget) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -271,6 +272,7 @@ TEST(OpInvoker, ReadsTargetAndParentWritesTarget) {
   )));
 }
 
+// Two inputs at one index read one row, not two cached copies.
 TEST(OpInvoker, TargetAndParentSameIndexBothReadsHitTheSameRow) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -310,6 +312,7 @@ TEST(OpInvoker, AccumulatesWhenMultipleCallsTargetTheSameParent) {
   )));
 }
 
+// An op writing its target leaves every other row alone.
 TEST(OpInvoker, TargetAsItsOwnSourceWritesOnlyThatIndex) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4);
   ToyView view = sim.ViewFor<ToyAlgorithm>();

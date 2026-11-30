@@ -55,6 +55,7 @@ OrderingPlan BuildThreeInstancePlan() {
 
 }  // namespace
 
+// A View must hold the base row and still end on a whole lane group.
 TEST(OrderingPlan, ViewInstanceCountRoundsBaseRowUpToLaneMultiple) {
   OrderingPlan plan = BuildThreeInstancePlan();
 

@@ -24,10 +24,12 @@ float ApplyAt(const typename E::Params& params, float rate, float value) {
 
 }  // namespace
 
+// A motor given no curve passes its effort through.
 TEST(SpeedCurve, ZeroStallIsNoCurve) {
   EXPECT_FLOAT_EQ(ApplyAt<SpeedCurve>({}, 100.0F, 50.0F), 50.0F);
 }
 
+// At rest the most a motor gives is its stall, pushing either way.
 TEST(SpeedCurve, AtRestTheLimitIsTheStallEitherWay) {
   const SpeedCurve::Params params{.stall = 10.0F, .free_rate = 5.0F};
   EXPECT_FLOAT_EQ(ApplyAt<SpeedCurve>(params, 0.0F, 20.0F), 10.0F);
@@ -42,6 +44,7 @@ TEST(SpeedCurve, TheLimitsShiftWithTheRate) {
   EXPECT_FLOAT_EQ(ApplyAt<SpeedCurve>(params, 2.5F, -20.0F), -15.0F);
 }
 
+// At its free speed a motor has no effort left to give.
 TEST(SpeedCurve, NoEffortIsLeftAtTheFreeRate) {
   const SpeedCurve::Params params{.stall = 10.0F, .free_rate = 5.0F};
   EXPECT_FLOAT_EQ(ApplyAt<SpeedCurve>(params, 5.0F, 20.0F), 0.0F);

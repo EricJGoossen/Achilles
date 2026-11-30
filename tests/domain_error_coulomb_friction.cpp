@@ -24,6 +24,7 @@ float ApplyAt(const typename E::Params& params, float rate, float value) {
 
 }  // namespace
 
+// No friction level loses nothing.
 TEST(CoulombFriction, ZeroLevelIsIdentity) {
   EXPECT_FLOAT_EQ(ApplyAt<CoulombFriction>({}, 3.0F, 1.0F), 1.0F);
 }

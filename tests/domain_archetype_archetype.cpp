@@ -42,6 +42,7 @@ Archetype MakeTwoJointArchetype() {
 
 }  // namespace
 
+// An archetype keeps its name, tree, copies and root flag as given.
 TEST(ArchetypeAccessors, BasicShape) {
   Archetype archetype = MakeTwoJointArchetype();
 

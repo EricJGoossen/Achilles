@@ -108,6 +108,7 @@ class Arms : public ::testing::Test {
 
 }  // namespace
 
+// A handle reads its own copy's row, kept current by Step.
 TEST_F(Arms, ReadsEachJointWhereTheSimHasMovedIt) {
   Steps(10);
   for (std::size_t copy = 0; copy < 2; ++copy) {
@@ -115,6 +116,7 @@ TEST_F(Arms, ReadsEachJointWhereTheSimHasMovedIt) {
   }
 }
 
+// A write is state: the sim carries on from it, on that copy only.
 TEST_F(Arms, AWrittenVelocityStaysUntilTheSimMovesItOn) {
   Steps(5);
   // Stop copy 1; copy 0 keeps spinning.
@@ -125,6 +127,7 @@ TEST_F(Arms, AWrittenVelocityStaysUntilTheSimMovesItOn) {
   EXPECT_NEAR(Roll(0), 25 * kDt, 1e-4F);
 }
 
+// A written pose is where the next Step starts from.
 TEST_F(Arms, AWrittenPositionIsWhereTheSimGoesOnFrom) {
   const auto link = sim_.State<quantity::JointPosition>(Link(0));
   auto pose = link.Read();
@@ -145,6 +148,7 @@ TEST_F(Arms, AWrittenPositionIsWhereTheSimGoesOnFrom) {
   EXPECT_NEAR(world_roll, Roll(0) - kDt, 1e-4F);
 }
 
+// A const handle views the same value, not a copy.
 TEST_F(Arms, AReadOnlyHandleSeesWhatTheWritableOneWrites) {
   const StateHandle<quantity::VisualColor> color =
       sim_.State<quantity::VisualColor>(Link(1));
@@ -153,6 +157,7 @@ TEST_F(Arms, AReadOnlyHandleSeesWhatTheWritableOneWrites) {
   EXPECT_FLOAT_EQ(looking.Read().Y(), 0.5F);
 }
 
+// A wrong joint or instance throws by name, not a handle to garbage.
 TEST_F(Arms, SaysWhatWasWrong) {
   EXPECT_THROW(
       (void)sim_.State<const quantity::JointPosition>(
@@ -168,6 +173,7 @@ TEST_F(Arms, SaysWhatWasWrong) {
   );
 }
 
+// Joints() lists every address State() takes, copy by copy.
 TEST_F(Arms, JointsListsEveryJointsAddress) {
   std::vector<std::string> listed;
   for (const JointAddress& joint : sim_.Joints()) {
@@ -182,6 +188,7 @@ TEST_F(Arms, JointsListsEveryJointsAddress) {
   );
 }
 
+// No handle exists before the sim does.
 TEST(StateHandleBeforeInit, Throws) {
   Simulation sim;
   EXPECT_THROW(

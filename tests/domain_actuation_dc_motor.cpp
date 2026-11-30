@@ -148,6 +148,7 @@ TEST(Motor, ItsErrorModelActsOnTheJointTorque) {
   EXPECT_FLOAT_EQ(out.current, 10.0F);
 }
 
+// The torque range clamps what reaches the joint, and is reported.
 TEST(Motor, ItsRangeLimitsTheJointTorque) {
   DcMotor::Params params = TestMotor();
   params.error.range.limit = 5.0F;

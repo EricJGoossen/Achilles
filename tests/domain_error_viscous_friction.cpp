@@ -24,6 +24,7 @@ float ApplyAt(const typename E::Params& params, float rate, float value) {
 
 }  // namespace
 
+// Friction grows with speed and always opposes the motion.
 TEST(ViscousFriction, OpposesTheRateInProportion) {
   const ViscousFriction::Params params{2.0F};
   EXPECT_FLOAT_EQ(ApplyAt<ViscousFriction>(params, 3.0F, 10.0F), 4.0F);

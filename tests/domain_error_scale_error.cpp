@@ -31,6 +31,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// Each axis scales by its own error, not a shared one.
 TEST(ScaleError, MultipliesEachAxisByOnePlusItsError) {
   ScaleError<Vec3>::Params params{Vec3(0.1F, -0.2F, 0.0F)};
   ScaleError<Vec3>::State state;

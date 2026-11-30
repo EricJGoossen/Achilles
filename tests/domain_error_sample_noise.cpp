@@ -46,6 +46,7 @@ float SampleNoiseDeviation(float sigma, float dt) {
 
 }  // namespace
 
+// No sigma adds nothing.
 TEST(SampleNoise, ZeroSigmaIsIdentity) {
   SampleNoise<float>::Params params;
   SampleNoise<float>::State state;
@@ -58,6 +59,7 @@ TEST(SampleNoise, SigmaIsTheDeviationWhateverTheRate) {
   EXPECT_NEAR(SampleNoiseDeviation(0.5F, 0.1F), 0.5F, 0.02F);
 }
 
+// Each component gets its own draw, not one shared offset.
 TEST(SampleNoise, ActsOnEachComponent) {
   SampleNoise<Vec3>::Params params{0.5F};
   SampleNoise<Vec3>::State state;

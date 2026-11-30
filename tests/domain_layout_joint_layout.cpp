@@ -28,6 +28,7 @@ struct TwoInstanceLayout {
 
 }  // namespace
 
+// Each joint's row maps back to that joint, both ways.
 TEST(JointLayout, ToSortedAndToPhysicalAreInverses) {
   TwoInstanceLayout data;
   JointLayout layout = data.View();
@@ -46,6 +47,7 @@ TEST(JointLayout, ToSortedAndToPhysicalAreInverses) {
   }
 }
 
+// Padding rows are marked, and the base row sits past them all.
 TEST(JointLayout, PaddingAndSizes) {
   TwoInstanceLayout data;
   JointLayout layout = data.View();
@@ -57,6 +59,7 @@ TEST(JointLayout, PaddingAndSizes) {
   EXPECT_EQ(layout.InstanceCount(), 2U);
 }
 
+// Offsets that don't cover every row would index past them.
 TEST(JointLayoutConstructorPrecondition, DiesWhenOffsetsDontEndAtRowCount) {
   std::vector<std::size_t> instance_offsets = {0, 2};
   std::vector<std::size_t> sorted_rows = {0};

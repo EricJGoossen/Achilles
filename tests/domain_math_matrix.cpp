@@ -29,11 +29,13 @@ Matrix<float, 6, 6> DiagonalMatrix(std::array<float, 6> diag) {
 
 }  // namespace
 
+// A default matrix must be zero: fields are seeded from it, not garbage.
 TEST(MatrixConstruction, DefaultIsZero) {
   Matrix<float, 2, 2> m;
   EXPECT_TRUE(m.IsZero());
 }
 
+// An array fills row by row, the order every assembler writes in.
 TEST(MatrixConstruction, FromArray) {
   Matrix<float, 2, 2> m(std::array<float, 4>{1.0F, 2.0F, 3.0F, 4.0F});
   EXPECT_FLOAT_EQ(m(0, 0), 1.0F);
@@ -42,6 +44,7 @@ TEST(MatrixConstruction, FromArray) {
   EXPECT_FLOAT_EQ(m(1, 1), 4.0F);
 }
 
+// Listed entries read row by row, as every .arow subspace is written.
 TEST(MatrixConstruction, FromVariadicArgsIsRowMajor) {
   Matrix<float, 2, 2> m(1.0F, 2.0F, 3.0F, 4.0F);
   EXPECT_FLOAT_EQ(m(0, 0), 1.0F);
@@ -50,6 +53,7 @@ TEST(MatrixConstruction, FromVariadicArgsIsRowMajor) {
   EXPECT_FLOAT_EQ(m(1, 1), 4.0F);
 }
 
+// Each named constructor fills every entry, not just the first.
 TEST(MatrixStaticConstructors, ZeroOnesIdentity) {
   EXPECT_TRUE((Matrix<float, 3, 3>::Zero().IsZero()));
 
@@ -68,6 +72,7 @@ TEST(MatrixStaticConstructors, ZeroOnesIdentity) {
   }
 }
 
+// The in-place setters must match their by-value constructors.
 TEST(MatrixStaticConstructors, SetZeroSetOnesSetIdentityInPlace) {
   Matrix<float, 2, 2> m(1.0F, 2.0F, 3.0F, 4.0F);
 
@@ -109,6 +114,7 @@ TEST(MatrixAccess, ElementAccessorsAgree) {
   EXPECT_FLOAT_EQ(std::get<3>(tuple), m[3]);
 }
 
+// Catches a row and column read with their indices swapped.
 TEST(MatrixAccess, RowAndColumn) {
   Matrix<float, 2, 3> m(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
 
@@ -121,6 +127,7 @@ TEST(MatrixAccess, RowAndColumn) {
   EXPECT_FLOAT_EQ(col1(1, 0), 5.0F);
 }
 
+// A block's offset must address the right entries, reading and writing.
 TEST(MatrixAccess, SubmatrixAndSetSubmatrix) {
   Matrix<float, 3, 3> m(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F, 9.0F);
 
@@ -157,6 +164,7 @@ TEST(MatrixAccess, BlockViewsAliasOriginalStorage) {
   EXPECT_FLOAT_EQ(const_block(1, 1), 2.0F);
 }
 
+// One differing entry must make two matrices unequal.
 TEST(MatrixComparison, EqualityAndInequality) {
   Matrix<float, 2, 2> a(1.0F, 2.0F, 3.0F, 4.0F);
   Matrix<float, 2, 2> b = a;
@@ -168,6 +176,7 @@ TEST(MatrixComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real difference doesn't.
 TEST(MatrixComparison, IsApproxWithinAndOutsideEpsilon) {
   Matrix<float, 2, 2> a(1.0F, 2.0F, 3.0F, 4.0F);
   Matrix<float, 2, 2> close = a;
@@ -179,11 +188,13 @@ TEST(MatrixComparison, IsApproxWithinAndOutsideEpsilon) {
   EXPECT_FALSE(a.IsApprox(far));
 }
 
+// Catches IsZero ignoring any entry but the first.
 TEST(MatrixComparison, IsZero) {
   EXPECT_TRUE((Matrix<float, 2, 2>::Zero().IsZero()));
   EXPECT_FALSE((Matrix<float, 2, 2>::Identity().IsZero()));
 }
 
+// A cast converts each entry, truncating as a static_cast does.
 TEST(MatrixConversion, CastToDifferentScalarType) {
   Matrix<float, 2, 2> m(1.7F, 2.2F, -3.9F, 4.4F);
   Matrix<int, 2, 2> casted = m.Cast<int>();
@@ -206,6 +217,7 @@ TEST(MatrixArithmetic, AdditionAndSubtraction) {
   EXPECT_FLOAT_EQ(diff[3], 3.0F);
 }
 
+// Negation flips every entry, by value and in place alike.
 TEST(MatrixArithmetic, UnaryNegationAndNegateInPlace) {
   Matrix<float, 2, 2> a(1.0F, -2.0F, 3.0F, -4.0F);
 
@@ -219,6 +231,7 @@ TEST(MatrixArithmetic, UnaryNegationAndNegateInPlace) {
   EXPECT_TRUE(b.IsApprox(negated));
 }
 
+// The compound operators must agree with their by-value forms.
 TEST(MatrixArithmetic, CompoundAddAndSubtract) {
   Matrix<float, 2, 2> a(1.0F, 2.0F, 3.0F, 4.0F);
   Matrix<float, 2, 2> b = Matrix<float, 2, 2>::Ones();
@@ -247,6 +260,7 @@ TEST(MatrixScalarAlgebra, MultiplyAndDivide) {
   EXPECT_TRUE((3.0F * m).IsApprox(m * 3.0F));
 }
 
+// Scaling in place reaches every entry, both ways.
 TEST(MatrixScalarAlgebra, CompoundMultiplyAndDivide) {
   Matrix<float, 2, 2> m = Matrix<float, 2, 2>::Ones();
   Matrix<float, 2, 2> a = m;
@@ -267,6 +281,7 @@ TEST(MatrixOperations, MultiplicationByIdentityIsNoOp) {
   EXPECT_TRUE((Matrix<float, 2, 2>::Identity() * m).IsApprox(m));
 }
 
+// A hand-worked product catches a transposed or misindexed multiply.
 TEST(MatrixOperations, MultiplicationKnownResult) {
   Matrix<float, 2, 2> a(1.0F, 2.0F, 3.0F, 4.0F);
   Matrix<float, 2, 2> b(5.0F, 6.0F, 7.0F, 8.0F);
@@ -276,6 +291,7 @@ TEST(MatrixOperations, MultiplicationKnownResult) {
   EXPECT_TRUE((a * b).IsApprox(expected));
 }
 
+// Transposing swaps indices, for a non-square matrix and in place.
 TEST(MatrixOperations, TransposeAndTransposeInPlace) {
   Matrix<float, 2, 3> m(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   Matrix<float, 3, 2> transposed = m.Transpose();
@@ -290,6 +306,7 @@ TEST(MatrixOperations, TransposeAndTransposeInPlace) {
   EXPECT_TRUE(square.IsApprox(expected));
 }
 
+// A 3-4-5 vector pins the norms and that Normalize gives unit length.
 TEST(MatrixOperations, NormSquaredNormNormalize) {
   Matrix<float, 2, 1> v(3.0F, 4.0F);
   EXPECT_FLOAT_EQ(v.NormSquared(), 25.0F);
@@ -303,6 +320,7 @@ TEST(MatrixOperations, NormSquaredNormNormalize) {
   EXPECT_TRUE(in_place.IsApprox(unit));
 }
 
+// Hand-worked determinants for the two closed-form sizes.
 TEST(MatrixOperations, Determinant2x2And3x3) {
   Matrix<float, 2, 2> m2(4.0F, 7.0F, 2.0F, 6.0F);
   EXPECT_FLOAT_EQ(m2.Determinant(), 10.0F);
@@ -311,6 +329,7 @@ TEST(MatrixOperations, Determinant2x2And3x3) {
   EXPECT_FLOAT_EQ(m3.Determinant(), 1.0F);
 }
 
+// The general-size determinant, on a case with a known answer.
 TEST(MatrixOperations, Determinant6x6OfDiagonalIsProductOfDiagonal) {
   Matrix<float, 6, 6> m = DiagonalMatrix({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F});
   EXPECT_FLOAT_EQ(m.Determinant(), 720.0F);
@@ -330,6 +349,7 @@ TEST(
   EXPECT_DEATH(m.Determinant(), "top-left 3x3 block");
 }
 
+// The 6x6 inverse's block method can't invert a singular top-left block.
 TEST(MatrixOperationsValidation, Inverse6x6WithSingularTopLeftBlockAsserts) {
   Matrix<float, 6, 6> m = Matrix<float, 6, 6>::Identity();
   m.SetSubmatrix(0, 0, Matrix<float, 3, 3>::Zero());
@@ -356,24 +376,28 @@ TEST(MatrixSquareOperations, Trace) {
   EXPECT_FLOAT_EQ(m.Trace(), 1.0F + 5.0F + 9.0F);
 }
 
+// M times its inverse is the identity, for the 2x2 closed form.
 TEST(MatrixSquareOperations, Inverse2x2RoundTrips) {
   Matrix<float, 2, 2> m(4.0F, 7.0F, 2.0F, 6.0F);
   EXPECT_TRUE((m * m.Inverse()).IsApprox(Matrix<float, 2, 2>::Identity(), 1e-4F)
   );
 }
 
+// M times its inverse is the identity, for the 3x3 closed form.
 TEST(MatrixSquareOperations, Inverse3x3RoundTrips) {
   Matrix<float, 3, 3> m(1.0F, 2.0F, 3.0F, 0.0F, 1.0F, 4.0F, 5.0F, 6.0F, 0.0F);
   EXPECT_TRUE((m * m.Inverse()).IsApprox(Matrix<float, 3, 3>::Identity(), 1e-4F)
   );
 }
 
+// M times its inverse is the identity, for the 6x6 block method.
 TEST(MatrixSquareOperations, Inverse6x6RoundTrips) {
   Matrix<float, 6, 6> m = DiagonalMatrix({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F});
   EXPECT_TRUE((m * m.Inverse()).IsApprox(Matrix<float, 6, 6>::Identity(), 1e-4F)
   );
 }
 
+// Inverting in place must give what the by-value inverse does.
 TEST(MatrixSquareOperations, InverseInPlaceMatchesByValue) {
   Matrix<float, 2, 2> m(4.0F, 7.0F, 2.0F, 6.0F);
   Matrix<float, 2, 2> expected = m.Inverse();
@@ -394,6 +418,7 @@ TEST(MatrixVectorOperations, OuterProduct) {
   EXPECT_FLOAT_EQ(outer(1, 1), 8.0F);
 }
 
+// A hand-worked dot product, with a negative term to catch a lost sign.
 TEST(MatrixVectorOperations, Dot) {
   Matrix<float, 3, 1> a(1.0F, 2.0F, 3.0F);
   Matrix<float, 3, 1> b(4.0F, -5.0F, 6.0F);
@@ -434,6 +459,7 @@ TEST(MatrixMaskOperations, ApplyMaskRowsZeroesInactiveRows) {
   EXPECT_TRUE(in_place.IsApprox(masked));
 }
 
+// Masked columns go to zero and active ones stay: a joint's unused DOFs.
 TEST(MatrixMaskOperations, ApplyMaskColsZeroesInactiveColumns) {
   Matrix<float, 3, 3> m(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, 7.0F, 8.0F, 9.0F);
   MaskArchetype<3> mask;
@@ -481,6 +507,7 @@ TEST(MatrixBlockOperations, TransposeSwapsDimensionsAndIndexing) {
   EXPECT_FLOAT_EQ(transposed(2, 1), block(1, 2));
 }
 
+// A block view multiplies like the matrix it views.
 TEST(MatrixBlockOperations, MultiplicationByMatrix) {
   Matrix<float, 2, 2> m(1.0F, 2.0F, 3.0F, 4.0F);
   auto block = m.Block<2, 2>(0, 0);
@@ -488,6 +515,7 @@ TEST(MatrixBlockOperations, MultiplicationByMatrix) {
   EXPECT_TRUE((block * identity).IsApprox(m));
 }
 
+// Writing a block must change the matrix it's a view of, not a copy.
 TEST(MatrixBlockOperations, AssignmentFromMatrixWritesThroughToOriginal) {
   Matrix<float, 3, 3> m = Matrix<float, 3, 3>::Zero();
   auto block = m.Block<2, 2>(1, 1);

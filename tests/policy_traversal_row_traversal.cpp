@@ -44,6 +44,7 @@ struct RecordingInitOp {
 
 }  // namespace
 
+// Each named traversal walks the direction its name says.
 TEST(TraversalDirectionMetadata, KDirectionMatchesTheTemplateArgument) {
   EXPECT_EQ(ForwardTreeTraversal::kDirection, Direction::kForward);
   EXPECT_EQ(BackwardTreeTraversal::kDirection, Direction::kBackward);
@@ -71,6 +72,7 @@ TEST(TreeTraversalApply, ForwardVisitsEachIndexOnceInOrderWithItsParent) {
   EXPECT_EQ(calls[2], (std::pair<size_t, size_t>{2, 1}));
 }
 
+// Leaves come before their parents, each row once: ABA's inertia pass.
 TEST(TreeTraversalApply, BackwardVisitsEachIndexOnceInReverseOrder) {
   TopologyArchetype topology{{10, 0, 1}};
   std::vector<std::pair<size_t, size_t>> calls;
@@ -153,6 +155,7 @@ TEST(
   );
 }
 
+// A backward linear walk visits every row once, last first.
 TEST(LinearTraversalApply, BackwardVisitsEachIndexOnceInReverseOrder) {
   std::vector<std::pair<size_t, size_t>> calls;
   BackwardLinearTraversal::Apply(
@@ -196,6 +199,7 @@ TEST(LinearTraversalApply, ZeroSizeMakesNoCalls) {
   EXPECT_TRUE(calls.empty());
 }
 
+// A linear pass seeds its one base row, at index 0.
 TEST(LinearTraversalInitOp, CallsWithZeroWhenNonEmpty) {
   size_t seen = 999;
   ForwardLinearTraversal::InitOp(RecordingInitOp{&seen}, 3);
@@ -211,6 +215,7 @@ TEST(LinearTraversalInitOp, SkipsInitializeWhenEmpty) {
   EXPECT_EQ(seen, 999U);
 }
 
+// Every tree and linear traversal satisfies the traversal concept.
 TEST(TraversalLikeConcept, AllFourTraversalsSatisfyIt) {
   EXPECT_TRUE(TraversalLike<ForwardTreeTraversal>);
   EXPECT_TRUE(TraversalLike<BackwardTreeTraversal>);
@@ -266,6 +271,7 @@ std::vector<size_t> MakeGroupedParents(
 
 }  // namespace
 
+// At 4 lanes, a tree walks lane groups with their parents' groups.
 TEST(TreeTraversalStride, ForwardDividesRawRowsIntoGroupsAtLaneFour) {
   constexpr size_t kStride = 4;
   TopologyArchetype topology{
@@ -283,6 +289,7 @@ TEST(TreeTraversalStride, ForwardDividesRawRowsIntoGroupsAtLaneFour) {
   EXPECT_EQ(calls[1], (std::pair<size_t, size_t>{1, 0}));
 }
 
+// At 8 lanes, a tree walks lane groups with their parents' groups.
 TEST(TreeTraversalStride, ForwardDividesRawRowsIntoGroupsAtLaneEight) {
   constexpr size_t kStride = 8;
   TopologyArchetype topology{
@@ -301,6 +308,7 @@ TEST(TreeTraversalStride, ForwardDividesRawRowsIntoGroupsAtLaneEight) {
   EXPECT_EQ(calls[2], (std::pair<size_t, size_t>{2, 1}));
 }
 
+// At 32 lanes, a tree walks lane groups with their parents' groups.
 TEST(TreeTraversalStride, ForwardDividesRawRowsIntoGroupsAtLaneThirtyTwo) {
   constexpr size_t kStride = 32;
   TopologyArchetype topology{
@@ -425,6 +433,7 @@ struct Scene {
 
 }  // namespace
 
+// Each attachment row is handed the joint row it's mounted on.
 TEST(LinkedTraversalApply, HandsEachRowItsLink) {
   TwoLists lists;
   std::vector<std::pair<size_t, size_t>> calls;
@@ -433,6 +442,7 @@ TEST(LinkedTraversalApply, HandsEachRowItsLink) {
   EXPECT_EQ(calls[3], (std::pair<size_t, size_t>{3, 13}));
 }
 
+// A kind's pass must never touch another kind's records.
 TEST(SegmentTraversalApply, VisitsOnlyItsSegmentsRows) {
   TwoLists lists;
   std::vector<std::pair<size_t, size_t>> linked;
@@ -447,6 +457,7 @@ TEST(SegmentTraversalApply, VisitsOnlyItsSegmentsRows) {
   EXPECT_EQ(self.back(), (std::pair<size_t, size_t>{1, 1}));
 }
 
+// A scanning sensor sees every real body once, never a padding row.
 TEST(LinkedSegmentScanTraversalApply, PairsEachRowWithEveryRealSceneRow) {
   TwoLists lists;
   Scene scene;
@@ -462,6 +473,7 @@ TEST(LinkedSegmentScanTraversalApply, PairsEachRowWithEveryRealSceneRow) {
   EXPECT_EQ(calls[2].source, 11U);
 }
 
+// With no scene, there's nothing for a scan to seed.
 TEST(LinkedSegmentScanTraversalInitOp, SkipsInitializeWithNoSceneToScan) {
   TwoLists lists;
   size_t seen = 999;

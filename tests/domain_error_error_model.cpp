@@ -38,6 +38,7 @@ V ApplyOnce(
 // ErrorModel
 // ---------------------------------------------------------------------------
 
+// A sensor given no error settings reads the truth.
 TEST(ErrorModel, DefaultParamsAreAnIdealSensor) {
   ErrorModel<Vec3>::Params params;
   ErrorModel<Vec3>::State state;
@@ -64,6 +65,7 @@ TEST(ErrorModel, AppliesItsStagesInTheDatasheetOrder) {
   EXPECT_FLOAT_EQ(ApplyOnce<ErrorModel<float>>(params, clamped, 2.0F), 2.0F);
 }
 
+// Noise depends only on the tick: what makes a run repeat.
 TEST(ErrorModel, TheSameTickGivesTheSameNoise) {
   ErrorModel<float>::Params params;
   params.noise.density = 0.1F;
@@ -75,6 +77,7 @@ TEST(ErrorModel, TheSameTickGivesTheSameNoise) {
   );
 }
 
+// Per-sample noise is wired into the pipeline, not just defined.
 TEST(ErrorModel, PerSampleNoiseIsOneOfItsStages) {
   ErrorModel<float>::Params params;
   params.sample_noise.sigma = 0.5F;

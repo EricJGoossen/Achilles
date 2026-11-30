@@ -28,6 +28,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// Values round to the nearest step, not down.
 TEST(Quantize, RoundsToTheNearestStep) {
   Quantize<float>::Params params{0.25F};
   Quantize<float>::State state;

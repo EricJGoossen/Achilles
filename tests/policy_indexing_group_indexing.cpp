@@ -14,12 +14,14 @@
 using achilles::policy::indexing::BroadcastIndex;
 using achilles::policy::indexing::GroupIndexing;
 
+// One element per whole lane group, whatever the lane width.
 TEST(GroupIndexingCount, IsOnePerLaneGroup) {
   EXPECT_EQ(GroupIndexing<4>::Count(16), 4U);
   EXPECT_EQ(GroupIndexing<8>::Count(16), 2U);
   EXPECT_EQ(GroupIndexing<4>::Count(0), 0U);
 }
 
+// Each slot resolves to its own group index, read plainly.
 TEST(GroupIndexingResolve, ResolvesToTheNamedSlotsGroupAsAScalar) {
   const auto indices =
       std::make_tuple(std::size_t{3}, BroadcastIndex{7}, std::size_t{5});
@@ -27,6 +29,7 @@ TEST(GroupIndexingResolve, ResolvesToTheNamedSlotsGroupAsAScalar) {
   EXPECT_EQ((GroupIndexing<4>::Resolve<2, 1>(indices, 16)), 5U);
 }
 
+// A per-group word has no padding rows to seed.
 TEST(GroupIndexingSeedPadding, WritesNothing) {
   const std::vector<size_t> offsets = {0, 0};
   const std::vector<size_t> sorted;

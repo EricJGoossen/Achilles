@@ -12,6 +12,7 @@
 using achilles::domain::topology::JointTopology;
 using achilles::domain::topology::PairTopology;
 
+// Each pair row gives its source and partner, or no partner.
 TEST(PairTopology, HoldsEachRowsSourceAndPartner) {
   using achilles::domain::topology::PairTopology;
   const std::vector<size_t> sources = {3, 3};

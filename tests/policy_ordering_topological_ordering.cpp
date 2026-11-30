@@ -284,6 +284,7 @@ TEST(
   EXPECT_EQ(topology[layout.ToSorted(11, 0)], layout.ToSorted(5, 0));
 }
 
+// Rows can't be padded to a lane width of zero.
 TEST(TopologicalOrderingBuildPrecondition, DiesOnZeroLaneSize) {
   std::vector<std::size_t> tree_structure = {kNoParent};
   std::vector<JointRef> root_parents = {JointRef{kNoParent, kNoParent}};

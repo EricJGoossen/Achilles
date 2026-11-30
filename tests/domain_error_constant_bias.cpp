@@ -28,6 +28,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// A bias offsets every sample by exactly itself.
 TEST(ConstantBias, AddsTheBias) {
   ConstantBias<float>::Params params{0.25F};
   ConstantBias<float>::State state;

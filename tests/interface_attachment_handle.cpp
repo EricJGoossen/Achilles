@@ -186,6 +186,7 @@ TEST(SensorHandle, EachCopyOfAnArchetypeReadsItsOwnInstance) {
   }
 }
 
+// With no period, each Step is one new reading.
 TEST(SensorHandle, EverySampleAdvancesTheSequence) {
   TempDir dir;
   WriteArms(dir);
@@ -195,6 +196,7 @@ TEST(SensorHandle, EverySampleAdvancesTheSequence) {
   EXPECT_EQ(sim.Sensor<Gyroscope>("gyro").Read().sequence, 10U);
 }
 
+// Between samples a reading is carried forward, not re-taken.
 TEST(SensorHandle, APeriodSamplesOnlyThatOften) {
   TempDir dir;
   WriteArms(dir, {"period: 0.01"});  // every 5 ticks of kDt
@@ -210,6 +212,7 @@ TEST(SensorHandle, APeriodSamplesOnlyThatOften) {
   EXPECT_EQ(handle.Read().sequence, first.sequence + 1);
 }
 
+// New settings apply from the next sample, on that copy only.
 TEST(SensorHandle, SetConfigReplacesASensorsSettings) {
   TempDir dir;
   WriteArms(dir, {"bias: [0, 0, 0.5]"});
@@ -226,6 +229,7 @@ TEST(SensorHandle, SetConfigReplacesASensorsSettings) {
   EXPECT_NEAR(sim.Sensor<Gyroscope>("gyro").Read().value.Z(), 1.5F, 1e-4F);
 }
 
+// One seed, one noise sequence: what makes a run reproducible.
 TEST(SensorHandle, TheSameSeedGivesTheSameNoise) {
   TempDir dir;
   WriteArms(dir, {"noise_density: 0.01"});
@@ -466,6 +470,7 @@ TEST(ActuatorHandle, ErrorsNameTheActuator) {
 // Actuator handles: reading, rate and configuration
 // ---------------------------------------------------------------------------
 
+// Before the first Step there's no output, just its zero start.
 TEST(ActuatorHandle, ReadIsEmptyUntilTheFirstStep) {
   TempDir dir;
   Simulation sim;
@@ -526,6 +531,7 @@ TEST(ActuatorHandle, APeriodHoldsTheEffortBetweenUpdates) {
   EXPECT_FLOAT_EQ(motor.Read().value.current, 2.0F);
 }
 
+// An actuator's noise is reproducible from the seed too.
 TEST(ActuatorHandle, TheSameSeedGivesTheSameNoise) {
   const auto noisy_effort = [](std::uint64_t seed) {
     TempDir dir;

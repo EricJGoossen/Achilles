@@ -62,6 +62,7 @@ static_assert(!achilles::policy::filter::GroupMaskFieldsLike<int>);
 
 }  // namespace
 
+// Each joint's key is its own group and mask, read by name.
 TEST(GroupMaskFilter, KeyReadsEachJointsGroupAndMask) {
   ThreeJoints joints;
   const auto key = Filter::Key(joints.Tree(), 1);
@@ -69,6 +70,7 @@ TEST(GroupMaskFilter, KeyReadsEachJointsGroupAndMask) {
   EXPECT_EQ(key.mask, 1U);
 }
 
+// A pair needs each group in the other's mask, both ways.
 TEST(GroupMaskFilter, AdmitsOnlyWhenEachGroupMeetsTheOthersMask) {
   ThreeJoints joints;
   const Archetype tree = joints.Tree();
@@ -81,6 +83,7 @@ TEST(GroupMaskFilter, AdmitsOnlyWhenEachGroupMeetsTheOthersMask) {
   EXPECT_FALSE(Filter::Admits(Filter::Key(tree, 0), Filter::Key(tree, 0)));
 }
 
+// A body with no collision fields never collides.
 TEST(GroupMaskFilter, AJointWithNoFieldsPairsWithNothing) {
   ThreeJoints joints;
   joints.fields.clear();

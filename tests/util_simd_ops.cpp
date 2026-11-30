@@ -82,6 +82,7 @@ TEST(SimdAccumulate, FoldsEveryLaneAtFourLanes) {
   EXPECT_FLOAT_EQ(stored, AscendingSum<Batch>());
 }
 
+// Every lane is summed in at 8 lanes (testing.md 9.4).
 TEST(SimdAccumulate, FoldsEveryLaneAtEightLanes) {
   using Batch = EmulatedBatch<256>;
   static_assert(Batch::size == 8);
@@ -90,6 +91,7 @@ TEST(SimdAccumulate, FoldsEveryLaneAtEightLanes) {
   EXPECT_FLOAT_EQ(stored, AscendingSum<Batch>());
 }
 
+// Every lane is summed in at 32 lanes (testing.md 9.4).
 TEST(SimdAccumulate, FoldsEveryLaneAtThirtyTwoLanes) {
   using Batch = EmulatedBatch<1024>;
   static_assert(Batch::size == 32);

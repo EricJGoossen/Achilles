@@ -1142,6 +1142,7 @@ TEST(WarmstartLimitCostOp, AddsTheLimitRowsOntoTheSums) {
   EXPECT_NEAR(warm.Value().get(0), 20.0 + 1.5, kTolerance);
 }
 
+// Limit rows add onto the contact rows' sums, not overwrite them.
 TEST(LineSearchLimitsOp, AddsTheLimitRowsOntoTheSums) {
   JointCoordinates residual = JointCoordinates::Zero();
   JointCoordinates search = JointCoordinates::Zero();
@@ -1291,6 +1292,7 @@ TEST(UpdateSearchOp, IsBetaTimesSearchMinusMgrad) {
   EXPECT_NEAR(search[0].get(0), 0.0, kTolerance);
 }
 
+// The solve's answer must reach the qdd the integrator reads.
 TEST(FinishSolveOp, HandsQaccBackToQdd) {
   Acceleration qacc(V(1.0F, -2.0F, 3.0F), V(0.5F, 0.0F, 0.0F));
   Acceleration qdd = Acceleration::Zero();
@@ -1359,6 +1361,7 @@ TEST(ConjugateOp, RestartsAndDegenerateCurvatureGiveSteepestDescent) {
   EXPECT_FLOAT_EQ(beta.Value(), 0.0F);
 }
 
+// Each line search starts fresh, not from the last one's alpha.
 TEST(BeginLineSearchOp, StartsAtZeroWithAnUnboundedBracket) {
   GlobalScalar alpha(5.0F);
   GlobalScalar low(5.0F);

@@ -24,6 +24,7 @@ float ApplyAt(const typename E::Params& params, float rate, float value) {
 
 }  // namespace
 
+// A gearbox loses effort driving the load, not being back-driven.
 TEST(TransmissionLoss, LosesEffortOnlyWhenDrivingTheLoad) {
   const TransmissionLoss::Params params{0.9F};
   EXPECT_FLOAT_EQ(ApplyAt<TransmissionLoss>(params, 1.0F, 10.0F), 9.0F);

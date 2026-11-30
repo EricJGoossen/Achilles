@@ -132,6 +132,7 @@ Archetype MakeArmArchetype() {
 
 }  // namespace
 
+// Loaded data must land in each joint's sorted row, not its physical one.
 TEST(SimAllocatorPopulate, CopiesArchetypeDataIntoTheRightSortedRow) {
   Archetype arm = MakeArmArchetype();
   std::array<Archetype, 1> archetypes = {std::move(arm)};
@@ -198,6 +199,7 @@ TEST(SimAllocatorSeedPadding, PaddingRowsAreDistinctFromRealRows) {
          "this build's lane size -- widen the archetype's instance count.";
 }
 
+// The topology and layout must cover the same padded rows.
 TEST(SimAllocatorTopology, SizeMatchesLayoutPaddedSize) {
   Archetype arm = MakeArmArchetype();
   std::array<Archetype, 1> archetypes = {std::move(arm)};

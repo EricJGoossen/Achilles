@@ -28,6 +28,7 @@ using Entries = std::vector<std::pair<std::string, std::vector<double>>>;
 
 }  // namespace
 
+// Each reader returns what was given, or its fallback when absent.
 TEST(AttachmentSettings, ReadsEachSettingOrItsDefault) {
   const Entries entries = {
       {"gain", {2.5}},
@@ -45,6 +46,7 @@ TEST(AttachmentSettings, ReadsEachSettingOrItsDefault) {
   EXPECT_NO_THROW(settings.Finish());
 }
 
+// Every kind reads period, so a scene can set any attachment's rate.
 TEST(AttachmentSettings, PeriodIsTheOneOptionEveryAttachmentHas) {
   const Entries entries = {{"period", {0.1}}};
   AttachmentSettings settings(entries);
@@ -53,6 +55,7 @@ TEST(AttachmentSettings, PeriodIsTheOneOptionEveryAttachmentHas) {
   EXPECT_FLOAT_EQ(none.Options().period, 0.0F);
 }
 
+// A mount reads translation then rotation, and a long rotation is normalized.
 TEST(AttachmentSettings, PoseIsTranslationThenNormalizedRotation) {
   const Entries entries = {{"mount", {1, 2, 3, 2, 0, 0, 0}}};
   AttachmentSettings settings(entries);
@@ -79,6 +82,7 @@ TEST(AttachmentSettings, ErrorModelReadsItsPrefixedSettings) {
   EXPECT_NO_THROW(settings.Finish());
 }
 
+// An error model's nested settings are reached by their prefixed names.
 TEST(AttachmentSettings, ErrorModelReadsPerSampleNoise) {
   const Entries entries = {{"position_noise_sigma", {0.25}}};
   AttachmentSettings settings(entries);
@@ -112,12 +116,14 @@ TEST(AttachmentSettings, InvertedMountIsTheMountsInverseOrIdentity) {
   EXPECT_FLOAT_EQ(identity.Rotation().W(), 1.0F);
 }
 
+// A three-axis error model's bias is three numbers, one per axis.
 TEST(AttachmentSettings, AThreeAxisModelsBiasTakesThreeNumbers) {
   const Entries entries = {{"bias", {1, 2, 3}}};
   AttachmentSettings settings(entries);
   EXPECT_FLOAT_EQ(settings.Read<Gyroscope>().error.bias.bias.Z(), 3.0F);
 }
 
+// A misspelled setting is refused rather than silently ignored.
 TEST(AttachmentSettingsErrors, FinishRejectsASettingNothingRead) {
   const Entries entries = {{"perod", {0.1}}};
   AttachmentSettings settings(entries);
@@ -125,23 +131,27 @@ TEST(AttachmentSettingsErrors, FinishRejectsASettingNothingRead) {
   EXPECT_THROW(settings.Finish(), std::invalid_argument);
 }
 
+// A vector given two numbers is refused, not read past its end.
 TEST(AttachmentSettingsErrors, TheWrongNumberOfValuesThrows) {
   const Entries entries = {{"axis", {1, 0}}};
   AttachmentSettings settings(entries);
   EXPECT_THROW((void)settings.Vector("axis", {}), std::invalid_argument);
 }
 
+// A setting with no default must be given.
 TEST(AttachmentSettingsErrors, AMissingRequiredVectorThrows) {
   AttachmentSettings settings(Entries{});
   EXPECT_THROW((void)settings.RequiredVector("axis"), std::invalid_argument);
 }
 
+// A negative count would wrap to a huge unsigned one.
 TEST(AttachmentSettingsErrors, ANegativeCountThrows) {
   const Entries entries = {{"count", {-1}}};
   AttachmentSettings settings(entries);
   EXPECT_THROW((void)settings.Count("count", 0), std::invalid_argument);
 }
 
+// A zero rotation can't be normalized into a pose.
 TEST(AttachmentSettingsErrors, AZeroRotationThrows) {
   const Entries entries = {{"mount", {0, 0, 0, 0, 0, 0, 0}}};
   AttachmentSettings settings(entries);

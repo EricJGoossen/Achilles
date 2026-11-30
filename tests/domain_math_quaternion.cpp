@@ -33,6 +33,7 @@ TEST(QuaternionConstruction, DefaultIsIdentity) {
   EXPECT_FLOAT_EQ(q.Z(), 0.0F);
 }
 
+// Components go w first, as every .arow rotation is written.
 TEST(QuaternionConstruction, FromComponents) {
   Quaternion<float> q(1.0F, 2.0F, 3.0F, 4.0F);
   EXPECT_FLOAT_EQ(q.W(), 1.0F);
@@ -41,6 +42,7 @@ TEST(QuaternionConstruction, FromComponents) {
   EXPECT_FLOAT_EQ(q.Z(), 4.0F);
 }
 
+// Wrapping a 4x1 matrix keeps w first.
 TEST(QuaternionConstruction, FromMatrix) {
   Matrix<float, 4, 1> m(1.0F, 0.0F, 0.0F, 0.0F);
   Quaternion<float> q(m);
@@ -59,6 +61,7 @@ TEST(QuaternionConstruction, FromVectorIsPureAndUnit) {
   EXPECT_FLOAT_EQ(q.Z(), 0.8F);
 }
 
+// Identity is (1, 0, 0, 0), by value and in place.
 TEST(QuaternionStaticConstructors, IdentityAndSetIdentity) {
   Quaternion<float> id = Quaternion<float>::Identity();
   EXPECT_FLOAT_EQ(id.W(), 1.0F);
@@ -114,6 +117,7 @@ TEST(QuaternionAccess, AllAccessorsAgree) {
   EXPECT_FLOAT_EQ(q.AsMatrix()(0, 0), q.W());
 }
 
+// One differing component must make two quaternions unequal.
 TEST(QuaternionComparison, EqualityAndInequality) {
   Quaternion<float> a(1.0F, 2.0F, 3.0F, 4.0F);
   Quaternion<float> b(1.0F, 2.0F, 3.0F, 4.0F);
@@ -125,6 +129,7 @@ TEST(QuaternionComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real difference doesn't.
 TEST(QuaternionComparison, IsApproxWithinAndOutsideEpsilon) {
   Quaternion<float> a(1.0F, 2.0F, 3.0F, 4.0F);
   Quaternion<float> close(1.0F + 1e-7F, 2.0F, 3.0F, 4.0F);
@@ -134,6 +139,7 @@ TEST(QuaternionComparison, IsApproxWithinAndOutsideEpsilon) {
   EXPECT_FALSE(a.IsApprox(far));
 }
 
+// Identity and the default both count; any turn doesn't.
 TEST(QuaternionComparison, IsIdentity) {
   EXPECT_TRUE(Quaternion<float>::Identity().IsIdentity());
   EXPECT_TRUE(Quaternion<float>().IsIdentity());
@@ -148,6 +154,7 @@ TEST(QuaternionRotationMatrix, IdentityProducesIdentityMatrix) {
   EXPECT_TRUE(m.IsApprox(Matrix<float, 3, 3>::Identity()));
 }
 
+// A known rotation matrix catches a transposed or sign-flipped one.
 TEST(QuaternionRotationMatrix, QuarterTurnAboutZMatchesKnownMatrix) {
   Quaternion<float> q =
       Quaternion<float>::Exp(Vector3<float>(0.0F, 0.0F, kPi / 2.0F));
@@ -166,6 +173,7 @@ TEST(QuaternionMultiplication, IdentityIsMultiplicativeIdentity) {
   EXPECT_TRUE((Quaternion<float>::Identity() * q).IsApprox(q));
 }
 
+// A turn then its inverse is no turn at all.
 TEST(QuaternionMultiplication, ComposedWithInverseIsIdentity) {
   Quaternion<float> q =
       Quaternion<float>::Exp(Vector3<float>(0.3F, -0.1F, 0.2F));
@@ -173,6 +181,7 @@ TEST(QuaternionMultiplication, ComposedWithInverseIsIdentity) {
   EXPECT_TRUE(product.IsApprox(Quaternion<float>::Identity(), 1e-4F));
 }
 
+// *= composes in the same order as *.
 TEST(QuaternionMultiplication, CompoundMultiplyMatchesBinary) {
   Quaternion<float> a(0.5F, 0.5F, 0.5F, 0.5F);
   Quaternion<float> b =
@@ -184,6 +193,7 @@ TEST(QuaternionMultiplication, CompoundMultiplyMatchesBinary) {
   EXPECT_TRUE(in_place.IsApprox(expected));
 }
 
+// Normalize gives unit length, by value and in place alike.
 TEST(QuaternionNorm, NormAndNormalize) {
   Quaternion<float> q(1.0F, 1.0F, 1.0F, 1.0F);
   EXPECT_FLOAT_EQ(q.Norm(), 2.0F);
@@ -219,6 +229,7 @@ TEST(QuaternionInverse, UnitQuaternionInverseIsConjugate) {
   EXPECT_TRUE(q.Inverse().IsApprox(q.Conjugate(), 1e-4F));
 }
 
+// Inverting in place must give what the by-value inverse does.
 TEST(QuaternionInverse, InPlaceMatchesByValue) {
   Quaternion<float> q(2.0F, 0.0F, 0.0F, 0.0F);
   Quaternion<float> expected = q.Inverse();
@@ -235,6 +246,7 @@ TEST(QuaternionRotate, IdentityLeavesVectorUnchanged) {
   EXPECT_TRUE(Quaternion<float>::Identity().Rotate(v).IsApprox(v));
 }
 
+// A right-handed quarter turn about z carries x to y.
 TEST(QuaternionRotate, QuarterTurnAboutZSendsXToY) {
   Quaternion<float> q =
       Quaternion<float>::Exp(Vector3<float>(0.0F, 0.0F, kPi / 2.0F));
@@ -254,12 +266,14 @@ TEST(QuaternionSlerp, EndpointsAtTZeroAndTOne) {
   EXPECT_TRUE(Quaternion<float>::Slerp(a, b, 1.0F).IsApprox(b, 1e-4F));
 }
 
+// Slerp between a rotation and itself never divides by zero.
 TEST(QuaternionSlerp, SameInputAtEveryTReturnsInput) {
   Quaternion<float> a =
       Quaternion<float>::Exp(Vector3<float>(0.1F, 0.2F, 0.3F));
   EXPECT_TRUE(Quaternion<float>::Slerp(a, a, 0.5F).IsApprox(a, 1e-4F));
 }
 
+// Slerp's midpoint is half the angle, not a straight-line blend.
 TEST(QuaternionSlerp, MidpointOfQuarterTurnIsEighthTurn) {
   Quaternion<float> a = Quaternion<float>::Identity();
   Quaternion<float> b =
@@ -299,6 +313,7 @@ Vector3<float> ArbitraryRotationVector() { return {0.3F, -0.6F, 0.2F}; }
 
 }  // namespace
 
+// Log of no turn is zero, not NaN from the zero-angle limit.
 TEST(QuaternionLog, IdentityLogsToZero) {
   EXPECT_TRUE(Quaternion<float>::Identity().Log().IsZero());
 }

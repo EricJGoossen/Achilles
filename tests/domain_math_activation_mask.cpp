@@ -17,11 +17,13 @@ using Mask4 = ActivationMask<std::int32_t, 4>;
 
 }  // namespace
 
+// A default mask must activate nothing: a joint with no DOFs given.
 TEST(ActivationMaskConstruction, DefaultIsAllFalse) {
   Mask4 m;
   EXPECT_TRUE(m.AllFalse());
 }
 
+// Bit i of the storage is entry i, so a .arow mask reads in order.
 TEST(ActivationMaskConstruction, FromRawStorageInt) {
   // Bits 0 and 2 set.
   Mask4 m(0b0101);
@@ -31,6 +33,7 @@ TEST(ActivationMaskConstruction, FromRawStorageInt) {
   EXPECT_FALSE(m[3]);
 }
 
+// A bool array sets exactly its true entries.
 TEST(ActivationMaskConstruction, FromBoolArray) {
   Mask4 m(std::array<bool, 4>{true, false, true, false});
   EXPECT_TRUE(m[0]);
@@ -48,11 +51,13 @@ TEST(ActivationMaskConstruction, FromVariadicBoolsMatchesArrayForm) {
   EXPECT_TRUE(from_pack == from_array);
 }
 
+// Zero and Ones set every entry, not just the first.
 TEST(ActivationMaskStaticConstructors, ZeroAndOnes) {
   EXPECT_TRUE(Mask4::Zero().AllFalse());
   EXPECT_TRUE(Mask4::Ones().AllTrue());
 }
 
+// The in-place setters match their by-value constructors.
 TEST(ActivationMaskStaticConstructors, SetZeroAndSetOnesInPlace) {
   Mask4 m(true, true, true, true);
   m.SetZero();
@@ -72,18 +77,22 @@ TEST(ActivationMaskAccess, IndexingAndAsStorage) {
   EXPECT_EQ(m.AsStorage(), 0b1010);
 }
 
+// An assembler flattens a mask to its raw storage, bits intact.
 TEST(ActivationMaskAccess, ToTupleWrapsStorage) {
   Mask4 m(0b0110);
   EXPECT_EQ(std::get<0>(m.ToTuple()), 0b0110);
 }
 
+// Size is N, not the storage's bit width.
 TEST(ActivationMaskAccess, SizeIsTemplateN) { EXPECT_EQ(Mask4::Size(), 4U); }
 
+// A scalar-stored mask must not take the batched code paths.
 TEST(ActivationMaskAccess, IsBatchedFalseForScalarStorage) {
   Mask4 m;
   EXPECT_FALSE(m.IsBatched());
 }
 
+// One differing bit must make two masks unequal.
 TEST(ActivationMaskComparison, EqualityAndInequality) {
   Mask4 a(0b0101);
   Mask4 b(0b0101);
@@ -95,6 +104,7 @@ TEST(ActivationMaskComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// A partial mask is neither all true nor all false.
 TEST(ActivationMaskComparison, AllTrueAndAllFalse) {
   EXPECT_TRUE(Mask4::Ones().AllTrue());
   EXPECT_FALSE(Mask4::Ones().AllFalse());
@@ -106,6 +116,7 @@ TEST(ActivationMaskComparison, AllTrueAndAllFalse) {
   EXPECT_FALSE(partial.AllFalse());
 }
 
+// & and &= agree, bit for bit.
 TEST(ActivationMaskBitwise, And) {
   Mask4 a(0b1100);
   Mask4 b(0b1010);
@@ -116,6 +127,7 @@ TEST(ActivationMaskBitwise, And) {
   EXPECT_TRUE(in_place == Mask4(0b1000));
 }
 
+// | and |= agree, bit for bit.
 TEST(ActivationMaskBitwise, Or) {
   Mask4 a(0b1100);
   Mask4 b(0b1010);
@@ -126,6 +138,7 @@ TEST(ActivationMaskBitwise, Or) {
   EXPECT_TRUE(in_place == Mask4(0b1110));
 }
 
+// ^ and ^= agree, bit for bit.
 TEST(ActivationMaskBitwise, Xor) {
   Mask4 a(0b1100);
   Mask4 b(0b1010);

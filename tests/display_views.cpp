@@ -72,6 +72,7 @@ void Load(Simulation& sim, const std::string& scene) {
 
 }  // namespace
 
+// A line inside stays whole; one wholly outside is dropped.
 TEST(ClipToImage, KeepsWhatsInsideAndDropsWhatsNot) {
   const auto inside = CameraAxesView::ClipToImage({0.2F, 0.2F}, {0.8F, 0.6F});
   ASSERT_TRUE(inside.has_value());
@@ -94,6 +95,7 @@ TEST(ClipToImage, KeepsWhatsInsideAndDropsWhatsNot) {
   );
 }
 
+// Every hit beam is drawn, and no miss is.
 TEST(LidarView, APointPerBeamThatHitInsideTheRings) {
   Simulation sim;
   Load(sim, "maze");
@@ -316,6 +318,7 @@ TEST(ReadingChannels, AVectorsThreeAxes) {
   EXPECT_EQ(emitted.values, (std::vector<float>{1, 2, 3}));
 }
 
+// An encoder plots position then velocity, labeled.
 TEST(ReadingChannels, AnEncodersPositionThenVelocity) {
   const auto emitted = EmitOf(
       achilles::domain::sensing::EncoderReading{.position = 4, .velocity = -5}
@@ -325,6 +328,7 @@ TEST(ReadingChannels, AnEncodersPositionThenVelocity) {
   EXPECT_EQ(emitted.values, (std::vector<float>{4, -5}));
 }
 
+// A pose plots its place, then its turn about each axis.
 TEST(ReadingChannels, APosesPlaceThenItsTurnAboutEachAxis) {
   // At (1, 2, 3), turned 0.5 rad about y.
   const achilles::domain::spatial::Transform<float> pose(
@@ -341,6 +345,7 @@ TEST(ReadingChannels, APosesPlaceThenItsTurnAboutEachAxis) {
   EXPECT_NEAR(emitted.values[5], 0.0F, 1e-6F);
 }
 
+// A motion plots angular first, then linear, as Dual orders them.
 TEST(ReadingChannels, AMotionsAngularPartThenItsLinear) {
   // Dual's own order: roll, pitch, yaw, then x, y, z.
   const achilles::domain::spatial::SpatialVelocity<float> velocity(
@@ -361,6 +366,7 @@ TEST(ReadingChannels, AMotionsAngularPartThenItsLinear) {
                 MotionChannel>);
 }
 
+// An actuator plots its effort; a motor adds its current.
 TEST(ReadingChannels, AnActuatorsEffortAndAMotorsCurrent) {
   const auto effort =
       EmitOf(achilles::domain::actuation::EffortOutput{.effort = 1.5F});

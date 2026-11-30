@@ -83,6 +83,7 @@ TEST(Attachments, ListsEachOnceByKindWithItsNameAndInstance) {
   EXPECT_EQ(total, 2 * kArmCopies);
 }
 
+// A listed handle is the same row Sensor() finds, copy by copy.
 TEST(Attachments, HandsOutTheHandlesSensorFinds) {
   TempDir dir;
   WriteArms(dir);
@@ -116,6 +117,7 @@ TEST(Attachments, HandsOutTheHandlesSensorFinds) {
   EXPECT_NE(gyros[0].handle.Read().sequence, gyros[2].handle.Read().sequence);
 }
 
+// Nothing is attached before the sim is built.
 TEST(Attachments, ThrowsBeforeInit) {
   Simulation sim;
   EXPECT_THROW((void)sim.Attachments(), std::runtime_error);

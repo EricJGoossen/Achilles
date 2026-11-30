@@ -29,12 +29,14 @@ V ApplyOnce(
 
 }  // namespace
 
+// No noise density adds nothing.
 TEST(GaussianNoise, ZeroDensityIsIdentity) {
   GaussianNoise<float>::Params params{0.0F};
   GaussianNoise<float>::State state;
   EXPECT_FLOAT_EQ(ApplyOnce<GaussianNoise<float>>(params, state, 3.0F), 3.0F);
 }
 
+// A density's per-sample spread grows as the rate does, as datasheets mean.
 TEST(GaussianNoise, PerSampleSigmaIsDensityOverRootDt) {
   constexpr int kSamples = 20000;
   constexpr float kDensity = 0.02F;

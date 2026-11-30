@@ -122,6 +122,7 @@ TEST(LinearOrderingSingleArchetype, PadsToLaneMultipleOfThirtyTwo) {
   }
 }
 
+// Rows can't be padded to a lane width of zero.
 TEST(LinearOrderingBuildPrecondition, DiesOnZeroLaneSize) {
   std::vector<std::size_t> tree_structure = {kNoParent};
   std::vector<JointRef> root_parents = {JointRef{kNoParent, kNoParent}};

@@ -117,6 +117,7 @@ class Windows : public ::testing::Test {
 
 }  // namespace
 
+// Windows come and go between frames, each found by its own id.
 TEST_F(Windows, AddFindAndRemoveAtAnyTime) {
   WindowSet set;
   const WindowId scanner = set.Add(Scanner(), "Lidar");
@@ -147,6 +148,7 @@ TEST_F(Windows, AddFindAndRemoveAtAnyTime) {
   EXPECT_EQ(set.Find<LidarView>(scanner), nullptr);
 }
 
+// A swap replaces the display but keeps the window and its id.
 TEST_F(Windows, SwapPutsAnotherDisplayInTheSameWindow) {
   WindowSet set;
   const WindowId id = set.Add(Gyro(), "Sensor");
@@ -205,6 +207,7 @@ TEST_F(Windows, NothingToSayWritesNothing) {
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
 }
 
+// A controller belongs to its window, not to what it shows.
 TEST_F(Windows, ControllersStayThroughASwapAndGoWithTheirWindow) {
   WindowSet set;
   const WindowId front = set.Add(Scanner(), "Front");

@@ -179,6 +179,7 @@ TEST(RK4AccumulateStep, AccumulatesTheLiveStageWithWeightOne) {
   EXPECT_TRUE(BatchApprox(qdd_sum, Slot0Acceleration(3.0F)));
 }
 
+// A middle stage counts twice, as RK4's 1, 2, 2, 1 weights say.
 TEST(RK4AccumulateStep, AccumulatesTheLiveStageWithWeightTwo) {
   auto [qd_sum, qdd_sum] = AccumulateOnceFromZero<std::ratio<2>>();
   EXPECT_TRUE(BatchApprox(qd_sum, Slot0(6.0F)));

@@ -71,10 +71,12 @@ TEST(GlobalIndexingResolve, BatchedLoadResolvesToBroadcastZeroAtFourLanes) {
   ExpectBatchedResolvesToBroadcastZero<4>();
 }
 
+// The broadcast holds at 8 lanes (testing.md 9.4).
 TEST(GlobalIndexingResolve, BatchedLoadResolvesToBroadcastZeroAtEightLanes) {
   ExpectBatchedResolvesToBroadcastZero<8>();
 }
 
+// The broadcast holds at 32 lanes (testing.md 9.4).
 TEST(
     GlobalIndexingResolve, BatchedLoadResolvesToBroadcastZeroAtThirtyTwoLanes
 ) {

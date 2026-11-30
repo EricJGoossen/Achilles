@@ -29,6 +29,7 @@ TEST(Vector3Construction, DefaultIsZero) {
   EXPECT_FLOAT_EQ(v.Z(), 0.0F);
 }
 
+// Each component lands in its own accessor.
 TEST(Vector3Construction, FromComponents) {
   Vector3<float> v(1.0F, 2.0F, 3.0F);
   EXPECT_FLOAT_EQ(v.X(), 1.0F);
@@ -36,6 +37,7 @@ TEST(Vector3Construction, FromComponents) {
   EXPECT_FLOAT_EQ(v.Z(), 3.0F);
 }
 
+// Wrapping a 3x1 matrix keeps every component in place.
 TEST(Vector3Construction, FromMatrix) {
   Matrix<float, 3, 1> m(1.0F, 2.0F, 3.0F);
   Vector3<float> v(m);
@@ -54,6 +56,7 @@ TEST(Vector3StaticConstructors, ZeroUnitsAndOnes) {
   EXPECT_FLOAT_EQ(ones.Z(), 1.0F);
 }
 
+// Each unit vector sets only its own axis.
 TEST(Vector3StaticConstructors, Units) {
   EXPECT_FLOAT_EQ(Vector3<float>::UnitX().X(), 1.0F);
   EXPECT_FLOAT_EQ(Vector3<float>::UnitX().Y(), 0.0F);
@@ -68,6 +71,7 @@ TEST(Vector3StaticConstructors, Units) {
   EXPECT_FLOAT_EQ(Vector3<float>::UnitZ().Z(), 1.0F);
 }
 
+// SetZero clears all three components.
 TEST(Vector3StaticConstructors, SetZeroClearsInPlace) {
   Vector3<float> v(1.0F, 2.0F, 3.0F);
   v.SetZero();
@@ -103,6 +107,7 @@ TEST(Vector3Access, AllAccessorsAgree) {
   EXPECT_FLOAT_EQ(v.AsMatrix()(2, 0), 6.0F);
 }
 
+// One differing component must make two vectors unequal.
 TEST(Vector3Comparison, EqualityAndInequality) {
   Vector3<float> a(1.0F, 2.0F, 3.0F);
   Vector3<float> b(1.0F, 2.0F, 3.0F);
@@ -114,6 +119,7 @@ TEST(Vector3Comparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real difference doesn't.
 TEST(Vector3Comparison, IsApproxWithinAndOutsideEpsilon) {
   Vector3<float> a(1.0F, 2.0F, 3.0F);
   Vector3<float> close(1.0F + 1e-7F, 2.0F, 3.0F);
@@ -123,6 +129,7 @@ TEST(Vector3Comparison, IsApproxWithinAndOutsideEpsilon) {
   EXPECT_FALSE(a.IsApprox(far));
 }
 
+// Catches IsZero ignoring any component but the first.
 TEST(Vector3Comparison, IsZero) {
   EXPECT_TRUE(Vector3<float>(0.0F, 0.0F, 0.0F).IsZero());
   EXPECT_FALSE(Vector3<float>(0.0F, 0.1F, 0.0F).IsZero());
@@ -144,6 +151,7 @@ TEST(Vector3Arithmetic, AdditionAndSubtraction) {
   EXPECT_FLOAT_EQ(diff.Z(), 2.5F);
 }
 
+// Negation flips every component, by value and in place alike.
 TEST(Vector3Arithmetic, UnaryNegationAndNegateInPlace) {
   Vector3<float> a(1.0F, -2.0F, 3.0F);
 
@@ -157,6 +165,7 @@ TEST(Vector3Arithmetic, UnaryNegationAndNegateInPlace) {
   EXPECT_TRUE(b.IsApprox(negated));
 }
 
+// The compound operators add and undo component by component.
 TEST(Vector3Arithmetic, CompoundAddAndSubtract) {
   Vector3<float> a(1.0F, 2.0F, 3.0F);
   Vector3<float> b(0.5F, 0.5F, 0.5F);
@@ -183,6 +192,7 @@ TEST(Vector3ScalarAlgebra, MultiplyAndDivide) {
   EXPECT_TRUE(friend_scaled.IsApprox(v * 3.0F));
 }
 
+// Scaling in place reaches every component, both ways.
 TEST(Vector3ScalarAlgebra, CompoundMultiplyAndDivide) {
   Vector3<float> v(2.0F, 4.0F, -6.0F);
 
@@ -201,24 +211,28 @@ TEST(Vector3ScalarAlgebra, MatrixTimesVector) {
   EXPECT_TRUE((identity * v).IsApprox(v));
 }
 
+// A hand-worked dot product, with a negative term to catch a lost sign.
 TEST(Vector3Products, DotProduct) {
   Vector3<float> a(1.0F, 2.0F, 3.0F);
   Vector3<float> b(4.0F, -5.0F, 6.0F);
   EXPECT_FLOAT_EQ(a.Dot(b), 1.0F * 4.0F + 2.0F * -5.0F + 3.0F * 6.0F);
 }
 
+// x cross y is z: catches a left-handed cross product.
 TEST(Vector3Products, CrossProductOfBasisVectors) {
   Vector3<float> x = Vector3<float>::UnitX();
   Vector3<float> y = Vector3<float>::UnitY();
   EXPECT_TRUE(x.Cross(y).IsApprox(Vector3<float>::UnitZ()));
 }
 
+// A 3-4-5 vector pins both norms.
 TEST(Vector3Norms, NormAndSquaredNorm) {
   Vector3<float> v(3.0F, 4.0F, 0.0F);
   EXPECT_FLOAT_EQ(v.SquaredNorm(), 25.0F);
   EXPECT_FLOAT_EQ(v.Norm(), 5.0F);
 }
 
+// Normalize keeps direction at unit length, by value and in place.
 TEST(Vector3Norms, NormalizeAndNormalizeInPlace) {
   Vector3<float> v(3.0F, 4.0F, 0.0F);
 
@@ -241,6 +255,7 @@ TEST(Vector3Geometry, AngleToPerpendicularAndParallel) {
   EXPECT_NEAR(x.AngleTo(x), 0.0F, 1e-5F);
 }
 
+// The angle to a zero vector is 0, not NaN from dividing by its norm.
 TEST(Vector3Geometry, AngleToZeroVectorIsZeroNotNan) {
   Vector3<float> x = Vector3<float>::UnitX();
   EXPECT_FLOAT_EQ(x.AngleTo(Vector3<float>::Zero()), 0.0F);
@@ -255,11 +270,13 @@ TEST(Vector3Geometry, ProjectOntoAxis) {
   EXPECT_TRUE(projected.IsApprox(Vector3<float>(3.0F, 0.0F, 0.0F)));
 }
 
+// Projecting onto zero is zero, not a division by zero.
 TEST(Vector3Geometry, ProjectOntoZeroVectorIsZero) {
   Vector3<float> v(3.0F, 4.0F, 5.0F);
   EXPECT_TRUE(v.ProjectOnto(Vector3<float>::Zero()).IsZero());
 }
 
+// The skew matrix must multiply as the cross product, sign and all.
 TEST(Vector3Geometry, SkewProducesCrossProductMatrix) {
   Vector3<float> a(1.0F, 2.0F, 3.0F);
   Vector3<float> b(4.0F, 5.0F, 6.0F);
@@ -267,6 +284,7 @@ TEST(Vector3Geometry, SkewProducesCrossProductMatrix) {
   EXPECT_TRUE(via_skew.IsApprox(a.Cross(b)));
 }
 
+// Lerp hits both ends exactly and the midpoint halfway.
 TEST(Vector3Interpolation, LerpEndpointsAndMidpoint) {
   Vector3<float> a(0.0F, 0.0F, 0.0F);
   Vector3<float> b(10.0F, 20.0F, -10.0F);

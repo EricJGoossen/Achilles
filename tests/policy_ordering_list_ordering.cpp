@@ -92,6 +92,7 @@ struct ArmsWithSensors {
 static_assert(std::is_same_v<TopologyOfT<CamerasAndLights>, SegmentedTopology>);
 static_assert(std::is_same_v<TopologyOfT<TopologicalOrdering>, JointTopology>);
 
+// Each kind's rows are one segment, each linked to its own joint.
 TEST(
     ListOrderingBuild, NumbersEachListsEntriesAsOneSegmentLinkedToTheirJoints
 ) {
@@ -122,6 +123,7 @@ TEST(
   }
 }
 
+// A scene with no attachments has no list rows.
 TEST(ListOrderingBuild, NoEntriesGivesNoRows) {
   std::vector<std::size_t> tree_structure = {kNoParent};
   std::vector<JointRef> root_parents = {JointRef{kNoParent, kNoParent}};

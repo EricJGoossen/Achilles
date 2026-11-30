@@ -111,6 +111,7 @@ class PanTilt : public ::testing::Test {
 
 }  // namespace
 
+// The rig starts looking where pan_tilt.cpp's view assumes.
 TEST_F(PanTilt, AtRestTheCameraLooksBackAlongMinusXLevel) {
   Run(40);  // past the first (pipelined) image
   const Vector3<float> forward = Forward();
@@ -127,6 +128,7 @@ TEST_F(PanTilt, AtRestTheCameraLooksBackAlongMinusXLevel) {
   EXPECT_NEAR(at.Z(), 0.0F, 1e-4F);
 }
 
+// The pan motor turns the view sideways and only sideways.
 TEST_F(PanTilt, PanningSwingsTheViewAboutTheVertical) {
   Run(200, "pan_motor", 0.05F);
   const Vector3<float> forward = Forward();
@@ -135,6 +137,7 @@ TEST_F(PanTilt, PanningSwingsTheViewAboutTheVertical) {
   EXPECT_NEAR(Up().Z(), 1.0F, 1e-3F);
 }
 
+// The tilt motor turns the view up or down and only that way.
 TEST_F(PanTilt, TiltingRaisesOrLowersTheViewAboutAHorizontalAxis) {
   Run(200, "tilt_motor", 0.05F);
   const Vector3<float> forward = Forward();
@@ -142,6 +145,7 @@ TEST_F(PanTilt, TiltingRaisesOrLowersTheViewAboutAHorizontalAxis) {
   EXPECT_NEAR(forward.Y(), 0.0F, 1e-3F);    // without turning sideways
 }
 
+// The rig holds its pose undriven, so the view stays put.
 TEST_F(PanTilt, GravityLeavesTheRigWhereItIs) {
   Run(500);
   EXPECT_NEAR(Forward().X(), -1.0F, 1e-4F);

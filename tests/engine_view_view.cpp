@@ -73,6 +73,7 @@ std::size_t ExpectedViewSize(const SimAllocator<ToyAlgorithm>& sim) {
 // instance count was asked for (see
 // domain::topology::OrderingPlan::ViewInstanceCount()).
 
+// A View's size is its ordering's rows, and its lanes the batch width.
 TEST(ViewSize, SizeAndLaneSize) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(8);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -82,6 +83,7 @@ TEST(ViewSize, SizeAndLaneSize) {
   EXPECT_EQ((view.LaneSize<xsimd::batch<float>>()), xsimd::batch<float>::size);
 }
 
+// A batched walk covers every row in lane-sized groups.
 TEST(ViewSize, NumBatchesDividesSizeByLaneSize) {
   std::size_t lane = xsimd::batch<float>::size;
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4 * lane);
@@ -107,6 +109,7 @@ TEST(ViewLoadStore, ScalarRoundTrip) {
   EXPECT_TRUE(read_back.IsApprox(value));
 }
 
+// A whole lane group writes and reads back lane for lane.
 TEST(ViewLoadStore, BatchedRoundTrip) {
   std::size_t lane = xsimd::batch<float>::size;
   SimAllocator<ToyAlgorithm> sim = MakeToySim(2 * lane);
@@ -415,6 +418,7 @@ static_assert(!ViewHasSize<TwoSpaceView>, "two row orders have no one Size()");
 static_assert(ToyView::kNumOrderings == 1);
 static_assert(ViewHasSize<ToyView>);
 
+// Fields on different orderings keep their own row counts.
 TEST(ViewRowCounts, EachFieldIsSizedByItsOwnOrderingsCount) {
   std::array<float, 4> bodies{};
   std::array<float, 12> pairs{};
@@ -433,6 +437,7 @@ TEST(ViewRowCounts, EachFieldIsSizedByItsOwnOrderingsCount) {
   EXPECT_FLOAT_EQ(pairs[11], 2.5F);
 }
 
+// An allocated View's rows are its ordering's, padding included.
 TEST(ViewRowCounts, AnAllocatedViewCountsItsOrderingsOwnRows) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(8);
   ToyView view = sim.ViewFor<ToyAlgorithm>();

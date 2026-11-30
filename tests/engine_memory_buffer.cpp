@@ -18,6 +18,7 @@ bool IsAlignedPointer(std::byte* ptr, std::size_t alignment) {
 
 }  // namespace
 
+// The storage is the size and alignment asked for.
 TEST(BufferConstruction, DataIsAlignedAndAccessorsMatchArguments) {
   Buffer buffer(64, 16);
 
@@ -27,6 +28,7 @@ TEST(BufferConstruction, DataIsAlignedAndAccessorsMatchArguments) {
   EXPECT_TRUE(IsAlignedPointer(buffer.Data(), 16));
 }
 
+// An empty buffer holds nothing to free.
 TEST(BufferConstruction, DefaultConstructedHasNoStorage) {
   Buffer buffer;
 
@@ -47,6 +49,7 @@ TEST(BufferConstruction, ZeroBytesStillReturnsNonNullData) {
   EXPECT_EQ(buffer.Bytes(), 0U);
 }
 
+// Aligned to N is aligned to every smaller power of two too.
 TEST(BufferIsAlignedTo, TrueForConstructedAlignmentAndAnySmallerPowerOfTwo) {
   Buffer buffer(64, 32);
 
@@ -65,6 +68,7 @@ TEST(BufferIsAlignedTo, FalseForAlignmentLargerThanConstructed) {
   EXPECT_FALSE(buffer.IsAlignedTo(4096));
 }
 
+// A move hands the storage over, so it's freed once.
 TEST(BufferMove, MoveConstructionTransfersOwnershipAndClearsSource) {
   Buffer original(128, 16);
   std::byte* original_data = original.Data();
@@ -81,6 +85,7 @@ TEST(BufferMove, MoveConstructionTransfersOwnershipAndClearsSource) {
   EXPECT_EQ(moved_from.Bytes(), 0U);
 }
 
+// Move-assigning frees the old storage and takes the new.
 TEST(BufferMove, MoveAssignmentReleasesPreviousStorageAndTransfersNew) {
   Buffer target(32, 8);
   Buffer source(64, 16);
@@ -110,6 +115,7 @@ TEST(BufferMove, SelfMoveAssignmentIsANoOp) {
   EXPECT_EQ(target.Bytes(), 32U);
 }
 
+// Alignment must be a power of two to allocate with.
 TEST(BufferConstructorPrecondition, DiesOnNonPowerOfTwoAlignment) {
   EXPECT_DEATH(Buffer(64, 3), "power of two");
 }

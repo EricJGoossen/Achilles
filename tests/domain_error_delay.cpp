@@ -29,6 +29,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// Late by N samples, holding the oldest until N have been seen.
 TEST(Delay, ReportsTheValueFromThatManySamplesAgo) {
   Delay<float>::Params params{2};
   Delay<float>::State state;
@@ -40,6 +41,7 @@ TEST(Delay, ReportsTheValueFromThatManySamplesAgo) {
   EXPECT_FLOAT_EQ(ApplyOnce<Delay<float>>(params, state, 5.0F), 3.0F);
 }
 
+// No delay reports each sample as it comes.
 TEST(Delay, ZeroSamplesIsIdentity) {
   Delay<float>::Params params{0};
   Delay<float>::State state;

@@ -80,6 +80,7 @@ static_assert(
     "PairTraversal must satisfy TraversalLike concept"
 );
 
+// Each group is handed its source, its partners' group and real lanes.
 TEST(PairTraversalApply, VisitsEachLaneGroupWithItsSourcePartnersAndLanes) {
   TwoGroups pairs;
   std::vector<PairCall> calls;
@@ -97,6 +98,7 @@ TEST(PairTraversalApply, VisitsEachLaneGroupWithItsSourcePartnersAndLanes) {
   EXPECT_EQ(calls[1].lanes, 0b0001U);
 }
 
+// Backward walks the same groups, last first (testing.md 9.2).
 TEST(PairTraversalApply, BackwardVisitsTheGroupsInReverse) {
   TwoGroups pairs;
   std::vector<PairCall> calls;
@@ -108,6 +110,7 @@ TEST(PairTraversalApply, BackwardVisitsTheGroupsInReverse) {
   EXPECT_EQ(calls[1].group, 0U);
 }
 
+// With no pairs there's nothing to visit (testing.md 9.2).
 TEST(PairTraversalApply, NoPairsMakesNoCalls) {
   const std::vector<size_t> none;
   std::vector<PairCall> calls;

@@ -72,12 +72,6 @@ static_assert(std::is_same_v<DetectedOrT<C, CommonOf, A, B>, C>);
 
 }  // namespace
 
-TEST(IsOneOf, AcceptsMembersAndRejectsNonMembers) { SUCCEED(); }
-
-TEST(DetectedOr, YieldsTheProbedTypeWhenValidAndTheDefaultOtherwise) {
-  SUCCEED();
-}
-
 // The value is computed as num/den in T, not in integer arithmetic first --
 // 1/3 in integer division would be 0.
 TEST(RatioValue, DividesInTheTargetTypeRatherThanInIntegers) {

@@ -96,6 +96,7 @@ std::vector<std::pair<std::size_t, std::size_t>> PairsOf(
 
 static_assert(OrderingPolicyLike<PairOrdering<TopologicalOrdering, AdmitAll>>);
 
+// Each pair once, never parent with child or a body with itself.
 TEST(PairOrderingBuild, PairsEveryNonParentRowAboveTheSourceOnce) {
   Star star;
   constexpr std::size_t kLanes = 4;
@@ -121,6 +122,7 @@ TEST(PairOrderingBuild, PairsEveryNonParentRowAboveTheSourceOnce) {
   EXPECT_EQ(plan.Layout().InstanceOffsets().back(), 6U);
 }
 
+// A lane group shares one source, its partners lined up lane for lane.
 TEST(
     PairOrderingBuild, EveryLaneOfAGroupSharesItsSourceAndLinesUpWithItsPartner
 ) {
@@ -151,6 +153,7 @@ TEST(
   }
 }
 
+// A pair the filter rejects gets no row at all.
 TEST(PairOrderingBuild, DropsEveryPairTheFilterRulesOut) {
   Star star;
   const OrderingPlan rows = TopologicalOrdering::Build(star.tree, 4);
@@ -169,6 +172,7 @@ TEST(PairOrderingBuild, DropsEveryPairTheFilterRulesOut) {
   }
 }
 
+// A parent and child alone make no pairs.
 TEST(PairOrderingBuild, NoPairsGivesAnEmptyPlan) {
   std::vector<std::size_t> tree_structure = {kNoParent, 0};
   std::vector<JointRef> root_parents = {JointRef{kNoParent, kNoParent}};

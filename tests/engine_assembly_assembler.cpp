@@ -110,6 +110,7 @@ TEST(AssemblerRoundTrip, ScalarLeafGroup) {
   EXPECT_TRUE(read_back.IsApprox(value));
 }
 
+// A batch of values writes and reads back lane for lane.
 TEST(AssemblerRoundTrip, BatchedLeafGroup) {
   using A = Vector3Assembler<float>;
   using Batch = xsimd::batch<float>;
@@ -283,6 +284,7 @@ TEST(AssemblerAccumulate, CompositeAssemblerAccumulatesEveryLeaf) {
   EXPECT_FLOAT_EQ(read_back.Iyz(), 0.3F * scale);
 }
 
+// Leaf counts include nested assemblers' leaves, not just children.
 TEST(AssemblerKNumFields, CountsLeavesNotChildren) {
   // Vector3Assembler: 3 leaves from one RepeatTypes<3>.
   EXPECT_EQ(Vector3Assembler<float>::kNumFields, 3U);
@@ -340,6 +342,7 @@ TEST(AssemblerZero, TargetWithoutItsOwnZeroIsBuiltFromZeroChildren) {
   EXPECT_TRUE(zero.b.IsZero());
 }
 
+// A repeated child assembler round-trips each child in its own leaves.
 TEST(AssemblerRepeatTypesExplicitChildType, RoundTrips) {
   using A = TwoVector3sAssembler;
   std::size_t n = 4;
@@ -393,6 +396,7 @@ static_assert(BatchAssemblerLike<LeafAndVectorAssembler>);
 
 }  // namespace
 
+// A leaf mixed with a nested assembler round-trips both.
 TEST(AssemblerTemplatedMarker, RoundTrips) {
   using A = LeafAndVectorAssembler;
   std::size_t n = 4;
@@ -452,9 +456,3 @@ static_assert(!AssemblableLike<WrongShapeAssembler>);
 static_assert(!BatchAssemblerLike<WrongShapeAssembler>);
 
 }  // namespace
-
-TEST(AssemblerLikeRejection, WrongToTupleShapeFailsAssemblableLike) {
-  // Compile-time-only: the static_asserts above are the test. Nothing to
-  // run.
-  SUCCEED();
-}

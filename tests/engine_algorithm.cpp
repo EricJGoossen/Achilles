@@ -1,6 +1,4 @@
-// Tests for include/engine/algorithm.hpp.
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/algorithm.hpp. Compile-time only.
 #include "engine/algorithm.hpp"
 #include "engine/spec/step_contract.hpp"
 #include "support/toy_field.hpp"
@@ -73,8 +71,6 @@ static_assert(!AlgorithmLike<WrongViewType>);
 
 }  // namespace
 
-TEST(AlgorithmLikeConcept, AcceptsAndRejects) { SUCCEED(); }
-
 namespace {
 
 // The real Algorithm<EnumT, TraitsT> template itself must satisfy the same
@@ -82,8 +78,6 @@ namespace {
 static_assert(AlgorithmLike<Algorithm<ToyField, ToyFieldTraits>>);
 
 }  // namespace
-
-TEST(AlgorithmTemplate, SatisfiesAlgorithmLike) { SUCCEED(); }
 
 namespace {
 
@@ -108,5 +102,3 @@ struct WrongFieldEnumStep {
 static_assert(!StepLike<WrongFieldEnumStep>);
 
 }  // namespace
-
-TEST(StepLikeConcept, AcceptsAndRejects) { SUCCEED(); }

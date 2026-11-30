@@ -30,6 +30,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// Each component clamps on its own, either sign; zero means no limit.
 TEST(Saturate, ClampsEachComponentToTheLimitAndZeroIsUnlimited) {
   Saturate<Vec3>::Params params{1.0F};
   Saturate<Vec3>::State state;

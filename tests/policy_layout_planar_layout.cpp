@@ -17,6 +17,7 @@ using achilles::policy::layout::PlanarLayout;
 
 static_assert(LayoutPolicyLike<PlanarLayout>);
 
+// Lanes are the batch width of the field's own scalar, not float's.
 TEST(
     PlanarLayoutLaneCount, MatchesXsimdBatchSizeForTheAssemblersOwnScalarType
 ) {
@@ -30,6 +31,7 @@ TEST(
   );
 }
 
+// Each leaf is aligned for a batch load of its own scalar.
 TEST(
     PlanarLayoutAlignment, MatchesAlignofXsimdBatchForTheAssemblersOwnScalarType
 ) {
@@ -43,6 +45,7 @@ TEST(
   );
 }
 
+// Consecutive elements of a leaf are one scalar apart.
 TEST(PlanarLayoutElementStrideBytes, EqualsSizeofScalarType) {
   EXPECT_EQ(
       PlanarLayout::ElementStrideBytes<Vector3Assembler<float>>(), sizeof(float)
@@ -72,6 +75,7 @@ TEST(PlanarLayoutStrideBytes, RoundsUpToAlignment) {
   );  // otherwise this test isn't exercising rounding
 }
 
+// A leaf already aligned isn't padded further.
 TEST(PlanarLayoutStrideBytes, ExactMultipleOfAlignmentIsUnchanged) {
   std::size_t alignment = PlanarLayout::Alignment<Vector3Assembler<float>>();
   std::size_t padded_instances = 2 * alignment / sizeof(float);
@@ -112,6 +116,7 @@ TEST(PlanarLayoutBlockBytes, SingleLeafAssemblerBlockBytesEqualsStrideBytes) {
   );
 }
 
+// Only whole lane groups count as lane multiples.
 TEST(PlanarLayoutIsLaneMultiple, TrueForExactMultipleFalseOtherwise) {
   std::size_t lane = PlanarLayout::LaneCount<Vector3Assembler<float>>();
 

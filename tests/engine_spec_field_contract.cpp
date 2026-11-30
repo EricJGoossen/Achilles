@@ -1,6 +1,5 @@
-// Tests for include/engine/spec/field_contract.hpp.
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/spec/field_contract.hpp. Compile-time
+// only.
 #include <cstdint>
 
 #include "algorithms/aba/aba_data.hpp"
@@ -68,8 +67,6 @@ static_assert(FieldTraitsLike<OneField, FieldTraitsArchetype>);
 
 }  // namespace
 
-TEST(FieldEnumLikeConcept, AcceptsAndRejects) { SUCCEED(); }
-
 namespace {
 
 // Traits missing an Assembler for one field (here, ToyField::kVelocity)
@@ -97,8 +94,6 @@ static_assert(
 );
 
 }  // namespace
-
-TEST(HasFieldAssemblerConcept, DetectsAMissingFieldSpecifically) { SUCCEED(); }
 
 namespace {
 
@@ -132,7 +127,3 @@ static_assert(FieldTraitsLike<
               achilles::algorithms::aba::ABAFieldTraits>);
 
 }  // namespace
-
-TEST(FieldTraitsLikeConcept, RequiresEveryFieldToHaveARealAssembler) {
-  SUCCEED();
-}

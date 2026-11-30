@@ -36,6 +36,7 @@ class Spinner : public ::testing::Test {
 
 }  // namespace
 
+// It reads the world's field in its own axes, turning as it spins.
 TEST_F(Spinner, AMagnetometerReadsTheWorldFieldTurnedIntoTheBody) {
   Steps(sim_, 300);
   const auto reading = sim_.Sensor<Magnetometer>("mag").Read();

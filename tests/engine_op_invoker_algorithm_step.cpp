@@ -164,6 +164,7 @@ static_assert(!OpWalkLike<PropagateOp>);
 
 }  // namespace
 
+// A forward pass sees each parent's result before its children read it.
 TEST(RunPassTest, PropagatesAlongATreeInForwardOrder) {
   // 4 rows: 0,1,2 are real joints, 3 is the reserved base row joint 0's
   // parent points at. Joint 1 and 2 both parent off joint 0. PropagateOp

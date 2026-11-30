@@ -53,6 +53,7 @@ std::size_t JointRow(const RegisteredSim& sim) {
 
 }  // namespace
 
+// A misnamed limit field would silently load as no limit at all.
 TEST(JointLimitData, LimitFieldsLoadFromArowByName) {
   TempDir dir;
   RegisteredSim sim = MakeRegisteredSim(

@@ -29,6 +29,7 @@ V ApplyOnce(
 
 }  // namespace
 
+// The bias starts where set and only moves with an instability given.
 TEST(RandomWalk, StartsAtItsInitialBiasAndThenWanders) {
   RandomWalk<float>::Params still{0.0F, 0.5F};
   RandomWalk<float>::State still_state;

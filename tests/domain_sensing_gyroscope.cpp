@@ -34,6 +34,7 @@ class Spinner : public ::testing::Test {
 
 }  // namespace
 
+// A gyro reads the spin in its own axes, turned by its mount.
 TEST_F(Spinner, AGyroscopeReadsTheSpinInItsOwnAxes) {
   Steps(sim_, 100);
   const auto straight = sim_.Sensor<Gyroscope>("gyro").Read();

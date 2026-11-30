@@ -12,6 +12,7 @@
 using achilles::domain::topology::JointTopology;
 using achilles::domain::topology::SegmentedTopology;
 
+// Each kind's segment begins and ends where the table says.
 TEST(SegmentedTopology, ReportsEachSegmentsRows) {
   const std::vector<size_t> parents = {9, 9, 9, 9, 9};
   const std::vector<size_t> segments = {0, 2, 5};
@@ -25,6 +26,7 @@ TEST(SegmentedTopology, ReportsEachSegmentsRows) {
   EXPECT_EQ(topology.SegmentEnd(1), 5U);
 }
 
+// An ordering with no lists has no segments.
 TEST(SegmentedTopology, NoSegmentsIsZeroSegments) {
   const std::vector<size_t> parents;
   const achilles::domain::topology::SegmentedTopology topology(

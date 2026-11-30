@@ -62,6 +62,7 @@ class Maze : public ::testing::Test {
 
 }  // namespace
 
+// Every sensor maze.cpp asks for by name exists in the scene.
 TEST_F(Maze, LoadsTheRobotsSensors) {
   EXPECT_NO_THROW((void)sim_.Sensor<Lidar>("lidar"));
   EXPECT_NO_THROW((void)sim_.Sensor<Gyroscope>("gyroscope"));

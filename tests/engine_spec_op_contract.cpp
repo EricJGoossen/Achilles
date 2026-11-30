@@ -1,6 +1,5 @@
-// Tests for include/engine/spec/op_contract.hpp.
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/spec/op_contract.hpp. Compile-time
+// only.
 #include <array>
 
 #include "domain/math/vector3.hpp"
@@ -135,6 +134,3 @@ static_assert(OpLike<OutputNotAPointerOp>);
 static_assert(!OpFitsViewLike<OutputNotAPointerOp, ToyView>);
 
 }  // namespace
-
-TEST(OpLikeConcept, ChecksArityIndependentOfParameterTypes) { SUCCEED(); }
-TEST(OpArgsMatchViewConcept, CatchesFieldParameterTypeMismatches) { SUCCEED(); }

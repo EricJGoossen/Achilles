@@ -92,6 +92,7 @@ TEST_F(Spinner, AnAccelerometerOffTheAxisReadsCentripetalPlusSupport) {
   EXPECT_NEAR(reading.value.Z(), kGravity, 1e-3F);
 }
 
+// It reads specific force: zero falling, gravity's reaction at rest.
 TEST_F(DroppedBox, AnAccelerometerReadsNothingInFreeFallAndGravityAtRest) {
   Steps(sim_, 50);  // 0.1 s: still falling
   const auto handle = sim_.Sensor<Accelerometer>("accel");

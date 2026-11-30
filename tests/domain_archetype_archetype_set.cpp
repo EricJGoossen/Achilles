@@ -65,6 +65,7 @@ Archetype MakeNamedChain(std::string name, std::size_t copies) {
 
 }  // namespace
 
+// SimAllocator finds each field's data by its name.
 TEST(ArchetypeFields, FindFieldReturnsMatchByName) {
   Archetype archetype = MakeTwoJointArchetype();
 
@@ -73,12 +74,14 @@ TEST(ArchetypeFields, FindFieldReturnsMatchByName) {
   EXPECT_EQ(found->scalars_per_leaf, 3U);
 }
 
+// An absent field is null, so it's left at its zero default.
 TEST(ArchetypeFields, FindFieldReturnsNullForUnknownName) {
   Archetype archetype = MakeTwoJointArchetype();
 
   EXPECT_EQ(ArchetypeSet::FindField(archetype, "does_not_exist"), nullptr);
 }
 
+// Every declared field is kept, none duplicated.
 TEST(ArchetypeFields, FieldsExposesEveryDeclaredField) {
   Archetype archetype = MakeTwoJointArchetype();
 

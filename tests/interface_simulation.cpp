@@ -239,6 +239,7 @@ float JointAngleZ(Simulation& sim) {
 
 }  // namespace
 
+// A missing scene file surfaces as the loader's own error.
 TEST(Simulation, LoadArowFileThrowsForAMissingFile) {
   Simulation sim;
   EXPECT_THROW(
@@ -247,6 +248,7 @@ TEST(Simulation, LoadArowFileThrowsForAMissingFile) {
   );
 }
 
+// A valid file loads without throwing.
 TEST(Simulation, LoadArowFileLoadsARealFile) {
   TempDir dir;
   std::filesystem::path file = dir.Write("base.arow", MakeRevoluteZArow(0.3F));
@@ -283,11 +285,13 @@ TEST(Simulation, LoadConfigFileFallsBackForAMissingFile) {
   EXPECT_NO_THROW(sim.LoadConfigFile("/nonexistent/path/does_not_exist.yaml"));
 }
 
+// Init with no scene has nothing to build.
 TEST(Simulation, InitThrowsWithoutLoadingAnArowFileFirst) {
   Simulation sim;
   EXPECT_THROW(sim.Init(), std::runtime_error);
 }
 
+// Stepping before Init throws rather than reading an empty state.
 TEST(Simulation, StepThrowsBeforeInit) {
   Simulation sim;
   EXPECT_THROW(sim.Step(0.1F), std::runtime_error);
@@ -928,6 +932,7 @@ TEST(SimulationClock, FailedStepLeavesTimeAlone) {
 // Finding sensors and actuators
 // ---------------------------------------------------------------------------
 
+// A wrong name or instance throws, not a handle on someone else's row.
 TEST(SimulationLookup, SensorRejectsAnUnknownNameOrInstance) {
   TempDir dir;
   scene::WriteArms(dir);
@@ -941,6 +946,7 @@ TEST(SimulationLookup, SensorRejectsAnUnknownNameOrInstance) {
   );
 }
 
+// Asking for a sensor as the wrong kind would read its records wrong.
 TEST(SimulationLookup, SensorRejectsTheWrongKind) {
   TempDir dir;
   scene::WriteArms(dir);
@@ -952,6 +958,7 @@ TEST(SimulationLookup, SensorRejectsTheWrongKind) {
   );
 }
 
+// Asking for an actuator as the wrong kind would write its records wrong.
 TEST(SimulationLookup, ActuatorRejectsTheWrongKind) {
   TempDir dir;
   Simulation sim;
@@ -962,6 +969,7 @@ TEST(SimulationLookup, ActuatorRejectsTheWrongKind) {
   );
 }
 
+// No handle exists before the sim does.
 TEST(SimulationLookup, SensorThrowsBeforeInit) {
   Simulation sim;
   EXPECT_THROW(
@@ -974,6 +982,7 @@ TEST(SimulationLookup, SensorThrowsBeforeInit) {
 // Bad attachment files
 // ---------------------------------------------------------------------------
 
+// The seed a run used can be read back to reproduce it.
 TEST(SimulationAttachmentFiles, InitRemembersItsSeed) {
   TempDir dir;
   scene::WriteArms(dir);
@@ -990,6 +999,7 @@ TEST(SimulationAttachmentFiles, AnUnknownSensorSettingFailsInit) {
   EXPECT_THROW(scene::LoadArms(dir, sim), std::invalid_argument);
 }
 
+// A misspelled setting fails loudly instead of doing nothing.
 TEST(SimulationAttachmentFiles, AnUnknownActuatorSettingFailsInit) {
   TempDir dir;
   Simulation sim;
@@ -1001,6 +1011,7 @@ TEST(SimulationAttachmentFiles, AnUnknownActuatorSettingFailsInit) {
   );
 }
 
+// A kind no one registered can't be configured.
 TEST(SimulationAttachmentFiles, AnUnknownKindFailsInit) {
   TempDir dir;
   dir.Write(
@@ -1011,6 +1022,7 @@ TEST(SimulationAttachmentFiles, AnUnknownKindFailsInit) {
   EXPECT_THROW(scene::LoadArms(dir, sim), std::invalid_argument);
 }
 
+// Names find handles, so two of one name are refused.
 TEST(SimulationAttachmentFiles, TwoSensorsWithOneNameFailToLoad) {
   TempDir dir;
   dir.Write("twin.arow", scene::SensorFile("gyro", "gyroscope", "arm", "link"));
@@ -1022,6 +1034,7 @@ TEST(SimulationAttachmentFiles, TwoSensorsWithOneNameFailToLoad) {
   );
 }
 
+// A sensor mounted on a joint that doesn't exist is refused.
 TEST(SimulationAttachmentFiles, ASensorOnAnUnknownJointFails) {
   TempDir dir;
   dir.Write(

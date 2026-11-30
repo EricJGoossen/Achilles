@@ -1,6 +1,5 @@
-// Tests for include/engine/view/view_factory.hpp.
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/view/view_factory.hpp. Compile-time
+// only.
 #include <type_traits>
 
 #include "algorithms/aba/aba_data.hpp"
@@ -53,5 +52,3 @@ static_assert(std::is_same_v<
               achilles::algorithms::aba::ABAView>);
 
 }  // namespace
-
-TEST(ViewFactory, ProducesTheExactExpectedViewType) { SUCCEED(); }

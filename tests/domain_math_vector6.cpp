@@ -21,6 +21,7 @@ TEST(Vector6Construction, DefaultIsZero) {
   }
 }
 
+// Each component lands in its own accessor, in order.
 TEST(Vector6Construction, FromComponents) {
   Vector6<float> v(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   EXPECT_FLOAT_EQ(v.A(), 1.0F);
@@ -31,6 +32,7 @@ TEST(Vector6Construction, FromComponents) {
   EXPECT_FLOAT_EQ(v.F(), 6.0F);
 }
 
+// Wrapping a 6x1 matrix keeps its first and last components in place.
 TEST(Vector6Construction, FromMatrix) {
   Matrix<float, 6, 1> m(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   Vector6<float> v(m);
@@ -48,6 +50,7 @@ TEST(Vector6StaticConstructors, ZeroAndOnes) {
   }
 }
 
+// SetZero clears all six components.
 TEST(Vector6StaticConstructors, SetZeroClearsInPlace) {
   Vector6<float> v(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   v.SetZero();
@@ -88,6 +91,7 @@ TEST(Vector6Access, AllAccessorsAgree) {
   }
 }
 
+// One differing component must make two vectors unequal.
 TEST(Vector6Comparison, EqualityAndInequality) {
   Vector6<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   Vector6<float> b = a;
@@ -99,6 +103,7 @@ TEST(Vector6Comparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real difference doesn't.
 TEST(Vector6Comparison, IsApproxWithinAndOutsideEpsilon) {
   Vector6<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   Vector6<float> close = a;
@@ -110,6 +115,7 @@ TEST(Vector6Comparison, IsApproxWithinAndOutsideEpsilon) {
   EXPECT_FALSE(a.IsApprox(far));
 }
 
+// Zero is zero and a unit vector isn't.
 TEST(Vector6Comparison, IsZero) {
   EXPECT_TRUE(Vector6<float>::Zero().IsZero());
   EXPECT_FALSE(Vector6<float>::UnitA().IsZero());
@@ -130,6 +136,7 @@ TEST(Vector6Arithmetic, AdditionAndSubtraction) {
   EXPECT_FLOAT_EQ(diff[5], 5.0F);
 }
 
+// Negation flips every component, by value and in place alike.
 TEST(Vector6Arithmetic, UnaryNegationAndNegateInPlace) {
   Vector6<float> a(1.0F, -2.0F, 3.0F, -4.0F, 5.0F, -6.0F);
 
@@ -143,6 +150,7 @@ TEST(Vector6Arithmetic, UnaryNegationAndNegateInPlace) {
   EXPECT_TRUE(b.IsApprox(negated));
 }
 
+// The compound operators must agree with their by-value forms.
 TEST(Vector6Arithmetic, CompoundAddAndSubtract) {
   Vector6<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   Vector6<float> b = Vector6<float>::Ones();
@@ -170,6 +178,7 @@ TEST(Vector6ScalarAlgebra, MultiplyAndDivide) {
   EXPECT_TRUE((3.0F * v).IsApprox(v * 3.0F));
 }
 
+// Scaling in place reaches all six components, both ways.
 TEST(Vector6ScalarAlgebra, CompoundMultiplyAndDivide) {
   Vector6<float> v = Vector6<float>::Ones();
   Vector6<float> a = v;
@@ -190,18 +199,21 @@ TEST(Vector6ScalarAlgebra, MatrixTimesVector) {
   EXPECT_TRUE((identity * v).IsApprox(v));
 }
 
+// Only matching components multiply.
 TEST(Vector6Products, DotProduct) {
   Vector6<float> a = Vector6<float>::UnitA();
   Vector6<float> b(3.0F, 100.0F, 100.0F, 100.0F, 100.0F, 100.0F);
   EXPECT_FLOAT_EQ(a.Dot(b), 3.0F);
 }
 
+// A 3-4-5 vector pins both norms.
 TEST(Vector6Norms, NormAndSquaredNorm) {
   Vector6<float> v(3.0F, 4.0F, 0.0F, 0.0F, 0.0F, 0.0F);
   EXPECT_FLOAT_EQ(v.SquaredNorm(), 25.0F);
   EXPECT_FLOAT_EQ(v.Norm(), 5.0F);
 }
 
+// Normalize gives unit length, by value and in place alike.
 TEST(Vector6Norms, NormalizeAndNormalizeInPlace) {
   Vector6<float> v(3.0F, 4.0F, 0.0F, 0.0F, 0.0F, 0.0F);
 
@@ -221,11 +233,13 @@ TEST(Vector6Geometry, ProjectOntoAxis) {
   EXPECT_TRUE(projected.IsApprox(Vector6<float>::UnitA()));
 }
 
+// Projecting onto zero is zero, not a division by zero.
 TEST(Vector6Geometry, ProjectOntoZeroVectorIsZero) {
   Vector6<float> v(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   EXPECT_TRUE(v.ProjectOnto(Vector6<float>::Zero()).IsZero());
 }
 
+// Lerp hits both ends exactly and the midpoint halfway.
 TEST(Vector6Interpolation, LerpEndpointsAndMidpoint) {
   Vector6<float> a = Vector6<float>::Zero();
   Vector6<float> b(2.0F, 4.0F, 6.0F, 8.0F, 10.0F, 12.0F);
