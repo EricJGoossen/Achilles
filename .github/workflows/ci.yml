@@ -117,21 +117,31 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure -LE consumer
   consumer:
-    name: build as a library (headless)
+    name: build as a library (GPU ${{ matrix.gpu }})
     needs: setup
     runs-on: ubuntu-latest
     container: ${{ needs.setup.outputs.image }}
+    # Once without the GPU and once with it, as tests/CMakeLists.txt's
+    # consumer_no_gpu and consumer_gpu do. The consumer never renders, so
+    # the GPU build needs the GL/EGL libraries to link, not a GPU to run.
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: ["OFF", "ON"]
     steps:
       - uses: actions/checkout@v5
 
-      # tests/consumer includes Achilles the way another repo does, with
-      # the GPU off: catches duplicate symbols across translation units
-      # and settings that leak into the including project.
+      # tests/consumer includes Achilles the way another repo does:
+      # catches duplicate symbols across translation units, settings that
+      # leak into the including project, and a dependency on the GPU where
+      # there's meant to be none.
       - name: Configure
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S tests/consumer -B build-consumer -G Ninja
+        run: >
+          cmake -S tests/consumer -B build-consumer -G Ninja
+          -DACHILLES_WITH_GPU=${{ matrix.gpu }}
 
       - name: Build
         run: cmake --build build-consumer

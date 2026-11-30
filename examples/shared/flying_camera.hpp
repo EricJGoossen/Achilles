@@ -9,8 +9,8 @@
 #include <tuple>
 
 #include "display/controllers/fly_camera.hpp"
-#include "display/renderer.hpp"
 #include "display/views/camera/camera_view.hpp"
+#include "display/window_set.hpp"
 #include "domain/attachment/sim_quantities.hpp"
 #include "domain/sensing/camera.hpp"
 #include "interface/attachments.hpp"
@@ -44,15 +44,18 @@ inline display::FlyCamera FlyCameraFor(
 // faster, a drag to look around. Throws std::invalid_argument if the scene
 // has no such camera.
 //
-// renderer: the renderer.
+// Windows: what holds the windows: a display::Renderer, or anything with
+//   its Attach and Control, such as a test's window set.
+// windows: the windows to open it in.
 // sim: the sim.
 // name: the camera's name.
 // title: the window's title.
 // instance: which copy of the camera.
 // Returns: the window.
 // Example: AttachFlyingCamera(renderer, sim, "overhead_camera", "maze");
-inline display::WindowId AttachFlyingCamera(
-    display::Renderer& renderer,
+template <typename Windows>
+display::WindowId AttachFlyingCamera(
+    Windows& windows,
     const interface::Simulation& sim,
     std::string_view name,
     std::string_view title,
@@ -65,8 +68,8 @@ inline display::WindowId AttachFlyingCamera(
        std::get<interface::NamedAttachments<Camera>>(lists)) {
     if (camera.name == name && camera.instance == instance) {
       const display::WindowId window =
-          renderer.Attach(display::CameraView(camera.handle), title);
-      renderer.Control(window, FlyCameraFor(sim, camera));
+          windows.Attach(display::CameraView(camera.handle), title);
+      windows.Control(window, FlyCameraFor(sim, camera));
       return window;
     }
   }
