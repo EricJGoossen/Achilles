@@ -40,7 +40,7 @@ using achilles::interface::AngularActuator;
 using achilles::interface::Simulation;
 using achilles::interface::StateHandle;
 using Velocity = achilles::domain::spatial::SpatialVelocity<float>;
-namespace input = achilles::domain::attachment::input;
+namespace quantity = achilles::domain::attachment::quantity;
 
 namespace {
 
@@ -50,9 +50,9 @@ constexpr float kDt = 0.002F;
 // sets the wheel spinning at `spin` rad/s outright. Neither held, it writes
 // nothing.
 class Steer final
-    : public Controller<AngularActuator, StateHandle<input::JointVelocity>> {
+    : public Controller<AngularActuator, StateHandle<quantity::JointVelocity>> {
  public:
-  Steer(AngularActuator motor, StateHandle<input::JointVelocity> wheel)
+  Steer(AngularActuator motor, StateHandle<quantity::JointVelocity> wheel)
       : Controller(motor, wheel) {}
 
   float effort = 1.5F;
@@ -85,17 +85,17 @@ class Windows : public ::testing::Test {
   void SetUp() override {
     const std::string dir =
         std::string(ACHILLES_SOURCE_DIR) + "/examples/maze/";
-    ASSERT_TRUE(sim_.LoadArowFile(dir + "maze.arow"));
-    ASSERT_TRUE(sim_.LoadConfigFile(dir + "sim_config.yaml"));
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile(dir + "maze.arow");
+    sim_.LoadConfigFile(dir + "sim_config.yaml");
+    sim_.Init(1);
   }
 
   LidarView Scanner() const { return LidarView(sim_.Sensor<Lidar>("lidar")); }
   ReadingView<Gyroscope> Gyro() const {
     return ReadingView<Gyroscope>(sim_.Sensor<Gyroscope>("gyroscope"));
   }
-  StateHandle<input::JointVelocity> Wheel(const std::string& joint) const {
-    return sim_.State<input::JointVelocity>(
+  StateHandle<quantity::JointVelocity> Wheel(const std::string& joint) const {
+    return sim_.State<quantity::JointVelocity>(
         {.archetype = "wheeled_robot", .joint = joint}
     );
   }
@@ -120,10 +120,11 @@ class Windows : public ::testing::Test {
 
 }  // namespace
 
+// Windows come and go between frames, each found by its own id.
 TEST_F(Windows, AddFindAndRemoveAtAnyTime) {
   WindowSet set;
   const WindowId scanner = set.Add(Scanner(), "Lidar");
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   const WindowId gyro = set.Add(Gyro(), "Gyroscope");
   EXPECT_EQ(set.Size(), 2U);
   EXPECT_NE(scanner, gyro);
@@ -150,6 +151,7 @@ TEST_F(Windows, AddFindAndRemoveAtAnyTime) {
   EXPECT_EQ(set.Find<LidarView>(scanner), nullptr);
 }
 
+// A swap replaces the display but keeps the window and its id.
 TEST_F(Windows, SwapPutsAnotherDisplayInTheSameWindow) {
   WindowSet set;
   const WindowId id = set.Add(Gyro(), "Sensor");
@@ -172,7 +174,7 @@ TEST_F(Windows, AControllersWritesLandEveryTickTheyreApplied) {
 
   for (int tick = 0; tick < 3; ++tick) {
     set.ApplyWrites();
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
     EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 1.5F) << "tick " << tick;
     EXPECT_FLOAT_EQ(LastEffort("left_rear_motor"), 0.0F);
   }
@@ -194,20 +196,21 @@ TEST_F(Windows, NothingToSayWritesNothing) {
   const WindowId id = set.Add(Scanner(), "Lidar");
   ASSERT_TRUE(set.Control(id, SteerOf("left_front")));
   set.ApplyWrites();  // never fed
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
 
   ASSERT_TRUE(set.Feed(id, Holding(Key::kW)));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 1.5F);
 
   ASSERT_TRUE(set.Feed(id, Input{}));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
 }
 
+// A controller belongs to its window, not to what it shows.
 TEST_F(Windows, ControllersStayThroughASwapAndGoWithTheirWindow) {
   WindowSet set;
   const WindowId front = set.Add(Scanner(), "Front");
@@ -226,7 +229,7 @@ TEST_F(Windows, ControllersStayThroughASwapAndGoWithTheirWindow) {
   ASSERT_TRUE(set.Feed(front, Holding(Key::kW)));
   EXPECT_FALSE(set.Feed(rear, Holding(Key::kW)));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 2.5F);
   EXPECT_FLOAT_EQ(LastEffort("left_rear_motor"), 0.0F);
 
@@ -235,7 +238,7 @@ TEST_F(Windows, ControllersStayThroughASwapAndGoWithTheirWindow) {
   EXPECT_EQ(set.FindController<Steer>(front), nullptr);
   EXPECT_TRUE(set.Contains(front));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
 }
 
@@ -251,7 +254,7 @@ TEST_F(Windows, TwoControllersOnOneWindowWriteInTurn) {
   ASSERT_TRUE(set.Control(id, std::move(second)));
   ASSERT_TRUE(set.Feed(id, Holding(Key::kW)));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), -0.5F);
 }
 
@@ -269,7 +272,7 @@ TEST_F(Windows, ReleaseStopsEveryControllerButKeepsTheWindow) {
   EXPECT_EQ(set.FindController<Steer>(id), nullptr);
   ASSERT_TRUE(set.Feed(id, Holding(Key::kW)));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
   EXPECT_FLOAT_EQ(LastEffort("right_front_motor"), 0.0F);
 
@@ -277,7 +280,7 @@ TEST_F(Windows, ReleaseStopsEveryControllerButKeepsTheWindow) {
   ASSERT_TRUE(set.Control(id, SteerOf("left_front")));
   ASSERT_TRUE(set.Feed(id, Holding(Key::kW)));
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 1.5F);
 }
 
@@ -303,7 +306,7 @@ TEST_F(Windows, AClosedWindowIsGoneForEverything) {
   EXPECT_EQ(set.Title(kept), "Kept");
   // Nothing was put on it, so nothing writes.
   set.ApplyWrites();
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
 }
 
@@ -315,7 +318,7 @@ TEST_F(Windows, AWindowWithNoControllerSteersNothing) {
   ASSERT_TRUE(set.Feed(id, Holding(Key::kW)));
   set.ApplyWrites();
   const float spin = Spin("left_front");
-  ASSERT_TRUE(sim_.Step(kDt));
+  sim_.Step(kDt);
   EXPECT_FLOAT_EQ(LastEffort("left_front_motor"), 0.0F);
   // Nobody set it spinning: the wheel moves only as the sim moves it.
   EXPECT_NEAR(Spin("left_front"), spin, 1e-2F);

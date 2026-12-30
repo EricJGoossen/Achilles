@@ -1,6 +1,13 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// JointLimitStep wires DetectJointLimitOp (algorithms_joint_limit_
+// joint_limit_ops.cpp covers its math) over a real JointLimitView: one
+// linear pass over every row of the TopologicalOrdering topology, reading
+// whatever pose ABA's (shared) kJointPosition holds now. What's under test
+// here is that wiring -- every joint's rows written, at its own row, from
+// this tick's pose. That it runs as part of the collision pipeline is
+// algorithms_step_lists.cpp's to check.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -8,27 +15,19 @@
 #include <string>
 
 #include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/conventions.hpp"
 #include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/joint_limit/joint_limit_step.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/spatial/transform.hpp"
-#include "engine/topology/orderings.hpp"
+#include "interface/sim_config.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"
 #include "util/tmp.hpp"
 
-// JointLimitStep wires DetectJointLimitOp (algorithms_joint_limit_
-// joint_limit_ops.cpp covers its math) over a real JointLimitView: one
-// linear pass over every row of the TopologicalOrdering topology, reading
-// whatever pose ABA's (shared) kJointPosition holds now. What's under test
-// here is that wiring -- every joint's rows written, at its own row, from
-// this tick's pose. That it runs as part of the collision pipeline is
-// algorithms_integrators.cpp's to check.
-
 using namespace achilles::algorithms;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::interface::SimConfig;
+using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::Dof0LimitFields;
 using achilles::test_support::kPendulumInertia;
 using achilles::test_support::MakeRegisteredSim;
@@ -61,8 +60,7 @@ LimitRow Dof0Row(const RegisteredSim& sim, std::size_t joint) {
   return {
       view.Load<JointLimitField::kLimitDistance, ScalarOperationT>(row)[0],
       view.Load<JointLimitField::kLimitSide, ScalarOperationT>(row)[0],
-      (view.Load<JointLimitField::kLimitActive, std::int32_t>(row)
-           .AsStorage() &
+      (view.Load<JointLimitField::kLimitActive, std::int32_t>(row).AsStorage() &
        1) != 0
   };
 }
@@ -76,7 +74,12 @@ TEST(JointLimitStep, DetectsAJointPastItsLimit) {
   RegisteredSim sim = MakeRegisteredSim(
       dir,
       RevoluteZJointArow(
-          "hinge", "", kPendulumInertia, 1.2F, 0.0F, Dof0LimitFields(-1.0F, 1.0F)
+          "hinge",
+          "",
+          kPendulumInertia,
+          1.2F,
+          0.0F,
+          Dof0LimitFields(-1.0F, 1.0F)
       )
   );
   RunDetector(sim);
@@ -95,10 +98,19 @@ TEST(JointLimitStep, EachJointGetsItsOwnRow) {
   RegisteredSim sim = MakeRegisteredSim(
       dir,
       RevoluteZJointArow(
-          "upper", "", kPendulumInertia, 0.9F, 0.0F, Dof0LimitFields(-1.0F, 0.5F)
+          "upper",
+          "",
+          kPendulumInertia,
+          0.9F,
+          0.0F,
+          Dof0LimitFields(-1.0F, 0.5F)
       ) +
           RevoluteZJointArow(
-              "lower", "upper", kPendulumInertia, -0.1F, 0.0F,
+              "lower",
+              "upper",
+              kPendulumInertia,
+              -0.1F,
+              0.0F,
               Dof0LimitFields(0.0F, 2.0F)
           )
   );
@@ -122,7 +134,12 @@ TEST(JointLimitStep, ReadsThePoseAtTheTimeItRuns) {
   RegisteredSim sim = MakeRegisteredSim(
       dir,
       RevoluteZJointArow(
-          "hinge", "", kPendulumInertia, 1.2F, 0.0F, Dof0LimitFields(-1.0F, 1.0F)
+          "hinge",
+          "",
+          kPendulumInertia,
+          1.2F,
+          0.0F,
+          Dof0LimitFields(-1.0F, 1.0F)
       )
   );
   RunDetector(sim);

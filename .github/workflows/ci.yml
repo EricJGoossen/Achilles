@@ -49,11 +49,32 @@ jobs:
       - name: Check formatting (src/, include/, examples/)
         run: ./scripts/check-format.sh
 
-  tidy:
-    name: clang-tidy
+  conventions:
+    name: conventions
     needs: setup
     runs-on: ubuntu-latest
     container: ${{ needs.setup.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Errors fail the run; its warnings are heuristics and never do.
+      - name: Check the conventions (docs/conventions/)
+        run: python3 ./scripts/check-conventions.py
+
+  # The two tidy checks are the slowest, so each is split across four
+  # runners. The scripts record which files passed, by a hash of the file and
+  # every project header it includes; keeping that record between runs
+  # re-checks only what changed. The key covers what the hash leaves out: the
+  # tools in the image and the build's own configuration.
+  tidy-parts:
+    name: clang-tidy ${{ matrix.shard }}/4
+    needs: setup
+    runs-on: ubuntu-latest
+    container: ${{ needs.setup.outputs.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
 
@@ -62,15 +83,45 @@ jobs:
           CC: clang
           CXX: clang++
         run: cmake -S . -B build -G Ninja
+
+      - name: Restore the results of earlier runs
+        uses: actions/cache/restore@v6
+        with:
+          path: build/.check-tidy-cache
+          key: tidy-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: tidy-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-
 
       - name: Check clang-tidy (src/, include/, examples/, tests/)
-        run: ./scripts/check-tidy.sh build
+        run: ./scripts/check-tidy.sh --shard ${{ matrix.shard }}/4 build
 
-  tidy-analyzer:
-    name: clang-tidy (analyzer)
+      # After a failure too: the files that passed needn't run again.
+      - name: Save the results
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: build/.check-tidy-cache
+          key: tidy-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # main's ruleset requires a check of exactly this name. It always runs: a
+  # skipped job would count as passing.
+  tidy:
+    name: clang-tidy
+    needs: tidy-parts
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every part passed
+        run: test "${{ needs.tidy-parts.result }}" = success
+
+  tidy-analyzer-parts:
+    name: clang-tidy (analyzer) ${{ matrix.shard }}/4
     needs: setup
     runs-on: ubuntu-latest
     container: ${{ needs.setup.outputs.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
 
@@ -80,8 +131,33 @@ jobs:
           CXX: clang++
         run: cmake -S . -B build -G Ninja
 
+      - name: Restore the results of earlier runs
+        uses: actions/cache/restore@v6
+        with:
+          path: build/.check-tidy-analyzer-cache
+          key: tidy-analyzer-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: tidy-analyzer-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-
+
       - name: Check clang-tidy analyzer checks (src/, include/, tests/)
-        run: ./scripts/check-tidy-analyzer.sh build
+        run: ./scripts/check-tidy-analyzer.sh --shard ${{ matrix.shard }}/4 build
+
+      # After a failure too: the files that passed needn't run again.
+      - name: Save the results
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: build/.check-tidy-analyzer-cache
+          key: tidy-analyzer-${{ matrix.shard }}-${{ hashFiles('.devcontainer/Dockerfile', 'CMakeLists.txt', 'tests/CMakeLists.txt', 'include/achilles/build_config.hpp.in') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Required by name, as above.
+  tidy-analyzer:
+    name: clang-tidy (analyzer)
+    needs: tidy-analyzer-parts
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every part passed
+        run: test "${{ needs.tidy-analyzer-parts.result }}" = success
 
   test:
     name: build & test
@@ -91,35 +167,70 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # ccache's cache, kept between runs: only what changed is compiled.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-
+
+      # CMakeLists.txt's Debug flags without -g: every test is its own
+      # program, and their debug info alone fills the runner's disk. A build
+      # type of its own has no default flags, so asserts stay on.
       - name: Configure
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S . -B build -G Ninja
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=CI
+          -DCMAKE_CXX_FLAGS="-O1 -fno-omit-frame-pointer"
 
       - name: Build
-        run: cmake --build build
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.cache/ccache"
+          export CCACHE_MAXSIZE=500M
+          cmake --build build
+          ccache --show-stats
+
+      - name: Save the compiler cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/ccache
+          key: ccache-${{ github.run_id }}-${{ github.run_attempt }}
 
       # The consumer_* cases build Achilles as a library in a nested
       # project; they're left out here for now.
       - name: Run tests
         run: ctest --test-dir build --output-on-failure -LE consumer
   consumer:
-    name: build as a library (headless)
+    name: build as a library (GPU ${{ matrix.gpu }})
     needs: setup
     runs-on: ubuntu-latest
     container: ${{ needs.setup.outputs.image }}
+    # Once without the GPU and once with it, as tests/CMakeLists.txt's
+    # consumer_no_gpu and consumer_gpu do. The consumer never renders, so
+    # the GPU build needs the GL/EGL libraries to link, not a GPU to run.
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: ["OFF", "ON"]
     steps:
       - uses: actions/checkout@v5
 
-      # tests/consumer includes Achilles the way another repo does, with
-      # the GPU off: catches duplicate symbols across translation units
-      # and settings that leak into the including project.
+      # tests/consumer includes Achilles the way another repo does:
+      # catches duplicate symbols across translation units, settings that
+      # leak into the including project, and a dependency on the GPU where
+      # there's meant to be none.
       - name: Configure
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S tests/consumer -B build-consumer -G Ninja
+        run: >
+          cmake -S tests/consumer -B build-consumer -G Ninja
+          -DACHILLES_WITH_GPU=${{ matrix.gpu }}
 
       - name: Build
         run: cmake --build build-consumer

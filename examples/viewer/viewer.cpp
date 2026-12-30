@@ -35,41 +35,53 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/integrators.hpp"
 #include "display/renderer.hpp"
 #include "display/views/camera/camera_view.hpp"
 #include "display/views/lidar_view.hpp"
 #include "display/views/reading_view.hpp"
 #include "display/window_set.hpp"
-#include "domain/attachment/attachment_kind.hpp"
+#include "domain/attachment/attachment_contract.hpp"
 #include "domain/sensing/camera.hpp"
 #include "domain/sensing/lidar.hpp"
+#include "interface/integrator.hpp"
 #include "interface/simulation.hpp"
 
 namespace {
 
 using achilles::interface::Simulation;
 
+// The command line, as ParseArgs reads it.
+// Example: std::optional<Args> args = ParseArgs(argc, argv);
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  float dt = 0.002F;
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config, or empty for defaults
+  float dt = 0.002F;        // s per tick
+  // The integrator to run.
   Simulation::Integrator integrator =
       Simulation::Integrator::kSemiImplicitEuler;
-  float seconds = 0.0F;  // 0: run until every window is closed
+  float seconds = 0.0F;  // s to run; 0: until every window is closed
 };
 
-// Every --integrator name, joined by `separator`.
+// Prints every --integrator name.
+//
+// out: the stream.
+// separator: what goes between names.
+// Example: PrintIntegratorNames(std::cerr, "|");
 void PrintIntegratorNames(std::ostream& out, std::string_view separator) {
   std::string_view between;
-  for (const achilles::algorithms::IntegratorEntry& entry :
-       achilles::algorithms::kIntegrators) {
+  for (const achilles::interface::IntegratorEntry& entry :
+       achilles::interface::kIntegrators) {
     out << between << entry.name;
     between = separator;
   }
 }
 
-// The arguments, or nothing, with what was wrong printed.
+// Reads the command line (the usage line above), printing what was wrong.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: the arguments, or std::nullopt for a malformed command line.
+// Example: const std::optional<Args> args = ParseArgs(argc, argv);
 std::optional<Args> ParseArgs(int argc, char** argv) {
   const std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   Args args;
@@ -82,7 +94,7 @@ std::optional<Args> ParseArgs(int argc, char** argv) {
       args.seconds = std::strtof(argv_span[++i], nullptr);
     } else if (arg == "--integrator" && has_value) {
       const std::optional<Simulation::Integrator> integrator =
-          achilles::algorithms::IntegratorFromName(argv_span[++i]);
+          achilles::interface::IntegratorFromName(argv_span[++i]);
       if (!integrator.has_value()) {
         std::cerr << "viewer: --integrator must be one of ";
         PrintIntegratorNames(std::cerr, ", ");
@@ -108,7 +120,12 @@ std::optional<Args> ParseArgs(int argc, char** argv) {
   return args;
 }
 
-// "name", or "name #i" past an archetype's first instance: a window's title.
+// A window's title: "name", or "name #i" past an archetype's first instance.
+//
+// name: the sensor's name.
+// instance: its instance.
+// Returns: the title.
+// Example: Label("gyro", 2)  // "gyro #2"
 std::string Label(std::string_view name, std::size_t instance) {
   std::string label(name);
   if (instance > 0) {
@@ -117,10 +134,14 @@ std::string Label(std::string_view name, std::size_t instance) {
   return label;
 }
 
-// Puts up, for every sensor of `sim`, the display that shows it: a camera
-// its image, a lidar its scan, and any other sensor whose reading has
-// channels its readings over time -- each camera flown by its window.
-// Returns how many it put up.
+// Puts up, for every sensor of `sim`, the display that shows it: a camera its
+// image, flown by its window, a lidar its scan, and any other sensor with
+// channels its readings over time.
+//
+// renderer: the renderer.
+// sim: the sim.
+// Returns: how many displays it put up.
+// Example: if (AttachDisplays(renderer, sim) == 0) { ... }
 std::size_t AttachDisplays(
     achilles::display::Renderer& renderer, const Simulation& sim
 ) {
@@ -152,7 +173,7 @@ std::size_t AttachDisplays(
                   attach(display::LidarView(attachment.handle), attachment);
                 } else if constexpr (achilles::domain::attachment::SensorLike<
                                          K> &&
-                                     display::HasChannels<K>) {
+                                     display::KindHasChannels<K>) {
                   attach(
                       display::ReadingView<K>(attachment.handle), attachment
                   );
@@ -167,13 +188,19 @@ std::size_t AttachDisplays(
   return attached;
 }
 
+// Steps the scene in real time on args.integrator, with a display for every
+// sensor, until every window closes or args.seconds pass.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(*args);
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      (!args.config_path.empty() && !sim.LoadConfigFile(args.config_path)) ||
-      !sim.Init()) {
-    return 1;
+  sim.LoadArowFile(args.arow_path);
+  if (!args.config_path.empty()) {
+    sim.LoadConfigFile(args.config_path);
   }
+  sim.Init();
   sim.SetIntegrator(args.integrator);
 
   float sim_time = 0.0F;
@@ -188,7 +215,8 @@ int Run(const Args& args) {
       },
       [&] {
         sim_time += args.dt;
-        return sim.Step(args.dt);
+        sim.Step(args.dt);
+        return true;
       },
       [&] { return args.seconds > 0.0F && sim_time >= args.seconds; }
   );
@@ -197,6 +225,12 @@ int Run(const Args& args) {
 
 }  // namespace
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: viewer scene.arow sim_config.yaml --integrator rk4
 int main(int argc, char** argv) {
   const std::optional<Args> args = ParseArgs(argc, argv);
   if (!args.has_value()) {

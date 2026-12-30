@@ -1,7 +1,7 @@
 # A four-wheeled skid-steer robot, shared by the waypoint_robot and maze scenes.
 # A scene gives it a welded `robot_mount` joint to attach to, and that joint's
 # fixed transform places it. The scene also picks its sensors from
-# shared/sensors; its motors come with it.
+# shared/sensors and its motors from shared/actuators.
 #
 # The chassis floats on a free joint with its frame at axle height (0.1 m,
 # the wheels' radius, above the ground); its box rises from there. In its own
@@ -21,11 +21,6 @@ archetype: wheeled_robot
 attach:
   archetype: scene
   joint: robot_mount
-includes:
-  - ../actuators/left_front_motor.arow
-  - ../actuators/left_rear_motor.arow
-  - ../actuators/right_front_motor.arow
-  - ../actuators/right_rear_motor.arow
 joints:
   # 5 kg box, half-extents (0.2, 0.06, 0.3), its center 0.06 above the
   # frame: h = m * c = (0, 0.3, 0), and the box's own inertia about its

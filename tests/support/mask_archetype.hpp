@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The concept archetype for domain::math::MaskLike, shared by the tests of
+// its generic consumers.
+
 #pragma once
 
 #include <algorithm>

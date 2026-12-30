@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/domain/spatial/inertia.hpp.
 #include <gtest/gtest.h>
 
 #include <xsimd/xsimd.hpp>
@@ -58,11 +59,13 @@ Inertia<float> ShiftedInertia() {
 
 // ===== Inertia<T> =====
 
+// A default inertia must be zero: fields are seeded from it.
 TEST(InertiaConstruction, DefaultIsZero) {
   Inertia<float> i;
   EXPECT_TRUE(i.IsZero());
 }
 
+// Each of the eight parameters lands in its own accessor.
 TEST(InertiaConstruction, FromEightComponents) {
   Inertia<float> i = ValidInertia();
   EXPECT_FLOAT_EQ(i.Mass(), 2.0F);
@@ -97,6 +100,7 @@ TEST(InertiaConstruction, RejectsNegativeMass) {
   );
 }
 
+// Moments breaking the triangle inequality aren't a physical body.
 TEST(InertiaConstruction, RejectsTriangleInequalityViolation) {
   // Eigenvalues (with h=0) are just the diagonal: (0.1, 0.1, 10) fails
   // 0.1 + 0.1 >= 10.
@@ -104,23 +108,21 @@ TEST(InertiaConstruction, RejectsTriangleInequalityViolation) {
       Inertia<float>(
           1.0F, Vector3<float>::Zero(), 0.1F, 0.1F, 10.0F, 0.0F, 0.0F, 0.0F
       ),
-      ""
+      "physically realizable"
   );
 }
 
-// The (mass, h, Matrix3x3) constructor's symmetry assert was, until now,
-// only ever exercised by a matrix that happened to already be symmetric
-// (FromSymmetricMatrix3x3MatchesEightComponentForm above) -- it had never
-// actually been proven to fire on a genuinely asymmetric matrix.
+// The (mass, h, Matrix3x3) constructor's symmetry assert fires on a
+// genuinely asymmetric matrix, not only passes a symmetric one
+// (FromSymmetricMatrix3x3MatchesEightComponentForm above).
 TEST(InertiaConstruction, RejectsNonSymmetricMatrix3x3) {
   Matrix3x3<float> asymmetric(
       2.0F, 5.0F, 0.0F, 0.0F, 3.0F, 0.0F, 0.0F, 0.0F, 4.0F
   );  // (0,1) = 5 but (1,0) = 0
-  EXPECT_DEATH(
-      Inertia<float>(2.0F, Vector3<float>::Zero(), asymmetric), ""
-  );
+  EXPECT_DEATH(Inertia<float>(2.0F, Vector3<float>::Zero(), asymmetric), "");
 }
 
+// Zero and SetZero clear mass, offset and every moment.
 TEST(InertiaStaticConstructors, ZeroAndSetZero) {
   EXPECT_TRUE(Inertia<float>::Zero().IsZero());
 
@@ -130,6 +132,7 @@ TEST(InertiaStaticConstructors, ZeroAndSetZero) {
   EXPECT_TRUE(i.IsZero());
 }
 
+// Identity is unit mass and moments with no offset, both ways.
 TEST(InertiaStaticConstructors, IdentityAndSetIdentity) {
   Inertia<float> id = Inertia<float>::Identity();
   EXPECT_FLOAT_EQ(id.Mass(), 1.0F);
@@ -172,6 +175,7 @@ TEST(InertiaAccess, AllAccessorsAgree) {
   EXPECT_TRUE(i.AsArticulated().AsMatrix().IsApprox(m));
 }
 
+// Two different bodies must compare unequal.
 TEST(InertiaComparison, EqualityAndInequality) {
   Inertia<float> a = ValidInertia();
   Inertia<float> b = a;
@@ -183,6 +187,7 @@ TEST(InertiaComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real body isn't zero.
 TEST(InertiaComparison, IsApproxAndIsZero) {
   Inertia<float> a = ValidInertia();
   Inertia<float> close = a * 1.0000001F;
@@ -208,6 +213,7 @@ TEST(InertiaArithmetic, InertiaPlusInertia) {
   EXPECT_TRUE(in_place.IsApprox(sum));
 }
 
+// Subtracting undoes adding, by value and in place.
 TEST(InertiaArithmetic, InertiaMinusInertia) {
   Inertia<float> a = ValidInertia();
   Inertia<float> diff = (a + a) - a;
@@ -230,6 +236,7 @@ TEST(InertiaArithmetic, SubtractionRejectsNegativeResultMass) {
   EXPECT_DEATH(lighter - heavier, "");
 }
 
+// Mixed sums agree with summing both as 6x6 operators, either order.
 TEST(InertiaArithmetic, InertiaPlusInertiaOperatorMatchesArticulatedForm) {
   Inertia<float> a = ValidInertia();
   InertiaOperator<float> expected = a.AsArticulated() + a.AsArticulated();
@@ -237,6 +244,7 @@ TEST(InertiaArithmetic, InertiaPlusInertiaOperatorMatchesArticulatedForm) {
   EXPECT_TRUE((a.AsArticulated() + a).IsApprox(expected));
 }
 
+// A body less its own operator is zero, either order.
 TEST(InertiaArithmetic, InertiaMinusInertiaOperatorIsZeroForSameBody) {
   Inertia<float> a = ValidInertia();
   EXPECT_TRUE((a - a.AsArticulated()).IsZero());
@@ -255,6 +263,7 @@ TEST(InertiaScalarAlgebra, MultiplyAndDivide) {
   EXPECT_TRUE(divided.IsApprox(a));
 }
 
+// Scaling in place agrees with scaling by value, and undoes.
 TEST(InertiaScalarAlgebra, CompoundMultiplyAndDivide) {
   Inertia<float> a = ValidInertia();
   Inertia<float> in_place = a;
@@ -287,6 +296,7 @@ TEST(InertiaApply, VelocityMatchesArticulatedForm) {
   EXPECT_TRUE(via_sparse.IsApprox(via_operator, 1e-4F));
 }
 
+// The sparse I a must match the dense 6x6 product ABA otherwise uses.
 TEST(InertiaApply, AccelerationMatchesArticulatedForm) {
   Inertia<float> i = ValidInertia();
   SpatialAcceleration<float> a(
@@ -311,6 +321,7 @@ TEST(InertiaInverse, RoundTripsThroughApply) {
   EXPECT_TRUE(recovered.IsApprox(v, 1e-3F));
 }
 
+// The inverse is a true inverse of the 6x6 form.
 TEST(InertiaInverse, MatrixProductIsIdentity) {
   Inertia<float> i = ValidInertia();
   Matrix6x6<float> product = i.AsMatrix() * i.Inverse().AsMatrix();
@@ -337,8 +348,14 @@ TEST(InertiaBatched, ScalarAlgebraAndInverseMatchScalarPerLane) {
   using B = xsimd::batch<float>;
   Inertia<float> scalar_body = ValidInertia();
   Inertia<B> body(
-      B(scalar_body.Mass()), Vector3<B>::Zero(), B(scalar_body.Ixx()),
-      B(scalar_body.Iyy()), B(scalar_body.Izz()), B(0.0F), B(0.0F), B(0.0F)
+      B(scalar_body.Mass()),
+      Vector3<B>::Zero(),
+      B(scalar_body.Ixx()),
+      B(scalar_body.Iyy()),
+      B(scalar_body.Izz()),
+      B(0.0F),
+      B(0.0F),
+      B(0.0F)
   );
 
   Inertia<B> scaled = body * B(2.0F);
@@ -364,17 +381,20 @@ TEST(InertiaBatched, ScalarAlgebraAndInverseMatchScalarPerLane) {
 
 // ===== InertiaOperator<T, Inverted> =====
 
+// A default operator must be zero: ABA accumulates into it.
 TEST(InertiaOperatorConstruction, DefaultIsZero) {
   ArticulatedInertiaOperator<float> op;
   EXPECT_TRUE(op.IsZero());
 }
 
+// Wrapping a 6x6 keeps every entry in place.
 TEST(InertiaOperatorConstruction, FromMatrix6x6) {
   Matrix6x6<float> m = ValidInertia().AsMatrix();
   ArticulatedInertiaOperator<float> op(m);
   EXPECT_TRUE(op.AsMatrix().IsApprox(m));
 }
 
+// Zero and SetZero clear every entry.
 TEST(InertiaOperatorStaticConstructors, ZeroAndSetZero) {
   EXPECT_TRUE(ArticulatedInertiaOperator<float>::Zero().IsZero());
 
@@ -383,6 +403,7 @@ TEST(InertiaOperatorStaticConstructors, ZeroAndSetZero) {
   EXPECT_TRUE(op.IsZero());
 }
 
+// Identity is the 6x6 identity, both ways.
 TEST(InertiaOperatorStaticConstructors, IdentityAndSetIdentity) {
   ArticulatedInertiaOperator<float> id =
       ArticulatedInertiaOperator<float>::Identity();
@@ -418,9 +439,8 @@ TEST(InertiaOperatorAsSparse, RoundTripsThroughAsArticulated) {
   EXPECT_TRUE(shifted.AsArticulated().AsSparse().IsApprox(shifted, 1e-3F));
 }
 
-// AsSparse()'s own precondition (IsSparseRepresentable) was, until now,
-// only ever exercised by matrices that already had the right block
-// structure -- never proven to actually reject one that doesn't. Breaking
+// AsSparse()'s own precondition (IsSparseRepresentable) rejects a matrix
+// without the right block structure, not only accepts one with it. Breaking
 // the top-left block's symmetry (a plain Identity would trivially satisfy
 // every check) is enough to violate it.
 TEST(InertiaOperatorAsSparse, RejectsNonSparseRepresentableStructure) {
@@ -430,6 +450,7 @@ TEST(InertiaOperatorAsSparse, RejectsNonSparseRepresentableStructure) {
   EXPECT_DEATH(op.AsSparse(), "");
 }
 
+// Two different operators must compare unequal.
 TEST(InertiaOperatorComparison, EqualityAndInequality) {
   ArticulatedInertiaOperator<float> a = ValidInertia().AsArticulated();
   ArticulatedInertiaOperator<float> b = a;
@@ -442,6 +463,7 @@ TEST(InertiaOperatorComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real operator isn't zero.
 TEST(InertiaOperatorComparison, IsApproxAndIsZero) {
   ArticulatedInertiaOperator<float> a = ValidInertia().AsArticulated();
   EXPECT_TRUE(a.IsApprox(a * 1.0000001F));
@@ -466,6 +488,7 @@ TEST(InertiaOperatorArithmetic, AdditionAndSubtraction) {
   EXPECT_TRUE(in_place.IsApprox(a));
 }
 
+// Adding then removing a body's inertia leaves zero: ABA's fold.
 TEST(InertiaOperatorArithmetic, CompoundAddAndSubtractInertia) {
   Inertia<float> i = ValidInertia();
   ArticulatedInertiaOperator<float> op =
@@ -510,6 +533,7 @@ TEST(InertiaOperatorApply, NonInvertedVelocityAndAcceleration) {
   EXPECT_TRUE(f.AsVector6().IsApprox((op.AsMatrix() * a).AsVector6(), 1e-4F));
 }
 
+// The inverted operator undoes the operator, force back to motion.
 TEST(InertiaOperatorApply, InvertedRoundTripsMomentumAndForce) {
   InvertedArticulatedInertiaOperator<float> inv = ValidInertia().Inverse();
   ArticulatedInertiaOperator<float> op = ValidInertia().AsArticulated();
@@ -552,6 +576,7 @@ TEST(InertiaOperatorMatrixOps, TransposeOfSymmetricInertiaIsNoOp) {
   EXPECT_TRUE(in_place.IsApprox(op));
 }
 
+// An inverse is marked inverted and multiplies back to identity.
 TEST(InertiaOperatorMatrixOps, InverseFlipsInvertedFlagAndProductIsIdentity) {
   ArticulatedInertiaOperator<float> op = ValidInertia().AsArticulated();
   InvertedArticulatedInertiaOperator<float> inv = op.Inverse();

@@ -22,6 +22,7 @@ const auto kNoAttach = [](achilles::display::Renderer& /*renderer*/) {
 
 }  // namespace
 
+// The loop ticks until done() says stop, and no further.
 TEST(RunInRealTime, TicksUntilItsDone) {
   int ticks = 0;
   RunInRealTime<false>(
@@ -37,6 +38,7 @@ TEST(RunInRealTime, TicksUntilItsDone) {
   EXPECT_EQ(ticks, 5);
 }
 
+// A failed tick ends the run at once, done() or not.
 TEST(RunInRealTime, StopsAtTheFirstTickThatFails) {
   int ticks = 0;
   RunInRealTime<false>(
@@ -49,6 +51,7 @@ TEST(RunInRealTime, StopsAtTheFirstTickThatFails) {
   EXPECT_EQ(ticks, 3);
 }
 
+// A run that's already done never ticks.
 TEST(RunInRealTime, AlreadyDoneRunsNothing) {
   int ticks = 0;
   RunInRealTime<false>(

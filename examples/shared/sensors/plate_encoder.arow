@@ -1,0 +1,10 @@
+# The plate pivot's encoder, on its motor's shaft: 4096 counts a turn about
+# the pivot's axis (local z), and a velocity estimate with a little noise on
+# it.
+sensor: plate_encoder
+kind: encoder
+attach: {archetype: plate_rig, joint: plate}
+config:
+  axis: [0, 0, 1]
+  position_resolution: 0.0015340
+  velocity_noise_density: 0.002

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/domain/spatial/transform.hpp.
 #include <gtest/gtest.h>
 
 #include <numbers>
@@ -62,6 +63,7 @@ TEST(TransformConstruction, DefaultIsIdentity) {
   EXPECT_TRUE(t.Rotation().IsApprox(Quaternion<float>::Identity()));
 }
 
+// Each part lands in its own accessor.
 TEST(TransformConstruction, FromTranslationAndRotation) {
   Vector3<float> translation(1.0F, 2.0F, 3.0F);
   Quaternion<float> rotation =
@@ -71,12 +73,14 @@ TEST(TransformConstruction, FromTranslationAndRotation) {
   EXPECT_TRUE(t.Rotation().IsApprox(rotation));
 }
 
+// Seven numbers read translation then w-first rotation, as .arow poses are.
 TEST(TransformConstruction, FromSevenComponents) {
   Transform<float> t(1.0F, 2.0F, 3.0F, 1.0F, 0.0F, 0.0F, 0.0F);
   EXPECT_TRUE(t.Translation().IsApprox(Vector3<float>(1.0F, 2.0F, 3.0F)));
   EXPECT_TRUE(t.Rotation().IsApprox(Quaternion<float>::Identity()));
 }
 
+// Identity is no move and no turn, by value and in place.
 TEST(TransformStaticConstructors, IdentityAndSetIdentity) {
   Transform<float> id = Transform<float>::Identity();
   EXPECT_TRUE(id.Translation().IsZero());
@@ -99,6 +103,7 @@ TEST(TransformStaticConstructors, ExpMatchesLinearAndQuaternionExp) {
   EXPECT_TRUE(t.Rotation().IsApprox(Quaternion<float>::Exp(v.Angular())));
 }
 
+// An assembler flattens a pose as (translation, rotation), in that order.
 TEST(TransformAccess, TranslationRotationAndToTuple) {
   Vector3<float> translation(1.0F, 2.0F, 3.0F);
   Quaternion<float> rotation =
@@ -117,6 +122,7 @@ TEST(TransformComposition, IdentityIsNoOp) {
   EXPECT_TRUE(TransformNear(Transform<float>::Identity() * t, t));
 }
 
+// *= composes in the same order as *.
 TEST(TransformComposition, CompoundMultiplyMatchesBinary) {
   Transform<float> a = ArbitraryTransform();
   Transform<float> b(
@@ -138,6 +144,7 @@ TEST(TransformInverse, ComposedWithOriginalIsIdentity) {
   EXPECT_TRUE(TransformNear(t.Inverse() * t, Transform<float>::Identity()));
 }
 
+// Inverting in place must give what the by-value inverse does.
 TEST(TransformInverse, InPlaceMatchesByValue) {
   Transform<float> t = ArbitraryTransform();
   Transform<float> expected = t.Inverse();
@@ -173,6 +180,7 @@ TEST(TransformApplySpatialVelocity, IdentityIsNoOp) {
   EXPECT_TRUE(Transform<float>::Identity().Apply(v).IsApprox(v));
 }
 
+// Moving a velocity by a product equals moving it by each in turn.
 TEST(TransformApplySpatialVelocity, ComposedTransformMatchesSequentialApply) {
   Transform<float> t1 = ArbitraryTransform();
   Transform<float> t2(
@@ -188,6 +196,7 @@ TEST(TransformApplySpatialVelocity, ComposedTransformMatchesSequentialApply) {
   EXPECT_TRUE(composed.IsApprox(sequential, 1e-4F));
 }
 
+// Moving an acceleration by a product equals moving it by each in turn.
 TEST(
     TransformApplySpatialAcceleration, ComposedTransformMatchesSequentialApply
 ) {
@@ -205,6 +214,7 @@ TEST(
   EXPECT_TRUE(composed.IsApprox(sequential, 1e-4F));
 }
 
+// Moving a force by a product equals moving it by each in turn.
 TEST(TransformApplySpatialForce, ComposedTransformMatchesSequentialApply) {
   Transform<float> t1 = ArbitraryTransform();
   Transform<float> t2(
@@ -239,6 +249,7 @@ TEST(TransformApplyInertia, MatchesMatrixAndOperatorOverloads) {
   EXPECT_TRUE(via_sparse.IsApprox(via_operator, 1e-3F));
 }
 
+// Moving an inertia by no transform leaves it alone.
 TEST(TransformApplyInertia, IdentityIsNoOp) {
   Inertia<float> i(
       2.0F, Vector3<float>::Zero(), 2.0F, 3.0F, 4.0F, 0.0F, 0.0F, 0.0F
@@ -248,6 +259,7 @@ TEST(TransformApplyInertia, IdentityIsNoOp) {
 
 // --- Log: Exp's inverse, (rotation vector, translation) ---
 
+// Log of no motion is zero, not NaN from the zero-angle limit.
 TEST(TransformLog, IdentityLogsToZero) {
   EXPECT_TRUE(Transform<float>::Identity().Log().IsZero());
 }
@@ -263,7 +275,7 @@ TEST(TransformLog, IsRotationLogThenTranslation) {
 
 // The defining round trips, both directions: Exp(Log(x)) == x, and
 // Log(Exp(v)) == v for a rotation inside half a turn -- what lets the
-// joint-limit detector read a joint's coordinate back out of the pose PI
+// joint-limit detector read a joint's coordinate back out of the pose Euler
 // integrated with Exp.
 TEST(TransformLog, RoundTripsWithExp) {
   Transform<float> x = ArbitraryTransform();
@@ -275,7 +287,6 @@ TEST(TransformLog, RoundTripsWithExp) {
   SpatialVelocity<float> v(
       Vector3<float>(0.2F, 0.1F, -0.4F), Vector3<float>(3.0F, -1.0F, 2.0F)
   );
-  EXPECT_TRUE(Transform<float>::Exp(v).Log().AsVector6().IsApprox(
-      v.AsVector6()
-  ));
+  EXPECT_TRUE(Transform<float>::Exp(v).Log().AsVector6().IsApprox(v.AsVector6())
+  );
 }

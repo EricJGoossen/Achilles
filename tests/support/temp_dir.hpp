@@ -1,14 +1,17 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// A scratch directory removed on destruction, for tests that write files.
+
 #pragma once
+
+#include <unistd.h>
 
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <unistd.h>
 
 namespace achilles::test_support {
 
@@ -22,8 +25,8 @@ namespace achilles::test_support {
 // individual TEST() as its own process invocation (`<binary>
 // --gtest_filter=Suite.Case`), so a counter starting fresh at 0 in every
 // process is not unique across the concurrent processes `ctest -j` spins up
-// from the same binary -- two tests from one file used to collide on the
-// same directory name and corrupt each other's fixture files.
+// from the same binary: two tests from one file would collide on the same
+// directory name and corrupt each other's fixture files.
 class TempDir {
  public:
   TempDir() {

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/interface/simulation.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -14,17 +15,22 @@
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "domain/actuation/dc_motor.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
-#include "engine/memory/sim_allocator.hpp"
-#include "engine/topology/orderings.hpp"
+#include "domain/sensing/encoder.hpp"
+#include "domain/sensing/gyroscope.hpp"
+#include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
 #include "interface/attachment_handle.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/simulation.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 #include "support/aba_reference.hpp"
+#include "support/arms_scene.hpp"
+#include "support/sensing_scene.hpp"
+#include "support/shaft_scene.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
 
@@ -32,7 +38,6 @@ using achilles::algorithms::Acceleration;
 using achilles::algorithms::InertiaOperator;
 using achilles::algorithms::MathematicalT;
 using achilles::algorithms::Matrix6x6;
-using achilles::algorithms::SimConfig;
 using achilles::algorithms::Transform;
 using achilles::algorithms::Vector3;
 using achilles::algorithms::Vector6;
@@ -41,17 +46,19 @@ using achilles::algorithms::aba::ABAAlgorithm;
 using achilles::algorithms::aba::ABAField;
 using achilles::algorithms::aba::ABAStep;
 using achilles::domain::archetype::Archetype;
-using achilles::engine::memory::SimAllocator;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::engine::allocation::SimAllocator;
 using achilles::interface::AngularActuator;
 using achilles::interface::LinearActuator;
 using achilles::interface::LoadArchetypes;
+using achilles::interface::SimConfig;
 using achilles::interface::Simulation;
+using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::AccumulateAbaInertia;
 using achilles::test_support::ComputeAbaAcceleration;
 using achilles::test_support::ComputeAbaVelocity;
 using achilles::test_support::RevoluteZSubspace;
 using achilles::test_support::TempDir;
+namespace scene = achilles::test_support;
 
 using B = MathematicalT;
 
@@ -130,8 +137,8 @@ std::filesystem::path WriteRevoluteZWithYaw(
 Simulation MakeInitializedSim(const TempDir& dir, float q0, float qd0 = 0.0F) {
   std::filesystem::path file = WriteRevoluteZWithYaw(dir, q0, qd0);
   Simulation sim;
-  [[maybe_unused]] bool loaded = sim.LoadArowFile(file.string());
-  [[maybe_unused]] bool initialized = sim.Init();
+  sim.LoadArowFile(file.string());
+  sim.Init();
   return sim;
 }
 
@@ -158,11 +165,11 @@ Acceleration SpatialAcceleration(Simulation& sim) {
 }
 
 // Reads kJointPosition/kJointVelocity back through ABA's OWN view --
-// deliberately not through VI's/PI's own View types -- so a passing
+// deliberately not through Euler's own View type -- so a passing
 // assertion against these actually proves the SharedAs wiring
 // (algorithms/shared_slots.hpp) is doing its job: if kJointVelocity/
-// kJointPosition weren't shared, ABA's own view would never see VI's/
-// PI's writes and would stay frozen at whatever the archetype originally
+// kJointPosition weren't shared, ABA's own view would never see Euler's
+// writes and would stay frozen at whatever the archetype originally
 // populated.
 Transform JointPosition(Simulation& sim) {
   return sim.Context()
@@ -230,17 +237,22 @@ float JointAngleZ(Simulation& sim) {
 
 }  // namespace
 
-TEST(Simulation, LoadArowFileReturnsFalseForMissingFile) {
+// A missing scene file surfaces as the loader's own error.
+TEST(Simulation, LoadArowFileThrowsForAMissingFile) {
   Simulation sim;
-  EXPECT_FALSE(sim.LoadArowFile("/nonexistent/path/does_not_exist.arow"));
+  EXPECT_THROW(
+      sim.LoadArowFile("/nonexistent/path/does_not_exist.arow"),
+      achilles::interface::ArchetypeLoadError
+  );
 }
 
-TEST(Simulation, LoadArowFileReturnsTrueForARealFile) {
+// A valid file loads without throwing.
+TEST(Simulation, LoadArowFileLoadsARealFile) {
   TempDir dir;
   std::filesystem::path file = dir.Write("base.arow", MakeRevoluteZArow(0.3F));
 
   Simulation sim;
-  EXPECT_TRUE(sim.LoadArowFile(file.string()));
+  EXPECT_NO_THROW(sim.LoadArowFile(file.string()));
 }
 
 // A real, but structurally invalid, .arow file (no `archetype:` key --
@@ -258,29 +270,29 @@ joints:
 )");
 
   Simulation sim;
-  EXPECT_FALSE(sim.LoadArowFile(file.string()));
-  EXPECT_FALSE(sim.Init());
+  EXPECT_THROW(
+      sim.LoadArowFile(file.string()), achilles::interface::ArchetypeLoadError
+  );
+  EXPECT_THROW(sim.Init(), std::runtime_error);
 }
 
-// LoadSimConfig itself never throws -- a missing file, unparsable YAML, or a
-// malformed field all fall back to SimConfig::Default() internally (see
-// interface_sim_config_loader.cpp) -- so LoadConfigFile's own try/catch
-// never actually fires for a missing path; it still returns true, having
-// silently kept the default config. Locks in that real, load-bearing
-// behavior rather than assuming a missing config file is an error.
-TEST(Simulation, LoadConfigFileReturnsTrueAndFallsBackForMissingFile) {
+// A missing config file isn't an error: LoadSimConfig falls back to
+// SimConfig::Default() with a warning (see interface_sim_config_loader.cpp).
+TEST(Simulation, LoadConfigFileFallsBackForAMissingFile) {
   Simulation sim;
-  EXPECT_TRUE(sim.LoadConfigFile("/nonexistent/path/does_not_exist.yaml"));
+  EXPECT_NO_THROW(sim.LoadConfigFile("/nonexistent/path/does_not_exist.yaml"));
 }
 
-TEST(Simulation, InitReturnsFalseWithoutLoadingAnArowFileFirst) {
+// Init with no scene has nothing to build.
+TEST(Simulation, InitThrowsWithoutLoadingAnArowFileFirst) {
   Simulation sim;
-  EXPECT_FALSE(sim.Init());
+  EXPECT_THROW(sim.Init(), std::runtime_error);
 }
 
-TEST(Simulation, StepReturnsFalseBeforeInit) {
+// Stepping before Init throws rather than reading an empty state.
+TEST(Simulation, StepThrowsBeforeInit) {
   Simulation sim;
-  EXPECT_FALSE(sim.Step(0.1F));
+  EXPECT_THROW(sim.Step(0.1F), std::runtime_error);
 }
 
 // Full stack: a real .arow file, loaded through the real LoadArchetypes,
@@ -288,14 +300,14 @@ TEST(Simulation, StepReturnsFalseBeforeInit) {
 // through the real ABAStep -- verifies the joint's own nonzero initial
 // position actually reaches kWorldTransform as a nonzero rotation, proving
 // every layer (archetype loading, allocation, View construction, the
-// engine::pass::Step dispatch, ABAStep's own strided traversal) is wired
+// engine::op_invoker::Step dispatch, ABAStep's own strided traversal) is wired
 // together correctly end to end, not just that each layer works in
 // isolation (which algorithms_aba_aba_step.cpp,
-// engine_memory_sim_allocator.cpp, etc. already cover).
+// engine_allocation_sim_allocator.cpp, etc. already cover).
 TEST(Simulation, LoadInitAndStepProduceARealNonzeroWorldTransform) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.3F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
 
   EXPECT_FALSE(
       achilles::util::AllTrue(WorldTransform(sim).Rotation().IsIdentity())
@@ -309,7 +321,7 @@ TEST(Simulation, LoadInitAndStepProduceARealNonzeroWorldTransform) {
 TEST(Simulation, AtRestStaysAtRestThroughTheRealStack) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.0F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
 
   EXPECT_TRUE(BatchApprox(
       WorldTransform(sim).Translation(), Transform::Identity().Translation()
@@ -329,7 +341,7 @@ TEST(Simulation, NonzeroVelocityFromArowProducesTheExactSpatialVelocity) {
   TempDir dir;
   Velocity qd0(Vector3(B(0.5F), B(0.0F), B(0.0F)), Vector3::Zero());
   Simulation sim = MakeInitializedSim(dir, 0.0F, 0.5F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
 
   auto reference =
       ComputeAbaVelocity(Transform::Identity(), Velocity::Zero(), B(0.0F), qd0);
@@ -344,7 +356,7 @@ TEST(Simulation, NonzeroVelocityFromArowProducesTheExactSpatialVelocity) {
 TEST(Simulation, NoConfigFileMeansZeroGravityAtRest) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.0F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
 
   EXPECT_TRUE(BatchTrue(SpatialAcceleration(sim).IsZero()));
 }
@@ -364,8 +376,8 @@ base_acceleration:
   linear: [0, 0, -9.8]
 )");
   Simulation sim = MakeInitializedSim(dir, 0.0F);
-  ASSERT_TRUE(sim.LoadConfigFile(config_file.string()));
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.LoadConfigFile(config_file.string());
+  sim.Step(0.0F);
 
   Acceleration gravity(Vector3::Zero(), Vector3(B(0.0F), B(0.0F), B(-9.8F)));
   auto velocity =
@@ -398,8 +410,8 @@ TEST(Simulation, ConfigFileLoadedAfterInitStillAffectsStep) {
 base_acceleration:
   linear: [0, 0, -9.8]
 )");
-  ASSERT_TRUE(sim.LoadConfigFile(config_file.string()));
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.LoadConfigFile(config_file.string());
+  sim.Step(0.0F);
 
   EXPECT_FALSE(achilles::util::AllTrue(SpatialAcceleration(sim).IsZero()));
 }
@@ -417,8 +429,8 @@ world_base_transform:
   rotation: [1, 0, 0, 0]
 )");
   Simulation sim = MakeInitializedSim(dir, 0.0F);
-  ASSERT_TRUE(sim.LoadConfigFile(config_file.string()));
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.LoadConfigFile(config_file.string());
+  sim.Step(0.0F);
 
   Vector3 expected_translation(B(1.0F), B(2.0F), B(3.0F));
   EXPECT_TRUE(
@@ -437,8 +449,8 @@ base_velocity:
   linear: [1, 0, 0]
 )");
   Simulation sim = MakeInitializedSim(dir, 0.0F);
-  ASSERT_TRUE(sim.LoadConfigFile(config_file.string()));
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.LoadConfigFile(config_file.string());
+  sim.Step(0.0F);
 
   Velocity expected(Vector3::Zero(), Vector3(B(1.0F), B(0.0F), B(0.0F)));
   EXPECT_TRUE(Lane0Approx(SpatialVelocity(sim), expected));
@@ -451,25 +463,25 @@ base_velocity:
 TEST(Simulation, TorqueChangesAcceleration) {
   TempDir no_torque_dir;
   Simulation no_torque = MakeInitializedSim(no_torque_dir, 0.0F);
-  ASSERT_TRUE(no_torque.Step(0.0F));
+  no_torque.Step(0.0F);
 
   TempDir torque_dir;
   Simulation with_torque = MakeInitializedSim(torque_dir, 0.0F);
   Yaw(with_torque).Apply(5.0F);
-  ASSERT_TRUE(with_torque.Step(0.0F));
+  with_torque.Step(0.0F);
 
   EXPECT_FALSE(achilles::util::AllTrue(
       SpatialAcceleration(no_torque).IsApprox(SpatialAcceleration(with_torque))
   ));
 }
 
-// Proves the SharedAs wiring between ABA/VI/PI (algorithms/shared_slots.hpp)
-// actually connects the three algorithms into one real pipeline, rather
-// than each carving its own private, unconnected copy of
+// Proves the SharedAs wiring between ABA and Euler
+// (algorithms/shared_slots.hpp) actually connects the three algorithms into one
+// real pipeline, rather than each carving its own private, unconnected copy of
 // kJointVelocity/kJointPosition/kJointAcceleration -- reading
 // kJointPosition/kJointVelocity back through ABA's OWN view (see
 // JointPosition/JointVelocityField above) after real Step() calls must
-// reflect VI's/PI's writes, not the archetype's original populated
+// reflect Euler's writes, not the archetype's original populated
 // values.
 //
 // For this joint (a diagonal inertia -- SimpleInertia in
@@ -500,7 +512,7 @@ TEST(
   );
   auto inertia = AccumulateAbaInertia(velocity, tau, i_a_base, p_base);
   // ComputeAbaAcceleration returns the full SPATIAL acceleration `a`
-  // (kSpatialAcceleration = a_pre + S*qdd), not the generalized qdd VI/PI
+  // (kSpatialAcceleration = a_pre + S*qdd), not the generalized qdd Euler's ops
   // actually consume as kJointAcceleration/read via S themselves --
   // RevoluteZSubspace's single nonzero entry (row 2, column 0, see its
   // own comment) means that lift is exactly 1:1, so the generalized
@@ -518,7 +530,7 @@ TEST(
 
   constexpr float kDt = 0.1F;
   actuator.Apply(kTau0);
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
 
   Velocity qd_after_1(qdd_expected.AsVector6() * B(kDt));
   Transform x_after_1 =
@@ -532,7 +544,7 @@ TEST(
   EXPECT_TRUE(Lane0Approx(JointPosition(sim).Rotation(), x_after_1.Rotation()));
 
   actuator.Apply(kTau0);
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
 
   Velocity qd_after_2(
       qd_after_1.AsVector6() + qdd_expected.AsVector6() * B(kDt)
@@ -563,11 +575,11 @@ TEST(
 TEST(Simulation, DtDoesNotAffectTheAbaResult) {
   TempDir dir_a;
   Simulation short_dt = MakeInitializedSim(dir_a, 0.3F, 0.5F);
-  ASSERT_TRUE(short_dt.Step(0.001F));
+  short_dt.Step(0.001F);
 
   TempDir dir_b;
   Simulation long_dt = MakeInitializedSim(dir_b, 0.3F, 0.5F);
-  ASSERT_TRUE(long_dt.Step(50.0F));
+  long_dt.Step(50.0F);
 
   EXPECT_TRUE(
       BatchApprox(SpatialAcceleration(short_dt), SpatialAcceleration(long_dt))
@@ -584,11 +596,11 @@ TEST(
 ) {
   TempDir dir_a;
   Simulation sim_a = MakeInitializedSim(dir_a, 0.3F, 0.5F);
-  ASSERT_TRUE(sim_a.Step(0.1F));
+  sim_a.Step(0.1F);
 
   TempDir dir_b;
   Simulation sim_b = MakeInitializedSim(dir_b, 0.3F, 0.5F);
-  ASSERT_TRUE(sim_b.Step(0.1F));
+  sim_b.Step(0.1F);
 
   EXPECT_TRUE(BatchApprox(
       WorldTransform(sim_a).Translation(), WorldTransform(sim_b).Translation()
@@ -608,11 +620,11 @@ TEST(Simulation, StepCanBeCalledRepeatedlyWithConsistentResults) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.3F);
 
-  ASSERT_TRUE(sim.Step(0.1F));
+  sim.Step(0.1F);
   Transform after_first = WorldTransform(sim);
   Acceleration accel_after_first = SpatialAcceleration(sim);
 
-  ASSERT_TRUE(sim.Step(0.1F));
+  sim.Step(0.1F);
   EXPECT_TRUE(
       BatchApprox(WorldTransform(sim).Translation(), after_first.Translation())
   );
@@ -628,18 +640,18 @@ TEST(Simulation, StepCanBeCalledRepeatedlyWithConsistentResults) {
 TEST(Simulation, ReloadingADifferentArowFileAndReinitializingUsesTheNewData) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.3F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
   Transform first_world = WorldTransform(sim);
 
   std::filesystem::path second_file =
       dir.Write("second.arow", MakeRevoluteZArow(1.2F));
-  ASSERT_TRUE(sim.LoadArowFile(second_file.string()));
-  ASSERT_TRUE(sim.Init());
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.LoadArowFile(second_file.string());
+  sim.Init();
+  sim.Step(0.0F);
 
   TempDir fresh_dir;
   Simulation fresh = MakeInitializedSim(fresh_dir, 1.2F);
-  ASSERT_TRUE(fresh.Step(0.0F));
+  fresh.Step(0.0F);
 
   EXPECT_FALSE(achilles::util::AllTrue(
       WorldTransform(sim).Rotation().IsApprox(first_world.Rotation())
@@ -738,7 +750,7 @@ TEST(Simulation, DefaultIntegratorIsSemiImplicitEuler) {
   Simulation sim = MakeInitializedSim(dir, 0.0F);
   Yaw(sim).Apply(4.0F);
 
-  ASSERT_TRUE(sim.Step(kOneTickDt));
+  sim.Step(kOneTickDt);
 
   EXPECT_NEAR(JointAngleZ(sim), kEulerOneTickAngle, 1e-6F);
 }
@@ -750,11 +762,11 @@ TEST(Simulation, SetIntegratorBeforeInitIsUsedByStep) {
   std::filesystem::path file = WriteRevoluteZWithYaw(dir, 0.0F);
   Simulation sim;
   sim.SetIntegrator(Simulation::Integrator::kRungeKutta4);
-  ASSERT_TRUE(sim.LoadArowFile(file.string()));
-  ASSERT_TRUE(sim.Init());
+  sim.LoadArowFile(file.string());
+  sim.Init();
   Yaw(sim).Apply(4.0F);
 
-  ASSERT_TRUE(sim.Step(kOneTickDt));
+  sim.Step(kOneTickDt);
 
   EXPECT_NEAR(JointAngleZ(sim), kExactOneTickAngle, 1e-6F);
 }
@@ -766,7 +778,7 @@ TEST(Simulation, SetIntegratorAfterInitTakesEffectOnTheNextStep) {
   sim.SetIntegrator(Simulation::Integrator::kRungeKutta4);
   Yaw(sim).Apply(4.0F);
 
-  ASSERT_TRUE(sim.Step(kOneTickDt));
+  sim.Step(kOneTickDt);
 
   EXPECT_NEAR(JointAngleZ(sim), kExactOneTickAngle, 1e-6F);
 }
@@ -807,13 +819,13 @@ TEST(Simulation, JointLimitFromArowStopsTheJoint) {
       "      joint_limit_margin: [0]\n"
   );
   Simulation sim;
-  ASSERT_TRUE(sim.LoadArowFile(file.string()));
-  ASSERT_TRUE(sim.Init());
+  sim.LoadArowFile(file.string());
+  sim.Init();
 
   AngularActuator actuator = Yaw(sim);
   for (int tick = 0; tick < 1000; ++tick) {
     actuator.Apply(4.0F);
-    ASSERT_TRUE(sim.Step(0.002F));
+    sim.Step(0.002F);
   }
 
   EXPECT_NEAR(JointAngleZ(sim), 0.5F, 0.01F);
@@ -836,7 +848,7 @@ TEST(SimulationActuator, EffortDrivesTheNextStep) {
   TempDir dir;
   Simulation sim = MakeInitializedSim(dir, 0.0F);
   Yaw(sim).Apply(5.0F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
   EXPECT_FLOAT_EQ(JointAccelerationZ(sim), 5.0F / 4.0F);
 }
 
@@ -847,9 +859,9 @@ TEST(SimulationActuator, EffortLastsExactlyOneStep) {
   Simulation sim = MakeInitializedSim(dir, 0.0F);
   AngularActuator actuator = Yaw(sim);
   actuator.Apply(4.0F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
   EXPECT_FLOAT_EQ(JointAccelerationZ(sim), 1.0F);
-  ASSERT_TRUE(sim.Step(0.0F));
+  sim.Step(0.0F);
   EXPECT_FLOAT_EQ(JointAccelerationZ(sim), 0.0F);
 }
 
@@ -861,7 +873,7 @@ TEST(SimulationActuator, EveryAbaEvaluationInATickSeesTheSameEffort) {
   Simulation sim = MakeInitializedSim(dir, 0.0F);
   sim.SetIntegrator(Simulation::Integrator::kRungeKutta4);
   Yaw(sim).Apply(4.0F);
-  ASSERT_TRUE(sim.Step(kOneTickDt));
+  sim.Step(kOneTickDt);
   EXPECT_NEAR(JointAngleZ(sim), kExactOneTickAngle, 1e-6F);
 }
 
@@ -898,11 +910,11 @@ TEST(SimulationClock, TimeSumsStepsAndInitResetsIt) {
   Simulation sim = MakeInitializedSim(dir, 0.0F);
   EXPECT_EQ(sim.Time(), 0.0);
   for (int i = 0; i < 3; ++i) {
-    ASSERT_TRUE(sim.Step(0.01F));
+    sim.Step(0.01F);
   }
   EXPECT_NEAR(sim.Time(), 0.03, 1e-6);
   EXPECT_EQ(sim.StepCount(), 3U);
-  ASSERT_TRUE(sim.Init());
+  sim.Init();
   EXPECT_EQ(sim.Time(), 0.0);
   EXPECT_EQ(sim.StepCount(), 0U);
 }
@@ -910,6 +922,125 @@ TEST(SimulationClock, TimeSumsStepsAndInitResetsIt) {
 // A failed step (here: before Init) doesn't move the clock.
 TEST(SimulationClock, FailedStepLeavesTimeAlone) {
   Simulation sim;
-  EXPECT_FALSE(sim.Step(0.01F));
+  EXPECT_THROW(sim.Step(0.01F), std::runtime_error);
   EXPECT_EQ(sim.Time(), 0.0);
+}
+
+// ---------------------------------------------------------------------------
+// Finding sensors and actuators
+// ---------------------------------------------------------------------------
+
+// A wrong name or instance throws, not a handle on someone else's row.
+TEST(SimulationLookup, SensorRejectsAnUnknownNameOrInstance) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation sim;
+  scene::LoadArms(dir, sim);
+  using achilles::domain::sensing::Gyroscope;
+  EXPECT_THROW((void)sim.Sensor<Gyroscope>("nope"), std::invalid_argument);
+  EXPECT_THROW(
+      (void)sim.Sensor<Gyroscope>("gyro", scene::kArmCopies),
+      std::invalid_argument
+  );
+}
+
+// Asking for a sensor as the wrong kind would read its records wrong.
+TEST(SimulationLookup, SensorRejectsTheWrongKind) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation sim;
+  scene::LoadArms(dir, sim);
+  EXPECT_THROW(
+      (void)sim.Sensor<achilles::domain::sensing::Encoder>("gyro"),
+      std::invalid_argument
+  );
+}
+
+// Asking for an actuator as the wrong kind would write its records wrong.
+TEST(SimulationLookup, ActuatorRejectsTheWrongKind) {
+  TempDir dir;
+  Simulation sim;
+  scene::LoadShaft(dir, sim, "angular", "");
+  EXPECT_THROW(
+      (void)sim.Actuator<achilles::domain::actuation::DcMotor>("shaft_motor"),
+      std::invalid_argument
+  );
+}
+
+// No handle exists before the sim does.
+TEST(SimulationLookup, SensorThrowsBeforeInit) {
+  Simulation sim;
+  EXPECT_THROW(
+      (void)sim.Sensor<achilles::domain::sensing::Gyroscope>("gyro"),
+      std::runtime_error
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bad attachment files
+// ---------------------------------------------------------------------------
+
+// The seed a run used can be read back to reproduce it.
+TEST(SimulationAttachmentFiles, InitRemembersItsSeed) {
+  TempDir dir;
+  scene::WriteArms(dir);
+  Simulation seeded;
+  scene::LoadArms(dir, seeded, 42);
+  EXPECT_EQ(seeded.Seed(), 42U);
+}
+
+// A misspelled setting would otherwise silently do nothing.
+TEST(SimulationAttachmentFiles, AnUnknownSensorSettingFailsInit) {
+  TempDir dir;
+  scene::WriteArms(dir, {"perod: 0.1"});
+  Simulation sim;
+  EXPECT_THROW(scene::LoadArms(dir, sim), std::invalid_argument);
+}
+
+// A misspelled setting fails loudly instead of doing nothing.
+TEST(SimulationAttachmentFiles, AnUnknownActuatorSettingFailsInit) {
+  TempDir dir;
+  Simulation sim;
+  EXPECT_THROW(
+      scene::LoadShaft(
+          dir, sim, "dc_motor", scene::kShaftMotor + "  nope: 1\n"
+      ),
+      std::invalid_argument
+  );
+}
+
+// A kind no one registered can't be configured.
+TEST(SimulationAttachmentFiles, AnUnknownKindFailsInit) {
+  TempDir dir;
+  dir.Write(
+      "odd.arow", scene::SensorFile("odd", "no_such_kind", "arm", "link")
+  );
+  scene::WriteArms(dir, {}, {"odd.arow"});
+  Simulation sim;
+  EXPECT_THROW(scene::LoadArms(dir, sim), std::invalid_argument);
+}
+
+// Names find handles, so two of one name are refused.
+TEST(SimulationAttachmentFiles, TwoSensorsWithOneNameFailToLoad) {
+  TempDir dir;
+  dir.Write("twin.arow", scene::SensorFile("gyro", "gyroscope", "arm", "link"));
+  scene::WriteArms(dir, {}, {"twin.arow"});
+  Simulation sim;
+  EXPECT_THROW(
+      sim.LoadArowFile((dir.Path() / "world.arow").string()),
+      achilles::interface::ArchetypeLoadError
+  );
+}
+
+// A sensor mounted on a joint that doesn't exist is refused.
+TEST(SimulationAttachmentFiles, ASensorOnAnUnknownJointFails) {
+  TempDir dir;
+  dir.Write(
+      "lost.arow", scene::SensorFile("lost", "gyroscope", "arm", "elbow")
+  );
+  scene::WriteArms(dir, {}, {"lost.arow"});
+  Simulation sim;
+  EXPECT_THROW(
+      scene::LoadArms(dir, sim), achilles::interface::ArchetypeLoadError
+  );
 }

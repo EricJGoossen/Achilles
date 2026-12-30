@@ -1,6 +1,18 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
+// into a real VerletView via a real SimAllocator, the same way
+// algorithms_euler_euler_step.cpp exercises VelocityStep. What's under test
+// here is the Step-level wiring -- which field each Step reads and writes, and
+// which dt it hands its Op (DtFraction * dt for a kick, the full dt for the
+// drift) -- not the per-row math, which algorithms_verlet_verlet_ops.cpp
+// covers. The full Verlet tick (these Steps interleaved with ABA) is
+// covered by algorithms_step_lists.cpp.
+//
+// As in algorithms_euler_euler_step.cpp, every archetype is a flat set of
+// independent single-joint roots, and values are written one per lane
+// GROUP (a batched Store writes a whole group at once).
 #include <gtest/gtest.h>
 
 #include <array>
@@ -11,37 +23,25 @@
 #include <utility>
 #include <vector>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_data.hpp"
 #include "algorithms/verlet/verlet_step.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
-#include "domain/joint_data.hpp"
-#include "domain/joint_layout.hpp"
-#include "engine/memory/sim_allocator.hpp"
-#include "engine/topology/orderings.hpp"
+#include "domain/layout/joint_layout.hpp"
+#include "domain/layout/joint_records.hpp"
+#include "engine/allocation/sim_allocator.hpp"
+#include "interface/sim_config.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
-
-// KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
-// into a real VerletView via a real SimAllocator, the same way
-// algorithms_vi_vi_step.cpp exercises VIStep. What's under test here is the
-// Step-level wiring -- which field each Step reads and writes, and which
-// dt it hands its Op (DtFraction * dt for a kick, the full dt for the
-// drift) -- not the per-row math, which algorithms_verlet_verlet_ops.cpp
-// covers. The full Verlet tick (these Steps interleaved with ABA) is
-// covered by algorithms_integrators.cpp.
-//
-// As in algorithms_vi_vi_step.cpp, every archetype is a flat set of
-// independent single-joint roots, and values are written one per lane
-// GROUP (a batched Store writes a whole group at once).
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::verlet;
-using achilles::domain::JointRef;
 using achilles::domain::archetype::Archetype;
-using achilles::engine::memory::SimAllocator;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::domain::layout::JointRef;
+using achilles::engine::allocation::SimAllocator;
+using achilles::interface::SimConfig;
+using achilles::policy::ordering::TopologicalOrdering;
 
 namespace {
 
@@ -63,7 +63,11 @@ std::size_t Lane() { return B::size; }
 SimAllocator<VerletAlgorithm> MakeSim(std::size_t instance_count) {
   std::vector<JointRef> root_parents(instance_count, JointRef{0, 0});
   std::array<Archetype, 1> archetypes = {Archetype(
-      "joints", {achilles::domain::kNoParent}, std::move(root_parents), true, {}
+      "joints",
+      {achilles::domain::layout::kNoParent},
+      std::move(root_parents),
+      true,
+      {}
   )};
   return SimAllocator<VerletAlgorithm>(
       achilles::domain::archetype::ArchetypeSet(archetypes)
@@ -71,7 +75,7 @@ SimAllocator<VerletAlgorithm> MakeSim(std::size_t instance_count) {
 }
 
 std::size_t BatchGroup(
-    const achilles::domain::JointLayout& layout, std::size_t instance
+    const achilles::domain::layout::JointLayout& layout, std::size_t instance
 ) {
   return layout.ToSorted(instance, 0) / Lane();
 }
@@ -161,7 +165,7 @@ TEST(VerletDriftStep, DriftsPositionByTheFullDtAndLeavesVelocity) {
 
 // More than one lane group: proves the Step's traversal walks every group
 // view.Size() covers, not just group 0 (see the matching
-// VIStep.MultipleJointsAcrossLaneGroupsIntegrateIndependently).
+// EulerVelocityStep.MultipleJointsAcrossLaneGroupsIntegrateIndependently).
 TEST(VerletKickStep, KicksEveryLaneGroupIndependently) {
   std::size_t instance_count = Lane() * 2;
   SimAllocator<VerletAlgorithm> sim = MakeSim(instance_count);

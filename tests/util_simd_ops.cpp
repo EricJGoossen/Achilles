@@ -1,22 +1,21 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Covers util::SimdAccumulate: the lane reduction every BroadcastIndex
+// output (policy/indexing/base_indexing.hpp) bottoms out in, one leaf at a time
+// (Assembler::Accumulate, engine/assembly/assembler.hpp).
 #include <gtest/gtest.h>
 
-// Emulated batches give this file the 4-, 8- and 32-lane widths TESTING.md
-// 9.4 asks for regardless of the build's native SIMD target; they have to
-// be switched on before xsimd is first included.
-#define XSIMD_WITH_EMULATED 1  // NOLINT(cppcoreguidelines-macro-usage)
+// Emulated batches give this file the 4-, 8- and 32-lane widths testing.md
+// 9.4 asks for regardless of the build's native SIMD target: tests/
+// CMakeLists.txt switches them on for this target.
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <xsimd/xsimd.hpp>
 
 #include "util/simd_ops.hpp"
-
-// Covers util::SimdAccumulate: the lane reduction every BroadcastIndex
-// output (topology/indexing_policy.hpp) bottoms out in, one leaf at a time
-// (Assembler::Accumulate, engine/assembler.hpp).
 
 using achilles::util::SimdAccumulate;
 
@@ -44,6 +43,21 @@ float AscendingSum() {
 
 }  // namespace
 
+namespace {
+
+// ArithmeticLike and StorageLike are closed sets of types, so each one's
+// archetype is its smallest member.
+using ArithmeticArchetype = float;
+static_assert(achilles::util::ArithmeticLike<ArithmeticArchetype>);
+static_assert(achilles::util::ArithmeticLike<EmulatedBatch<128>>);
+static_assert(!achilles::util::ArithmeticLike<float*>);
+
+using StorageArchetype = std::uint8_t;
+static_assert(achilles::util::StorageLike<StorageArchetype>);
+static_assert(!achilles::util::StorageLike<float>);
+
+}  // namespace
+
 // A scalar value is its own one-lane sum: ptr[0] += val, nothing more.
 TEST(SimdAccumulate, ScalarAddsOntoTheStoredValue) {
   float stored = 10.0F;
@@ -51,7 +65,7 @@ TEST(SimdAccumulate, ScalarAddsOntoTheStoredValue) {
   EXPECT_FLOAT_EQ(stored, 12.5F);
 }
 
-// The stored value survives: += onto it, never = (TESTING.md 9.2) -- a
+// The stored value survives: += onto it, never = (testing.md 9.2) -- a
 // reduction landing on a row an earlier pass already reduced into must add
 // on top of it.
 TEST(SimdAccumulate, BatchAddsItsLaneSumOntoTheStoredValue) {
@@ -71,6 +85,7 @@ TEST(SimdAccumulate, FoldsEveryLaneAtFourLanes) {
   EXPECT_FLOAT_EQ(stored, AscendingSum<Batch>());
 }
 
+// Every lane is summed in at 8 lanes (testing.md 9.4).
 TEST(SimdAccumulate, FoldsEveryLaneAtEightLanes) {
   using Batch = EmulatedBatch<256>;
   static_assert(Batch::size == 8);
@@ -79,6 +94,7 @@ TEST(SimdAccumulate, FoldsEveryLaneAtEightLanes) {
   EXPECT_FLOAT_EQ(stored, AscendingSum<Batch>());
 }
 
+// Every lane is summed in at 32 lanes (testing.md 9.4).
 TEST(SimdAccumulate, FoldsEveryLaneAtThirtyTwoLanes) {
   using Batch = EmulatedBatch<1024>;
   static_assert(Batch::size == 32);

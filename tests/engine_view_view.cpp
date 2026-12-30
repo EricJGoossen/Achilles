@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/engine/view/view.hpp.
 #include <gtest/gtest.h>
 
 #include <array>
@@ -10,23 +11,27 @@
 #include <tuple>
 #include <xsimd/xsimd.hpp>
 
+#include "algorithms/sim_types.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
-#include "engine/memory/buffering_policy.hpp"
-#include "engine/memory/sim_allocator.hpp"
-#include "engine/topology/indexing_policy.hpp"
-#include "engine/topology/layout_policy.hpp"
-#include "engine/topology/orderings.hpp"
+#include "engine/allocation/sim_allocator.hpp"
+#include "engine/spec/field_binding.hpp"
 #include "engine/view/view.hpp"
+#include "policy/buffering/single_buffering.hpp"
+#include "policy/indexing/base_indexing.hpp"
+#include "policy/indexing/row_indexing.hpp"
+#include "policy/layout/planar_layout.hpp"
+#include "policy/ordering/linear_ordering.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 #include "support/toy_buffered_field.hpp"
 #include "support/toy_field.hpp"
 #include "support/toy_reduce_field.hpp"
 
 using achilles::domain::math::Scalar;
 using achilles::domain::math::Vector3;
-using achilles::engine::memory::SimAllocator;
-using achilles::engine::topology::BroadcastIndex;
-using achilles::engine::topology::LinearOrdering;
+using achilles::engine::allocation::SimAllocator;
+using achilles::policy::indexing::BroadcastIndex;
+using achilles::policy::ordering::LinearOrdering;
 using achilles::test_support::MakeToyBufferedSim;
 using achilles::test_support::MakeToyReduceSim;
 using achilles::test_support::MakeToySim;
@@ -54,14 +59,15 @@ std::size_t ExpectedViewSize(const SimAllocator<ToyAlgorithm>& sim) {
 }  // namespace
 
 // ToyField never names an Ordering (see toy_field.hpp), so it resolves to
-// the default topology::LinearOrdering -- the real row placement SimAllocator
-// built is the one source of truth these tests compare View::Size()/
-// NumBatches() against, rather than assuming a requested instance count
-// passes through unchanged: a real View always carries the ordering
+// the default policy::ordering::LinearOrdering -- the real row placement
+// SimAllocator built is the one source of truth these tests compare
+// View::Size()/ NumBatches() against, rather than assuming a requested instance
+// count passes through unchanged: a real View always carries the ordering
 // policy's own lane padding plus one reserved base row on top of whatever
 // instance count was asked for (see
-// topology::OrderingPlan::ViewInstanceCount()).
+// domain::topology::OrderingPlan::ViewInstanceCount()).
 
+// A View's size is its ordering's rows, and its lanes the batch width.
 TEST(ViewSize, SizeAndLaneSize) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(8);
   ToyView view = sim.ViewFor<ToyAlgorithm>();
@@ -71,6 +77,7 @@ TEST(ViewSize, SizeAndLaneSize) {
   EXPECT_EQ((view.LaneSize<xsimd::batch<float>>()), xsimd::batch<float>::size);
 }
 
+// A batched walk covers every row in lane-sized groups.
 TEST(ViewSize, NumBatchesDividesSizeByLaneSize) {
   std::size_t lane = xsimd::batch<float>::size;
   SimAllocator<ToyAlgorithm> sim = MakeToySim(4 * lane);
@@ -96,6 +103,7 @@ TEST(ViewLoadStore, ScalarRoundTrip) {
   EXPECT_TRUE(read_back.IsApprox(value));
 }
 
+// A whole lane group writes and reads back lane for lane.
 TEST(ViewLoadStore, BatchedRoundTrip) {
   std::size_t lane = xsimd::batch<float>::size;
   SimAllocator<ToyAlgorithm> sim = MakeToySim(2 * lane);
@@ -353,7 +361,7 @@ TEST(ViewDoubleBuffered, SingleBufferedFieldIsUnaffectedBySwaps) {
   );
 }
 
-// One representative bounds check for WriteSlot (TESTING.md 9.1): a handle
+// One representative bounds check for WriteSlot (testing.md 9.1): a handle
 // past the field's last row would write into a neighbouring block.
 TEST(ViewDoubleBuffered, DiesOnAWriteSlotPastTheLastRow) {
   auto sim = MakeToyBufferedSim(1);
@@ -369,41 +377,42 @@ TEST(ViewDoubleBuffered, DiesOnAWriteSlotPastTheLastRow) {
 
 namespace {
 
-using achilles::engine::memory::SingleBuffered;
-using achilles::engine::topology::PlanarLayout;
-using achilles::engine::topology::RowIndexing;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::policy::buffering::SingleBuffering;
+using achilles::policy::indexing::RowIndexing;
+using achilles::policy::layout::PlanarLayout;
+using achilles::policy::ordering::TopologicalOrdering;
 
 enum class TwoSpaceField : std::uint8_t { kBody, kPair, kCount };
 
-using FloatAssembler = achilles::domain::math::ScalarAssembler<float>;
+using FloatAssembler = achilles::algorithms::ScalarAssembler<float>;
 // One field over each of two row orders -- the bodies and, say, pairs of
 // them -- sized by different counts.
 using TwoSpaceView = achilles::engine::view::View<
     TwoSpaceField,
-    achilles::engine::view::FieldBinding<
+    achilles::engine::spec::FieldBinding<
         PlanarLayout,
         FloatAssembler,
         RowIndexing,
-        SingleBuffered,
+        SingleBuffering,
         TopologicalOrdering>,
-    achilles::engine::view::FieldBinding<
+    achilles::engine::spec::FieldBinding<
         PlanarLayout,
         FloatAssembler,
         RowIndexing,
-        SingleBuffered,
+        SingleBuffering,
         LinearOrdering>>;
 
 template <typename V>
-concept HasSize = requires(const V& view) { view.Size(); };
+concept ViewHasSize = requires(const V& view) { view.Size(); };
 
 }  // namespace
 
 static_assert(TwoSpaceView::kNumOrderings == 2);
-static_assert(!HasSize<TwoSpaceView>, "two row orders have no one Size()");
+static_assert(!ViewHasSize<TwoSpaceView>, "two row orders have no one Size()");
 static_assert(ToyView::kNumOrderings == 1);
-static_assert(HasSize<ToyView>);
+static_assert(ViewHasSize<ToyView>);
 
+// Fields on different orderings keep their own row counts.
 TEST(ViewRowCounts, EachFieldIsSizedByItsOwnOrderingsCount) {
   std::array<float, 4> bodies{};
   std::array<float, 12> pairs{};
@@ -422,6 +431,7 @@ TEST(ViewRowCounts, EachFieldIsSizedByItsOwnOrderingsCount) {
   EXPECT_FLOAT_EQ(pairs[11], 2.5F);
 }
 
+// An allocated View's rows are its ordering's, padding included.
 TEST(ViewRowCounts, AnAllocatedViewCountsItsOrderingsOwnRows) {
   SimAllocator<ToyAlgorithm> sim = MakeToySim(8);
   ToyView view = sim.ViewFor<ToyAlgorithm>();

@@ -1,25 +1,33 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// A scanning lidar.
+
 #pragma once
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 
-#include "domain/error/effects.hpp"
+#include "domain/error/error_model.hpp"
+#include "domain/error/loss_model.hpp"
 #include "domain/geometry/ray.hpp"
 #include "domain/geometry/swept_box.hpp"
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/random/counter_rng.hpp"
 #include "domain/sensing/sensor.hpp"
+#include "domain/setting/setting.hpp"
 #include "domain/spatial/transform.hpp"
 
 namespace achilles::domain::sensing {
@@ -28,36 +36,38 @@ namespace achilles::domain::sensing {
 // records a fixed size. How many it actually casts is a setting, up to this.
 inline constexpr std::size_t kLidarMaxBeams = 1024;
 
-// One scan: a range per beam (meters), +infinity where a beam found nothing
-// within the lidar's range. Beam i is channel i / horizontal_samples,
-// azimuth step i % horizontal_samples.
+// One scan: a range per beam, +infinity where a beam found nothing within
+// range. Beam i is channel i / horizontal_samples, azimuth step
+// i % horizontal_samples.
+// Example: float ahead = sim.Sensor<Lidar>("lidar").Read().value.ranges[0];
 struct LidarScan {
-  std::array<float, kLidarMaxBeams> ranges{};
-  std::uint32_t beams = 0;
+  std::array<float, kLidarMaxBeams> ranges{};  // m per beam; +inf for none
+  std::uint32_t beams = 0;                     // how many are cast
 };
 
 // The nearest hit so far this sample, per beam: Observe narrows it body by
 // body, Read turns it into the scan and starts it over.
+// Example: returns.nearest.fill(max_range);
 struct LidarReturns {
-  std::array<float, kLidarMaxBeams> nearest{};
+  std::array<float, kLidarMaxBeams> nearest{};  // m per beam
 };
 
-// A body's world pose, its collision shape's pose within it, and the shape
-// itself: what a lidar reads at its own body and scans at every body.
-using LidarPose = input::WorldTransform;
-using LidarShapePose = input::CollisionPose;
-using LidarShapeExtents = input::CollisionExtents;
-using LidarShapeRadius = input::CollisionRadius;
+// A body's world pose: what a lidar reads at its own body and at every body.
+using LidarPose = quantity::WorldTransform;
+// A body's collision shape's pose within it.
+using LidarShapePose = quantity::CollisionPose;
+// A body's collision shape's inner half-extents.
+using LidarShapeExtents = quantity::CollisionExtents;
+// A body's collision shape's radius.
+using LidarShapeRadius = quantity::CollisionRadius;
 
-// A scanning lidar: casts a fan (or, with several channels, a stack of
-// fans) of beams from its mount against every body's collision shape, and
-// reports the range to the nearest hit per beam. Each sample, Observe runs
-// once per body -- placing its shape in world, culling it with one compare
-// when its bounding sphere is out of range, otherwise casting every beam
-// against it -- and Read applies its error effects to each range. A beam
-// starting inside a body (the lidar's own housing) doesn't see that body. Set
-// a period (e.g. 0.1 s for 10 Hz): a lidar
-// costs nothing on the ticks it isn't sampling.
+// A scanning lidar: casts a fan (or, with several channels, a stack of fans)
+// of beams from its mount against every body's collision shape, and reports
+// the range to the nearest hit per beam. Each sample, Observe runs once per
+// body, culling it when out of range; Read applies the error effects. A beam
+// starting inside a body (its own housing) doesn't see it. Set a period:
+// it costs nothing on ticks it isn't sampling.
+// Example: sim.Sensor<Lidar>("front_lidar").Read().value.ranges;
 class Lidar
     : public Sensor<Lidar, SimInputs<LidarPose>, LidarReturns, LidarScan> {
  public:
@@ -70,8 +80,10 @@ class Lidar
   using Extents = LidarShapeExtents::Value;
   using Radius = LidarShapeRadius::Value;
 
-  static constexpr std::string_view kListName = "lidar";
+  static constexpr std::string_view kListName = "lidar";  // its .arow kind
 
+  // Its settings.
+  // Example: Lidar::Params{.horizontal_samples = 360, .max_range = 10.0F}
   struct Params {
     // Where the lidar sits on its body: a pose in the body's frame. Sensor
     // axes: x forward, y left, z up.
@@ -82,69 +94,101 @@ class Lidar
     // Channels, spread evenly across vertical_fov (radians, centered on the
     // horizontal plane); one channel is a planar scanner.
     std::uint32_t channels = 1;
-    float horizontal_fov = 2.0F * std::numbers::pi_v<float>;
-    float vertical_fov = 0.0F;
-    float min_range = 0.05F;
-    float max_range = 30.0F;
+    float horizontal_fov = 2.0F * std::numbers::pi_v<float>;  // rad
+    float vertical_fov = 0.0F;                                // rad
+    float min_range = 0.05F;  // m: nearer hits aren't seen
+    float max_range = 30.0F;  // m: farther hits aren't seen
     // Range errors, in meters, per beam (domain/error).
-    domain::error::ConstantBias<float>::Params range_bias;
-    domain::error::SampleNoise<float>::Params range_noise;
-    domain::error::Quantize<float>::Params resolution;
+    domain::error::ConstantBias<float>::Params range_bias;  // offset
+    domain::error::SampleNoise<float>::Params range_noise;  // per sample
+    domain::error::Quantize<float>::Params resolution;      // range step
   };
 
+  // Its .arow settings, read by interface::AttachmentSettings.
+  static constexpr auto kSettings = std::tuple{
+      setting::MountSetting{&Params::body_from_sensor, false},
+      setting::Setting{"horizontal_samples", &Params::horizontal_samples},
+      setting::Setting{"channels", &Params::channels},
+      setting::Setting{"horizontal_fov", &Params::horizontal_fov},
+      setting::Setting{"vertical_fov", &Params::vertical_fov},
+      setting::Setting{"min_range", &Params::min_range},
+      setting::Setting{"max_range", &Params::max_range},
+      setting::Setting{
+          "range_bias",
+          &Params::range_bias,
+          &domain::error::ConstantBias<float>::Params::bias
+      },
+      setting::Setting{
+          "range_noise",
+          &Params::range_noise,
+          &domain::error::SampleNoise<float>::Params::sigma
+      },
+      setting::Setting{
+          "resolution",
+          &Params::resolution,
+          &domain::error::Quantize<float>::Params::resolution
+      },
+  };
+
+  // What's wrong with `params` -- no beams or more than the lidar holds, or
+  // ranges out of order -- or nothing.
+  //
+  // params: its settings.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = Lidar::WhyInvalid(params)) { throw ...; }
+  static std::optional<std::string> WhyInvalid(const Params& params) {
+    const std::uint64_t beams =
+        std::uint64_t{params.horizontal_samples} * params.channels;
+    if (beams == 0 || beams > kLidarMaxBeams) {
+      return "Lidar: horizontal_samples * channels must be in [1, "
+             "kLidarMaxBeams].";
+    }
+    if (params.min_range < 0.0F || params.max_range <= params.min_range) {
+      return "Lidar: needs 0 <= min_range < max_range.";
+    }
+    return std::nullopt;
+  }
+
   Lidar() = default;
-  // Throws std::invalid_argument for no beams, more than kLidarMaxBeams, or
-  // an empty range interval.
+  // A lidar from its settings, its beams aimed once.
+  //
+  // options: its period.
+  // params: its mount, geometry and range errors.
+  // Requires: WhyInvalid(params) is empty.
+  // Example: Lidar lidar(AttachmentOptions{.period = 0.1F}, params);
   Lidar(AttachmentOptions options, const Params& params)
       : Sensor(options), params_(params) {
-    const std::uint64_t beams =
-        std::uint64_t{params_.horizontal_samples} * params_.channels;
-    if (beams == 0 || beams > kLidarMaxBeams) {
-      throw std::invalid_argument(
-          "Lidar: horizontal_samples * channels must be in [1, "
-          "kLidarMaxBeams]."
-      );
-    }
-    if (params_.min_range < 0.0F || params_.max_range <= params_.min_range) {
-      throw std::invalid_argument("Lidar: needs 0 <= min_range < max_range.");
-    }
+    assert(!WhyInvalid(params_) && "Lidar: invalid params.");
     AimBeams();
   }
 
-  // Settings: period, mount (a pose in the body's frame, identity when
-  // absent), horizontal_samples, channels, horizontal_fov, vertical_fov,
-  // min_range, max_range, range_bias, range_noise, resolution.
-  static Lidar FromConfig(AttachmentConfig& config) {
-    const AttachmentOptions options = config.Options();
-    Params params;
-    params.body_from_sensor = config.BodyFromSensor();
-    params.horizontal_samples =
-        config.Count("horizontal_samples", params.horizontal_samples);
-    params.channels = config.Count("channels", params.channels);
-    params.horizontal_fov =
-        config.Scalar("horizontal_fov", params.horizontal_fov);
-    params.vertical_fov = config.Scalar("vertical_fov", params.vertical_fov);
-    params.min_range = config.Scalar("min_range", params.min_range);
-    params.max_range = config.Scalar("max_range", params.max_range);
-    params.range_bias.bias = config.Scalar("range_bias", 0.0F);
-    params.range_noise.sigma = config.Scalar("range_noise", 0.0F);
-    params.resolution.resolution = config.Scalar("resolution", 0.0F);
-    return {options, params};
-  }
-
+  // How many beams it casts: horizontal_samples * channels.
   std::uint32_t BeamCount() const {
     return params_.horizontal_samples * params_.channels;
   }
 
-  // The scan's geometry and error settings, as configured -- for a
-  // consumer that turns beams back into angles without repeating them in its
-  // own config.
+  // Its geometry and error settings, as configured: for a consumer turning
+  // beams back into angles without repeating them.
   const Params& GetParams() const { return params_; }
 
+  // Starts every beam at max_range, nothing hit yet.
+  //
+  // returns: (out) its per-beam nearest hits.
+  // Example: lidar.Initialize(tick, &returns);
   void Initialize(const AttachmentTick& /*tick*/, LidarReturns* returns) const {
     returns->nearest.fill(params_.max_range);
   }
 
+  // One body of a sample: narrows every beam's nearest hit against the body's
+  // collision shape, unless its bounding sphere is out of range.
+  //
+  // pose: the lidar's own body's pose in world.
+  // body_pose: the scanned body's pose in world.
+  // shape_pose: its collision shape's pose within it.
+  // extents: the shape's inner half-extents.
+  // radius: the shape's radius.
+  // returns: (out) the nearest hit per beam so far.
+  // Example: lidar.Observe(tick, pose, body, shape, extents, radius, &out);
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& pose,
@@ -189,6 +233,14 @@ class Lidar
     }
   }
 
+  // One sample: each beam's nearest hit through the range errors, then the
+  // returns start over.
+  //
+  // tick: this tick, keying its noise.
+  // pose: its own body's pose, unused: Observe placed every beam.
+  // returns: (out) the nearest hits, reset to max_range.
+  // out: (out) the scan, in m.
+  // Example: lidar.Read(tick, pose, &returns, &scan);
   void Read(
       const AttachmentTick& tick,
       const Pose& /*pose*/,
@@ -221,8 +273,10 @@ class Lidar
   }
 
  private:
-  // Each beam's direction in the sensor's own axes -- fixed per instance,
-  // so worked out once, with the rest of its configuration.
+  // Works out each beam's direction in the sensor's own axes: fixed per
+  // instance, so once, with the rest of its configuration.
+  //
+  // Example: AimBeams();
   void AimBeams() {
     const std::uint32_t count = BeamCount();
     const float azimuth_step =
@@ -249,7 +303,8 @@ class Lidar
     }
   }
 
-  Params params_;
+  Params params_;  // its settings
+  // Each beam's unit direction, in sensor axes (AimBeams).
   std::array<domain::math::Vector3<float>, kLidarMaxBeams> directions_{};
 };
 

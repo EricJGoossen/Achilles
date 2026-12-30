@@ -1,67 +1,73 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The broad phase: its steps.
+
 #pragma once
 
 #include "algorithms/broad_phase/broad_phase_data.hpp"
 #include "algorithms/broad_phase/broad_phase_ops.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/orderings/collision_pairs.hpp"
-#include "algorithms/sim_config.hpp"
-#include "domain/joint_topology.hpp"
-#include "engine/algorithm_contract.hpp"
-#include "engine/pass/algorithm_step.hpp"
-#include "engine/pass/sim_context.hpp"
-#include "engine/pass/traversals.hpp"
-#include "engine/topology/orderings.hpp"
+#include "algorithms/row_sets/collision_pairs.hpp"
+#include "algorithms/sim_types.hpp"
+#include "domain/topology/joint_topology.hpp"
+#include "domain/topology/pair_topology.hpp"
+#include "engine/algorithm.hpp"
+#include "engine/context/sim_context.hpp"
+#include "engine/op_invoker/algorithm_step.hpp"
+#include "engine/spec/step_contract.hpp"
+#include "policy/ordering/base_ordering.hpp"
+#include "policy/ordering/linear_ordering.hpp"
+#include "policy/ordering/list_ordering.hpp"
+#include "policy/ordering/pair_ordering.hpp"
+#include "policy/ordering/topological_ordering.hpp"
+#include "policy/traversal/base_traversal.hpp"
+#include "policy/traversal/global_traversal.hpp"
+#include "policy/traversal/pair_traversal.hpp"
+#include "policy/traversal/row_traversal.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms::broad_phase {
 
-// Runs the broad phase for a single archetype: two passes over this Step's
-// own BroadPhaseView, looked up via ViewFor<BroadPhaseView>(). A hand-written
-// Step like aba::ABAStep rather than an engine::pass::ViewStep, since its
-// pair pass is driven by the topology, not by view.Size().
-//
-// ComputeSweptBoxBoundsOp first: like VI/PI, it reads/writes each row
-// independently -- a body's world bound depends only on its own already-
-// propagated kWorldTransform, never on its parent's -- so ForwardBatched is
-// a LinearTraversal rather than a TreeTraversal. Then TestBoundsOverlapOp,
-// over PairBatched: every lane group of CollisionPairs
-// (orderings/collision_pairs.hpp, see engine::pass::PairTraversal), reading the
-// bounds the first pass just wrote at each pair's two bodies, and handed which
-// lanes are pairs at all. The linear pass walks the TopologicalOrdering
-// topology every body field is ordered by, the pair pass the pairs' own
-// topology. `sim_config` and `dt` are both unused: the broad phase is a pure
+// Runs the broad phase: ComputeSweptBoxBoundsOp linearly over every body (a
+// body's bound needs only its own world pose), then TestBoundsOverlapOp over
+// every lane group of CollisionPairs, reading the bounds just written. A pure
 // function of this tick's pose.
+// Example: BroadPhaseStep::Step(sim_state, config, dt);
 struct BroadPhaseStep {
   using FieldEnum = BroadPhaseField;
 
-  using ForwardBatched =
-      engine::pass::LinearTraversal<engine::pass::Direction::kForward, kLanes>;
-  using PairBatched =
-      engine::pass::PairTraversal<engine::pass::Direction::kForward, kLanes>;
+  // Every body row, forward, kLanes at a time.
+  using ForwardBatched = policy::traversal::
+      LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
+  // Every lane group of pairs, forward.
+  using PairBatched = policy::traversal::
+      PairTraversal<policy::traversal::Direction::kForward, kLanes>;
 
-  template <engine::pass::SimContextLike SimStateT>
+  // Bounds every body, then marks every overlapping candidate pair.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: unused.
+  // dt: unused.
+  // Example: BroadPhaseStep::Step(sim_state, config, dt);
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
-      const SimStateT& sim_state,
-      const SimConfig& sim_config,
-      ScalarOperationT dt
+      const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
   ) {
     (void)sim_config;
     (void)dt;
-    using engine::pass::Pass;
+    using engine::op_invoker::OpWalk;
 
     const auto view = sim_state.template ViewFor<BroadPhaseView>();
     const BroadPhaseTopology& topology =
-        sim_state.template TopologyFor<engine::topology::TopologicalOrdering>();
-    const domain::PairTopology& pairs =
-        sim_state.template TopologyFor<CollisionPairs>();
+        sim_state.template TopologyFor<policy::ordering::TopologicalOrdering>();
+    const domain::topology::PairTopology& pairs =
+        sim_state.template TopologyFor<row_sets::CollisionPairs>();
 
-    engine::pass::Step(
-        engine::pass::Ops<
-            Pass<ComputeSweptBoxBoundsOp, ForwardBatched>,
-            Pass<TestBoundsOverlapOp, PairBatched>>{
+    engine::op_invoker::Step(
+        engine::op_invoker::Ops<
+            OpWalk<ComputeSweptBoxBoundsOp, ForwardBatched>,
+            OpWalk<TestBoundsOverlapOp, PairBatched>>{
             ComputeSweptBoxBoundsOp{}, TestBoundsOverlapOp{}
         },
         view,
@@ -70,9 +76,5 @@ struct BroadPhaseStep {
     );
   }
 };
-
-using BroadPhaseAlgorithm =
-    engine::Algorithm<BroadPhaseField, BroadPhaseFieldTraits>;
-static_assert(engine::AlgorithmLike<BroadPhaseAlgorithm>);
 
 }  // namespace achilles::algorithms::broad_phase

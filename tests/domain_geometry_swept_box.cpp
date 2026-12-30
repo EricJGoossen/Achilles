@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/domain/geometry/swept_box.hpp.
 #include <gtest/gtest.h>
 
 #include "domain/geometry/ray.hpp"
@@ -18,14 +19,7 @@ constexpr float kTolerance = 1e-3F;
 
 }  // namespace
 
-TEST(Ray, AtWalksAlongTheDirection) {
-  const Ray<float> ray(Vector3(1.0F, 2.0F, 3.0F), Vector3(0.0F, 0.0F, 1.0F));
-  const Vector3 point = ray.At(2.0F);
-  EXPECT_FLOAT_EQ(point.X(), 1.0F);
-  EXPECT_FLOAT_EQ(point.Y(), 2.0F);
-  EXPECT_FLOAT_EQ(point.Z(), 5.0F);
-}
-
+// Positive outside, negative inside, measured from the swept surface.
 TEST(SweptBox, DistanceIsSignedFromTheSurface) {
   const SweptBox<float> box(Vector3(1.0F, 1.0F, 1.0F), 0.5F);
   EXPECT_NEAR(box.Distance(Vector3(3.0F, 0.0F, 0.0F)), 1.5F, kTolerance);
@@ -38,6 +32,7 @@ TEST(SweptBox, DistanceIsSignedFromTheSurface) {
   );
 }
 
+// A ray at a box's face reports exactly that face's range.
 TEST(SweptBox, CastHitsAFaceAtItsDistance) {
   const SweptBox<float> box(Vector3(1.0F, 2.0F, 3.0F), 0.0F);
   const Ray<float> ray(Vector3(-5.0F, 0.0F, 0.0F), Vector3(1.0F, 0.0F, 0.0F));
@@ -46,6 +41,7 @@ TEST(SweptBox, CastHitsAFaceAtItsDistance) {
   EXPECT_NEAR(hit.distance, 4.0F, kTolerance);
 }
 
+// Zero extents is a sphere: the hit lands at its radius.
 TEST(SweptBox, CastHitsASphereAtItsRadius) {
   const SweptBox<float> sphere(Vector3(0.0F, 0.0F, 0.0F), 0.5F);
   const Ray<float> ray(Vector3(0.0F, -3.0F, 0.0F), Vector3(0.0F, 1.0F, 0.0F));
@@ -54,6 +50,7 @@ TEST(SweptBox, CastHitsASphereAtItsRadius) {
   EXPECT_NEAR(hit.distance, 2.5F, kTolerance);
 }
 
+// One nonzero extent is a capsule: a side hit lands on its rounded wall.
 TEST(SweptBox, CastHitsACapsulesSide) {
   // A capsule along y: inner half-length 1, radius 0.25.
   const SweptBox<float> capsule(Vector3(0.0F, 1.0F, 0.0F), 0.25F);
@@ -63,6 +60,7 @@ TEST(SweptBox, CastHitsACapsulesSide) {
   EXPECT_NEAR(hit.distance, 3.75F, kTolerance);
 }
 
+// A ray passing beside, or a shape past max range, is no hit.
 TEST(SweptBox, CastMissesPastTheShapeAndBeyondTheRange) {
   const SweptBox<float> box(Vector3(1.0F, 1.0F, 1.0F), 0.0F);
   const Ray<float> past(Vector3(-5.0F, 3.0F, 0.0F), Vector3(1.0F, 0.0F, 0.0F));
@@ -76,12 +74,14 @@ TEST(SweptBox, CastMissesPastTheShapeAndBeyondTheRange) {
   EXPECT_FLOAT_EQ(short_range.distance, 3.0F);
 }
 
+// A lidar inside a body mustn't see that body's own walls.
 TEST(SweptBox, CastFromInsideDoesntSeeTheShape) {
   const SweptBox<float> box(Vector3(1.0F, 1.0F, 1.0F), 0.0F);
   const Ray<float> ray(Vector3(0.0F, 0.0F, 0.0F), Vector3(1.0F, 0.0F, 0.0F));
   EXPECT_FALSE(box.Cast(ray, 0.0F, 10.0F).hit);
 }
 
+// Anything nearer than min range is invisible, as on a real lidar.
 TEST(SweptBox, CastSkipsWhatsCloserThanMinRange) {
   const SweptBox<float> box(Vector3(1.0F, 1.0F, 1.0F), 0.0F);
   const Ray<float> ray(Vector3(-2.0F, 0.0F, 0.0F), Vector3(1.0F, 0.0F, 0.0F));
@@ -90,6 +90,7 @@ TEST(SweptBox, CastSkipsWhatsCloserThanMinRange) {
   EXPECT_TRUE(box.Cast(ray, 0.5F, 10.0F).hit);
 }
 
+// A body with no shape is invisible to range sensors.
 TEST(SweptBox, AnEmptyShapeIsNeverHit) {
   const SweptBox<float> nothing(Vector3(0.0F, 0.0F, 0.0F), 0.0F);
   const Ray<float> ray(Vector3(-1.0F, 0.0F, 0.0F), Vector3(1.0F, 0.0F, 0.0F));

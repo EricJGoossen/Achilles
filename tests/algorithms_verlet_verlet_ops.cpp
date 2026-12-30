@@ -1,14 +1,6 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cmath>
-
-#include "algorithms/conventions.hpp"
-#include "algorithms/verlet/verlet_ops.hpp"
-#include "util/simd_ops.hpp"
-
 // KickVelocityOp (qd += qdd * dt) and DriftPositionOp (q = q * Exp(S qd dt),
 // renormalized) -- velocity Verlet's two per-row updates. Called directly
 // here; algorithms_verlet_verlet_step.cpp covers them through the real
@@ -21,6 +13,13 @@
 //
 // Every domain type is instantiated at MathematicalT, the only shape these
 // Ops are called with in production; values are broadcast across lanes.
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "algorithms/sim_types.hpp"
+#include "algorithms/verlet/verlet_ops.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::verlet;
@@ -67,7 +66,7 @@ Transform RotationZ(float theta) {
 }  // namespace
 
 // The kick must add onto the incoming velocity (+=), not overwrite it --
-// Verlet's second half-kick lands on top of the first (TESTING.md 9.2).
+// Verlet's second half-kick lands on top of the first (testing.md 9.2).
 TEST(KickVelocityOpTest, AccumulatesScaledAccelerationOntoIncomingVelocity) {
   Velocity qd_out = Slot0(1.0F);
 

@@ -1,4 +1,5 @@
-# Where the chassis really is.
+# Where the chassis really is: for the printout and the display only; the
+# controllers dead-reckon the robot's pose from its own sensors.
 sensor: chassis_pose
 kind: world_transform
 attach: {archetype: wheeled_robot, joint: chassis}

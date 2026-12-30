@@ -1,25 +1,31 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Velocity Verlet: its ops.
+
 #pragma once
 
 #include <array>
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "algorithms/verlet/verlet_data.hpp"
-#include "engine/pass/op_invoker.hpp"
+#include "engine/op_invoker/op_initializer.hpp"
+#include "engine/op_invoker/op_invoker.hpp"
 
 namespace achilles::algorithms::verlet {
 
-// One velocity kick, qd += qdd * dt. Verlet runs it twice per tick, each
-// time with half the tick's dt (see KickStep) -- the same update as vi's
-// IntegrateVelocityOp, just never over a full dt. kJointVelocity's incoming
-// value is the velocity the kick adds onto.
+// One velocity kick, qd += qdd * dt: Euler's IntegrateVelocityOp update, run
+// twice per tick at half the tick each (KickStep).
+// Example: Ops<OpWalk<KickVelocityOp, Linear>>{KickVelocityOp(dt / 2)}
 struct KickVelocityOp {
   using FieldEnum = VerletField;
-  using ArgData = engine::ArgData<FieldEnum>;
-  using ArgIndex = engine::ArgIndex;
+  using ArgData = engine::spec::ArgData<FieldEnum>;
+  using ArgIndex = engine::spec::ArgIndex;
 
+  // An op kicking over `dt`.
+  //
+  // dt: the kick's length, in s.
+  // Example: KickVelocityOp op(0.001F);
   explicit KickVelocityOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 1> kInputs = {
@@ -29,27 +35,34 @@ struct KickVelocityOp {
       ArgData{FieldEnum::kJointVelocity, ArgIndex::kTarget},
   };
 
+  // Adds qdd * dt onto the velocity.
+  // Example: op(qdd, &qd);
   void operator()(const Acceleration& qdd, Velocity* qd_out) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the step, in s
 };
 static_assert(
-    engine::OpLike<KickVelocityOp>, "KickVelocityOp must satisfy OpLike concept"
+    engine::spec::OpLike<KickVelocityOp>,
+    "KickVelocityOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::OpArgsMatchView<KickVelocityOp, VerletView>,
+    engine::spec::OpFitsViewLike<KickVelocityOp, VerletView>,
     "KickVelocityOp's operator() must line up with kInputs/kOutputs"
 );
 
-// The full-dt position drift between Verlet's two kicks, from the
-// half-kicked velocity: composes q with Exp(S qd dt) on SE(3), the same
-// update as pi's IntegratePositionOp.
+// The full-tick drift between Verlet's kicks, from the half-kicked velocity:
+// composes q with Exp(S qd dt) on SE(3), as Euler's IntegratePositionOp does.
+// Example: Ops<OpWalk<DriftPositionOp, Linear>>{DriftPositionOp(dt)}
 struct DriftPositionOp {
   using FieldEnum = VerletField;
-  using ArgData = engine::ArgData<FieldEnum>;
-  using ArgIndex = engine::ArgIndex;
+  using ArgData = engine::spec::ArgData<FieldEnum>;
+  using ArgIndex = engine::spec::ArgIndex;
 
+  // An op drifting over `dt`.
+  //
+  // dt: the drift's length, in s.
+  // Example: DriftPositionOp op(0.002F);
   explicit DriftPositionOp(ScalarOperationT dt) : dt_(dt) {}
 
   static constexpr std::array<ArgData, 2> kInputs = {
@@ -60,19 +73,21 @@ struct DriftPositionOp {
       ArgData{FieldEnum::kJointPosition, ArgIndex::kTarget},
   };
 
+  // Composes the pose with Exp(S qd dt).
+  // Example: op(S, qd, &x_joint);
   void operator()(
       const MotionSubspace& S, const Velocity& qd, Transform* x_joint_out
   ) const;
 
  private:
-  ScalarOperationT dt_;
+  ScalarOperationT dt_;  // the step, in s
 };
 static_assert(
-    engine::OpLike<DriftPositionOp>,
+    engine::spec::OpLike<DriftPositionOp>,
     "DriftPositionOp must satisfy OpLike concept"
 );
 static_assert(
-    engine::OpArgsMatchView<DriftPositionOp, VerletView>,
+    engine::spec::OpFitsViewLike<DriftPositionOp, VerletView>,
     "DriftPositionOp's operator() must line up with kInputs/kOutputs"
 );
 

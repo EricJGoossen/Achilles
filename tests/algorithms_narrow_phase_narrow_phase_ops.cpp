@@ -1,19 +1,18 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// ComputeSweptBoxContactOp's activation margin: a pair's contact counts
+// while its distance is within m_s + m_t (mj_assignMargin's sum), not the
+// larger of the two. Two spheres (zero extents, radius 0.1) a known gap
+// apart along y, every lane the same pair.
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <cstdint>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_ops.hpp"
-
-// ComputeSweptBoxContactOp's activation margin: a pair's contact counts
-// while its distance is within m_s + m_t (mj_assignMargin's sum), not the
-// larger of the two. Two spheres (zero extents, radius 0.1) a known gap
-// apart along y, every lane the same pair.
+#include "algorithms/sim_types.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::narrow_phase;

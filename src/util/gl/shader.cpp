@@ -1,11 +1,14 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Definitions for util/gl/shader.hpp.
+
 #include "util/gl/shader.hpp"
 
 #include <array>
+#include <cassert>
 #include <cstddef>
-#include <stdexcept>
+#include <cstdio>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,6 +19,13 @@ namespace achilles::util::gl {
 
 namespace {
 
+// Compiles one shader stage, printing the log if it fails.
+//
+// stage: the stage, e.g. GL_VERTEX_SHADER.
+// source: its GLSL.
+// Returns: the compiled shader.
+// Requires: the source compiles.
+// Example: GLuint vertex = CompileStage(gl::kVertexShader, vertex_source);
 GLuint CompileStage(GLenum stage, std::string_view source) {
   GLuint id = gl::g_functions.create_shader(stage);
   const gl::GLchar* src = source.data();
@@ -31,9 +41,8 @@ GLuint CompileStage(GLenum stage, std::string_view source) {
     std::string log(static_cast<std::size_t>(log_length), '\0');
     gl::g_functions.get_shader_info_log(id, log_length, nullptr, log.data());
     gl::g_functions.delete_shader(id);
-    throw std::runtime_error(
-        "achilles::util::gl: shader compilation failed: " + log
-    );
+    std::fputs(log.c_str(), stderr);
+    assert(false && "achilles::util::gl: our shader source failed to compile.");
   }
   return id;
 }
@@ -63,7 +72,8 @@ Shader::Shader(std::string_view vertex_source, std::string_view fragment_source)
     );
     gl::g_functions.delete_program(program_);
     program_ = 0;
-    throw std::runtime_error("achilles::util::gl: shader link failed: " + log);
+    std::fputs(log.c_str(), stderr);
+    assert(false && "achilles::util::gl: our shaders failed to link.");
   }
 }
 

@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Every hosted algorithm, built from real .arow scenes, for tests that run
+// whole ticks.
+
 #pragma once
 
 #include <array>
@@ -11,13 +14,13 @@
 #include <string>
 #include <vector>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/registry.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
-#include "engine/memory/sim_allocator.hpp"
+#include "engine/allocation/sim_allocator.hpp"
 #include "interface/archetype_loader.hpp"
+#include "interface/sim_config.hpp"
 #include "temp_dir.hpp"
 
 namespace achilles::test_support {
@@ -26,7 +29,7 @@ namespace achilles::test_support {
 // -- for a test about how algorithms share memory or step together, built
 // from real .arow text through the real LoadArchetypes path.
 using RegisteredSim =
-    engine::memory::SimAllocatorForT<algorithms::RegisteredAlgorithms>;
+    engine::allocation::SimAllocatorForT<algorithms::RegisteredAlgorithms>;
 
 // One revolute-Z joint body (subspace entry (2, 0), DOF 0), as one entry of
 // an .arow `joints:` list. `inertia` is rigid_body_inertia's [m, h_x, h_y,
@@ -83,7 +86,7 @@ inline std::string Dof0LimitFields(
 }
 
 // Unit mass with its center 0.5 along X, Izz about the joint 0.26 (see
-// algorithms_integrators.cpp's kPendulumInertia): under PendulumConfig's
+// algorithms_step_lists.cpp's kPendulumInertia): under PendulumConfig's
 // gravity, qdd = kPendulumK cos(theta) with no constraint.
 inline const char* const kPendulumInertia =
     "[1, 0.5,0,0, 0.01,0.26,0.26, 0,0,0]";
@@ -91,10 +94,10 @@ inline constexpr double kPendulumIzz = 0.26;
 inline constexpr double kPendulumK = 0.5 * 9.8 / kPendulumIzz;
 
 // Gravity +9.8 along Y in the joint's frame (base_acceleration is minus
-// gravity, see algorithms::SimConfig).
-inline algorithms::SimConfig PendulumConfig() {
+// gravity, see interface::SimConfig).
+inline interface::SimConfig PendulumConfig() {
   using B = algorithms::MathematicalT;
-  algorithms::SimConfig config;
+  interface::SimConfig config;
   config.base_acceleration = algorithms::Acceleration(
       algorithms::Vector3::Zero(),
       algorithms::Vector3(B(0.0F), B(-9.8F), B(0.0F))

@@ -21,7 +21,7 @@
 // (scripts/run-double-pendulum.sh passes this folder's files). Headless runs
 // print both angles once per simulated second instead, for N seconds
 // (default 20). --integrator picks another integrator to compare (see
-// algorithms/integrators.hpp for their names).
+// algorithms/step_lists.hpp for their names).
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
@@ -34,10 +34,10 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/integrators.hpp"
 #include "display/renderer.hpp"
 #include "display/views/reading_view.hpp"
 #include "interface/attachment_handle.hpp"
+#include "interface/integrator.hpp"
 #include "interface/simulation.hpp"
 
 namespace {
@@ -47,14 +47,25 @@ namespace truth = achilles::interface::truth;
 
 constexpr float kDt = 0.002F;
 
+// The command line, as ParseArgs reads it.
+// Example: Args args; if (!ParseArgs(argc, argv, args)) { return 1; }
 struct Args {
-  std::string arow_path;
-  std::string config_path;
-  bool headless = false;
-  float seconds = 0.0F;  // 0: run until stopped
+  std::string arow_path;    // the scene
+  std::string config_path;  // the sim config
+  bool headless = false;    // print instead of opening windows
+  float seconds = 0.0F;     // s to run; 0: until stopped
+  // The integrator to run.
   Simulation::Integrator integrator = Simulation::Integrator::kRungeKutta4;
 };
 
+// Reads the command line (the usage line above); a headless run with no
+// --seconds gets a default.
+//
+// argc: the argument count.
+// argv: the arguments.
+// args: (out) what they say.
+// Returns: false for a malformed command line.
+// Example: if (!ParseArgs(argc, argv, args)) { return 1; }
 bool ParseArgs(int argc, char** argv, Args& args) {
   const std::span<char*> argv_span(argv, static_cast<std::size_t>(argc));
   if (argv_span.size() < 3) {
@@ -70,7 +81,7 @@ bool ParseArgs(int argc, char** argv, Args& args) {
       args.seconds = std::strtof(argv_span[++i], nullptr);
     } else if (arg == "--integrator" && i + 1 < argv_span.size()) {
       const std::optional<Simulation::Integrator> integrator =
-          achilles::algorithms::IntegratorFromName(argv_span[++i]);
+          achilles::interface::IntegratorFromName(argv_span[++i]);
       if (!integrator.has_value()) {
         return false;
       }
@@ -86,18 +97,27 @@ bool ParseArgs(int argc, char** argv, Args& args) {
 }
 
 // A revolute joint's angle about its own X, read from its position.
+//
+// sensor: the joint's position truth sensor.
+// Returns: the angle, in rad.
+// Example: float shoulder_angle = AngleOf(shoulder);
 float AngleOf(
     const achilles::interface::SensorHandle<truth::JointPosition>& sensor
 ) {
   return sensor.Read().value.Rotation().Log().X();
 }
 
+// Runs the arm on args.integrator in real time, with its camera and plots, or
+// headless for args.seconds, printing both angles once per simulated second.
+//
+// args: the command line.
+// Returns: the exit code.
+// Example: return Run(args);
 int Run(const Args& args) {
   Simulation sim;
-  if (!sim.LoadArowFile(args.arow_path) ||
-      !sim.LoadConfigFile(args.config_path) || !sim.Init()) {
-    return 1;
-  }
+  sim.LoadArowFile(args.arow_path);
+  sim.LoadConfigFile(args.config_path);
+  sim.Init();
   sim.SetIntegrator(args.integrator);
   const auto shoulder = sim.Sensor<truth::JointPosition>("shoulder_angle");
   const auto elbow = sim.Sensor<truth::JointPosition>("elbow_angle");
@@ -105,7 +125,7 @@ int Run(const Args& args) {
   float sim_time = 0.0F;
   float next_report = 0.0F;
   const auto tick = [&] {
-    const bool ok = sim.Step(kDt);
+    sim.Step(kDt);
     sim_time += kDt;
     if (args.headless && sim_time >= next_report) {
       std::cout << std::fixed << std::setprecision(3) << "t=" << std::setw(6)
@@ -114,7 +134,7 @@ int Run(const Args& args) {
                 << AngleOf(elbow) << " rad\n";
       next_report += 1.0F;
     }
-    return ok;
+    return true;
   };
 
   if (args.headless) {
@@ -164,6 +184,12 @@ int Run(const Args& args) {
 
 }  // namespace
 
+// Parses the command line and runs, printing the usage or any error.
+//
+// argc: the argument count.
+// argv: the arguments.
+// Returns: 0, or 1 for bad usage or an error.
+// Example: two_joint_arm scene.arow sim_config.yaml --headless
 int main(int argc, char** argv) {
   Args args;
   if (!ParseArgs(argc, argv, args)) {

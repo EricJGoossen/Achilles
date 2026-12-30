@@ -38,7 +38,7 @@ using achilles::display::DepthView;
 using achilles::display::EffortChannel;
 using achilles::display::EncoderChannel;
 using achilles::display::Frame;
-using achilles::display::HasChannels;
+using achilles::display::KindHasChannels;
 using achilles::display::LidarView;
 using achilles::display::MotionChannel;
 using achilles::display::MotorChannel;
@@ -55,8 +55,8 @@ using Torque = achilles::interface::truth::Torque;
 
 // A reading view takes its own reading's channels: an encoder's, a motor's
 // -- and there's none for a camera's image or a lidar's scan.
-static_assert(HasChannels<Encoder> && HasChannels<Torque>);
-static_assert(!HasChannels<Camera> && !HasChannels<Lidar>);
+static_assert(KindHasChannels<Encoder> && KindHasChannels<Torque>);
+static_assert(!KindHasChannels<Camera> && !KindHasChannels<Lidar>);
 static_assert(std::is_same_v<ReadingView<Encoder>::Channel, EncoderChannel>);
 static_assert(std::is_same_v<ReadingView<Torque>::Channel, EffortChannel>);
 
@@ -68,13 +68,14 @@ constexpr float kDt = 0.002F;
 void Load(Simulation& sim, const std::string& scene) {
   const std::string dir =
       std::string(ACHILLES_SOURCE_DIR) + "/examples/" + scene + "/";
-  ASSERT_TRUE(sim.LoadArowFile(dir + scene + ".arow"));
-  ASSERT_TRUE(sim.LoadConfigFile(dir + "sim_config.yaml"));
-  ASSERT_TRUE(sim.Init(1));
+  sim.LoadArowFile(dir + scene + ".arow");
+  sim.LoadConfigFile(dir + "sim_config.yaml");
+  sim.Init(1);
 }
 
 }  // namespace
 
+// A line inside stays whole; one wholly outside is dropped.
 TEST(ClipToImage, KeepsWhatsInsideAndDropsWhatsNot) {
   const auto inside = CameraAxesView::ClipToImage({0.2F, 0.2F}, {0.8F, 0.6F});
   ASSERT_TRUE(inside.has_value());
@@ -97,11 +98,12 @@ TEST(ClipToImage, KeepsWhatsInsideAndDropsWhatsNot) {
   );
 }
 
+// Every hit beam is drawn, and no miss is.
 TEST(LidarView, APointPerBeamThatHitInsideTheRings) {
   Simulation sim;
   Load(sim, "maze");
   for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   const auto lidar = sim.Sensor<Lidar>("lidar");
   const auto scan = lidar.Read().value;
@@ -128,7 +130,7 @@ TEST(LidarView, APointPerBeamThatHitInsideTheRings) {
 TEST(ReadingView, OnlyTheChannelsAskedFor) {
   Simulation sim;
   Load(sim, "waypoint_robot");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using View = ReadingView<achilles::interface::truth::WorldTransform>;
   const View view(
       sim.Sensor<achilles::interface::truth::WorldTransform>("chassis_pose"),
@@ -152,7 +154,7 @@ TEST(ReadingView, OnlyTheChannelsAskedFor) {
 TEST(ReadingView, SeveralAttachmentsShareAPlotPerChannel) {
   Simulation sim;
   Load(sim, "waypoint_robot");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using View = ReadingView<Torque, 4>;
   const View view(
       {sim.Actuator<Torque>("left_front_motor"),
@@ -187,7 +189,7 @@ TEST(CameraView, ColorAndDepthEachInTheirOwnView) {
   const auto camera = sim.Sensor<Camera>("rig_camera");
   // Pipelined: the first image arrives one sample after the first.
   for (int i = 0; i < 40; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   Frame color;
   CameraAxesView(camera).Draw(&color);
@@ -233,7 +235,7 @@ TEST(ReadingView, AnEncodersPositionAndVelocityAtTheirSampleTime) {
   Simulation sim;
   Load(sim, "maze");
   for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(sim.Step(kDt));
+    sim.Step(kDt);
   }
   const auto encoder = sim.Sensor<Encoder>("left_front_encoder");
   const auto reading = encoder.Read();
@@ -257,7 +259,7 @@ TEST(ReadingView, AnEncodersPositionAndVelocityAtTheirSampleTime) {
 TEST(ReadingView, APoseWhereItIsAndHowItsTurned) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   using Pose = achilles::interface::truth::WorldTransform;
   const auto pose = sim.Sensor<Pose>("chassis_pose");
 
@@ -319,6 +321,7 @@ TEST(ReadingChannels, AVectorsThreeAxes) {
   EXPECT_EQ(emitted.values, (std::vector<float>{1, 2, 3}));
 }
 
+// An encoder plots position then velocity, labeled.
 TEST(ReadingChannels, AnEncodersPositionThenVelocity) {
   const auto emitted = EmitOf(
       achilles::domain::sensing::EncoderReading{.position = 4, .velocity = -5}
@@ -328,6 +331,7 @@ TEST(ReadingChannels, AnEncodersPositionThenVelocity) {
   EXPECT_EQ(emitted.values, (std::vector<float>{4, -5}));
 }
 
+// A pose plots its place, then its turn about each axis.
 TEST(ReadingChannels, APosesPlaceThenItsTurnAboutEachAxis) {
   // At (1, 2, 3), turned 0.5 rad about y.
   const achilles::domain::spatial::Transform<float> pose(
@@ -344,6 +348,7 @@ TEST(ReadingChannels, APosesPlaceThenItsTurnAboutEachAxis) {
   EXPECT_NEAR(emitted.values[5], 0.0F, 1e-6F);
 }
 
+// A motion plots angular first, then linear, as Dual orders them.
 TEST(ReadingChannels, AMotionsAngularPartThenItsLinear) {
   // Dual's own order: roll, pitch, yaw, then x, y, z.
   const achilles::domain::spatial::SpatialVelocity<float> velocity(
@@ -364,6 +369,7 @@ TEST(ReadingChannels, AMotionsAngularPartThenItsLinear) {
                 MotionChannel>);
 }
 
+// An actuator plots its effort; a motor adds its current.
 TEST(ReadingChannels, AnActuatorsEffortAndAMotorsCurrent) {
   const auto effort =
       EmitOf(achilles::domain::actuation::EffortOutput{.effort = 1.5F});
@@ -386,7 +392,7 @@ TEST(ReadingChannels, AnActuatorsEffortAndAMotorsCurrent) {
 TEST(ReadingView, EveryChannelByDefaultAndNoneWhenAskedForNone) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   const auto gyroscope = sim.Sensor<Gyroscope>("gyroscope");
 
   Frame all;
@@ -414,7 +420,7 @@ TEST(ReadingView, EveryChannelByDefaultAndNoneWhenAskedForNone) {
 TEST(ReadingView, PlotsInTheReadingsOrderWhateverOrderItsAskedIn) {
   Simulation sim;
   Load(sim, "maze");
-  ASSERT_TRUE(sim.Step(kDt));
+  sim.Step(kDt);
   Frame frame;
   ReadingView<Encoder>(
       sim.Sensor<Encoder>("left_front_encoder"),

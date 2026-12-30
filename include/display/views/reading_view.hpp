@@ -17,7 +17,7 @@
 #include "display/contract/frame.hpp"
 #include "domain/actuation/dc_motor.hpp"
 #include "domain/actuation/truth_actuator.hpp"
-#include "domain/attachment/attachment_kind.hpp"
+#include "domain/attachment/attachment_contract.hpp"
 #include "domain/math/vector3.hpp"
 #include "domain/sensing/encoder.hpp"
 #include "domain/spatial/transform.hpp"
@@ -163,7 +163,7 @@ struct ReadingChannels<domain::actuation::DcMotorOutput> {
 // Whether attachment kind K's reading has channels: what a ReadingView can
 // show.
 template <typename K>
-concept HasChannels =
+concept KindHasChannels =
     requires { typename ReadingChannels<typename K::Output>::Channel; };
 
 // Readings over time: each channel of what an attachment reads, plotted over
@@ -180,7 +180,7 @@ concept HasChannels =
 // each channel is one plot, a line per attachment, so they can be told apart
 // at a glance.
 template <domain::attachment::AttachmentLike K, std::size_t N = 1>
-  requires(N > 0 && HasChannels<K>)
+  requires(N > 0 && KindHasChannels<K>)
 class ReadingView final : public IDisplay {
   using Channels = ReadingChannels<typename K::Output>;
 

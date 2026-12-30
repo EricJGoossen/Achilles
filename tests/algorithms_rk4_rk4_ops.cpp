@@ -1,14 +1,6 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cmath>
-
-#include "algorithms/conventions.hpp"
-#include "algorithms/rk4/rk4_ops.hpp"
-#include "util/simd_ops.hpp"
-
 // RK4's four per-row updates, called directly:
 //   BeginStepOp       (q, qd)    -> (q_n, qd_n), both sums zeroed
 //   AccumulateStageOp (qd, qdd)  -> sums += weight * (qd, qdd)
@@ -16,17 +8,24 @@
 //                                -> next stage (q, qd)
 //   CommitOp          (S, q_n, qd_n, sums) -> committed (q, qd)
 // algorithms_rk4_rk4_step.cpp covers them through the real View/traversal;
-// algorithms_integrators.cpp covers the whole tick, including the 1/2/2/1
+// algorithms_step_lists.cpp covers the whole tick, including the 1/2/2/1
 // weighting's fourth-order convergence.
 //
 // The Ops use their outputs' incoming values differently -- accumulated
 // onto (AccumulateStageOp), read as data (AdvanceStageOp's k_v), or
 // overwritten (the rest) -- so each test seeds the outputs to make the
-// difference observable (TESTING.md 9.2).
+// difference observable (testing.md 9.2).
 //
 // Pose expectations use the closed form for a revolute-Z joint (rotation by
 // theta about Z is (cos(theta/2), 0, 0, sin(theta/2))) rather than
 // recomputing Transform::Exp.
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "algorithms/rk4/rk4_ops.hpp"
+#include "algorithms/sim_types.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::rk4;

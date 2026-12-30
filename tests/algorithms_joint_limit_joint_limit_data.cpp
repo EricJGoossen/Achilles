@@ -1,26 +1,6 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cstddef>
-#include <cstdint>
-
-#include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/joint_limit/joint_limit_data.hpp"
-#include "algorithms/joint_limit/joint_limit_step.hpp"
-#include "domain/math/quaternion.hpp"
-#include "domain/math/vector3.hpp"
-#include "domain/spatial/transform.hpp"
-#include "engine/topology/orderings.hpp"
-#include "support/registered_sim.hpp"
-#include "support/temp_dir.hpp"
-#include "util/simd_ops.hpp"
-
 // joint_limit_data.hpp's memory contract, through every hosted Algorithm
 // carved together (as interface::Simulation does):
 //   1. The four limit fields load from .arow data by name.
@@ -29,9 +9,25 @@
 //      detector's outputs and margin are the contact solver's -- the
 //      SharedAs slots that let ABA's pose reach the detector and its rows
 //      reach the solver without a copy.
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/contact_solver/contact_solver_data.hpp"
+#include "algorithms/joint_limit/joint_limit_data.hpp"
+#include "algorithms/sim_types.hpp"
+#include "domain/math/quaternion.hpp"
+#include "domain/math/vector3.hpp"
+#include "domain/spatial/transform.hpp"
+#include "policy/ordering/topological_ordering.hpp"
+#include "support/registered_sim.hpp"
+#include "support/temp_dir.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::Dof0LimitFields;
 using achilles::test_support::kPendulumInertia;
 using achilles::test_support::MakeRegisteredSim;
@@ -53,12 +49,17 @@ std::size_t JointRow(const RegisteredSim& sim) {
 
 }  // namespace
 
+// A misnamed limit field would silently load as no limit at all.
 TEST(JointLimitData, LimitFieldsLoadFromArowByName) {
   TempDir dir;
   RegisteredSim sim = MakeRegisteredSim(
       dir,
       RevoluteZJointArow(
-          "hinge", "", kPendulumInertia, 0.0F, 0.0F,
+          "hinge",
+          "",
+          kPendulumInertia,
+          0.0F,
+          0.0F,
           Dof0LimitFields(-0.5F, 0.75F, 0.05F)
       )
   );
@@ -66,8 +67,8 @@ TEST(JointLimitData, LimitFieldsLoadFromArowByName) {
   std::size_t row = JointRow(sim);
 
   EXPECT_EQ(
-      (view.Load<JointLimitField::kJointLimited, std::int32_t>(row)
-           .AsStorage()),
+      (view.Load<JointLimitField::kJointLimited, std::int32_t>(row).AsStorage()
+      ),
       1
   );
   EXPECT_FLOAT_EQ(
@@ -95,9 +96,7 @@ TEST(JointLimitData, JointWithoutLimitFieldsIsUnlimited) {
   auto view = sim.ViewFor<JointLimitAlgorithm>();
 
   EXPECT_EQ(
-      (view.Load<JointLimitField::kJointLimited, std::int32_t>(
-               JointRow(sim)
-           )
+      (view.Load<JointLimitField::kJointLimited, std::int32_t>(JointRow(sim))
            .AsStorage()),
       0
   );
@@ -125,9 +124,8 @@ TEST(JointLimitData, SubspaceAndPositionAliasAbas) {
       )
   );
 
-  auto q = limit_view.Load<JointLimitField::kJointPosition, ScalarOperationT>(
-      row
-  );
+  auto q =
+      limit_view.Load<JointLimitField::kJointPosition, ScalarOperationT>(row);
   EXPECT_TRUE(q.Rotation().IsApprox(rotation));
   EXPECT_FLOAT_EQ(
       (limit_view.Load<JointLimitField::kJointSubspace, ScalarOperationT>(row)(
@@ -146,7 +144,11 @@ TEST(JointLimitData, OutputsAndMarginAliasTheContactSolvers) {
   RegisteredSim sim = MakeRegisteredSim(
       dir,
       RevoluteZJointArow(
-          "hinge", "", kPendulumInertia, 0.0F, 0.0F,
+          "hinge",
+          "",
+          kPendulumInertia,
+          0.0F,
+          0.0F,
           Dof0LimitFields(-1.0F, 1.0F, 0.25F)
       )
   );
@@ -154,9 +156,9 @@ TEST(JointLimitData, OutputsAndMarginAliasTheContactSolvers) {
   auto solver_view = sim.ViewFor<ContactSolverAlgorithm>();
   std::size_t group = JointRow(sim) / B::size;
 
-  joint_limit::JointCoordinates distance = joint_limit::JointCoordinates::Zero();
+  JointCoordinates distance = JointCoordinates::Zero();
   distance[0] = B(-0.125F);
-  joint_limit::JointCoordinates side = joint_limit::JointCoordinates::Zero();
+  JointCoordinates side = JointCoordinates::Zero();
   side[0] = B(-1.0F);
   limit_view.Store<JointLimitField::kLimitDistance, B>(group, distance);
   limit_view.Store<JointLimitField::kLimitSide, B>(group, side);
@@ -165,7 +167,8 @@ TEST(JointLimitData, OutputsAndMarginAliasTheContactSolvers) {
   );
 
   EXPECT_FLOAT_EQ(
-      (solver_view.Load<ContactSolverField::kLimitDistance, B>(group)[0].get(0)),
+      (solver_view.Load<ContactSolverField::kLimitDistance, B>(group)[0].get(0)
+      ),
       -0.125F
   );
   EXPECT_FLOAT_EQ(
@@ -179,9 +182,10 @@ TEST(JointLimitData, OutputsAndMarginAliasTheContactSolvers) {
       1
   );
   EXPECT_FLOAT_EQ(
-      (solver_view.Load<ContactSolverField::kJointLimitMargin, ScalarOperationT>(
-           JointRow(sim)
-       )
+      (solver_view
+           .Load<ContactSolverField::kJointLimitMargin, ScalarOperationT>(
+               JointRow(sim)
+           )
            .Value()),
       0.25F
   );

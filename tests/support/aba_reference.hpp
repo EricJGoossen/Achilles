@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Hand-derived ABA reference cases, for checking the real ABA against.
+
 #pragma once
 
 #include "algorithms/aba/aba_ops.hpp"
-#include "algorithms/conventions.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/spatial/dual.hpp"
@@ -20,7 +22,7 @@ namespace achilles::test_support {
 // View directly (algorithms_aba_aba_step.cpp) or through a real .arow file
 // (interface_simulation.cpp). Kept in one place so a test comparing a real
 // multi-joint SimAllocator/Simulation result against a hand-computed
-// reference (see the Compute*/AccumulateInertia helpers below) always
+// reference (see the Compute*/AccumulateAbaInertia helpers below) always
 // means the same physical joint on both sides.
 inline algorithms::Matrix6x6 RevoluteZSubspace() {
   algorithms::Matrix6x6 s = algorithms::Matrix6x6::Zero();
@@ -80,9 +82,9 @@ inline AbaVelocityOutputs ComputeAbaVelocity(
       algorithms::Transform::Identity(), algorithms::Velocity::Zero()
   );
   AbaVelocityOutputs out;
-  // kJointPosition is now the joint's own pose (x_joint), not raw
+  // kJointPosition is the joint's own pose (x_joint), not raw
   // generalized coordinates -- build it here the same way
-  // IntegratePositionOp (pi_ops.hpp) does: lift the generalized coordinate
+  // IntegratePositionOp (euler_ops.hpp) does: lift the generalized coordinate
   // through the subspace into a real twist, then exponentiate it.
   algorithms::Vector6 q_coords(q0, B(0.0F), B(0.0F), B(0.0F), B(0.0F), B(0.0F));
   algorithms::Transform x_joint = algorithms::Transform::Exp(

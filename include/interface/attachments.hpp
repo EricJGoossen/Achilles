@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Configures every declared sensor and actuator at init.
+
 #pragma once
 
 #include <cstddef>
@@ -13,8 +15,8 @@
 
 #include "algorithms/attachment_kinds/attachment_kinds.hpp"
 #include "domain/archetype/archetype.hpp"
-#include "domain/joint_data.hpp"
-#include "engine/pass/sim_context.hpp"
+#include "domain/layout/joint_records.hpp"
+#include "engine/context/sim_context.hpp"
 #include "interface/attachment_handle.hpp"
 #include "util/tmp.hpp"
 
@@ -24,16 +26,18 @@
 namespace achilles::interface {
 
 // One sensor or actuator as Simulation::Attachments() lists it: its handle,
-// the name and instance Sensor() or Actuator() would find it by, and the
-// joint it's attached to (what Simulation::State() finds that joint by).
+// the name and instance Sensor() or Actuator() finds it by, and the joint it's
+// attached to, as Simulation::State() finds that joint.
+// Example: auto gyros = std::get<NamedAttachments<Gyroscope>>(lists);
 template <domain::attachment::AttachmentLike K>
 struct NamedAttachment {
-  std::string name;
-  std::size_t instance = 0;
-  AttachmentHandle<K> handle;
-  domain::JointAddress joint;
+  std::string name;                    // as the .arow names it
+  std::size_t instance = 0;            // which copy of its archetype
+  AttachmentHandle<K> handle;          // reads it, or commands it
+  domain::layout::JointAddress joint;  // the joint it's attached to
 };
 
+// Every attachment of kind K.
 template <domain::attachment::AttachmentLike K>
 using NamedAttachments = std::vector<NamedAttachment<K>>;
 
@@ -42,16 +46,25 @@ using NamedAttachments = std::vector<NamedAttachment<K>>;
 // archetype by archetype, instance by instance.
 using AttachmentLists = util::ApplyT<
     std::tuple,
-    util::
-        TransformT<NamedAttachments, algorithms::attachment::AttachmentKinds>>;
+    util::TransformT<
+        NamedAttachments,
+        algorithms::attachment_kinds::AttachmentKinds>>;
 
 namespace detail {
 
-using AttachmentHandles =
-    util::TransformT<AttachmentHandle, algorithms::attachment::AttachmentKinds>;
+// Every registered kind's handle type.
+using AttachmentHandles = util::
+    TransformT<AttachmentHandle, algorithms::attachment_kinds::AttachmentKinds>;
 
 // Calls fn.template operator()<H>() for the handle whose kind is named
-// `kind`; false if none is.
+// `kind`.
+//
+// Fn: the callable's type.
+// Handles: every handle type.
+// kind: a kind's kListName.
+// fn: the callable.
+// Returns: whether a kind is named `kind`.
+// Example: WithKindNamed(AttachmentHandles{}, "lidar", [&]<typename H>() {});
 template <typename Fn, typename... Handles>
 bool WithKindNamed(
     util::TypeList<Handles...> /*handles*/, std::string_view kind, const Fn& fn
@@ -65,18 +78,25 @@ bool WithKindNamed(
 
 }  // namespace detail
 
-// Configures every attachment of `archetypes`, each with its own random
-// stream drawn from `seed`. Run once the sim is allocated and before its Setup
-// list (whose InitSteps seed each attachment's state from its configuration).
-// Throws std::invalid_argument for an attachment of no registered kind, and
-// whatever its own Configure throws.
-template <engine::pass::SimContextLike SimStateT, typename Archetypes>
+// Configures every attachment of `archetypes`, each with its own random stream
+// drawn from `seed`. Run once the sim is allocated and before its Setup list,
+// whose InitStep seeds each attachment's state from its configuration.
+//
+// SimStateT: the SimContext type.
+// Archetypes: the archetype set's type.
+// sim_state: the sim.
+// archetypes: the loaded archetypes.
+// seed: the sim's seed.
+// Throws: std::invalid_argument for an attachment of no registered kind, and
+// whatever its kind's Configure throws.
+// Example: ConfigureAttachments(context, archetypes, seed);
+template <engine::context::SimContextLike SimStateT, typename Archetypes>
 void ConfigureAttachments(
     const SimStateT& sim_state, const Archetypes& archetypes, std::uint64_t seed
 ) {
   archetypes.ForEachAttachment(
       seed,
-      [&](const domain::JointAttachment& attachment,
+      [&](const domain::layout::JointAttachment& attachment,
           std::size_t instance,
           std::size_t /*local_instance*/,
           std::size_t entry,

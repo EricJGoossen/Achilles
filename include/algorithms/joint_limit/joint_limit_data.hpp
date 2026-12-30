@@ -1,159 +1,161 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The joint limit detector: its fields, their traits and its view.
+
 #pragma once
 
 #include <cstdint>
 #include <string_view>
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/shared_slots.hpp"
-#include "domain/joint_topology.hpp"
+#include "algorithms/sim_types.hpp"
 #include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/spatial/transform.hpp"
-#include "engine/field_contract.hpp"
-#include "engine/topology/layout_policy.hpp"
-#include "engine/topology/orderings.hpp"
-#include "engine/view/view_contract.hpp"
+#include "domain/topology/joint_topology.hpp"
+#include "domain/topology/topology_contract.hpp"
+#include "engine/algorithm.hpp"
+#include "engine/spec/field_contract.hpp"
+#include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
+#include "policy/layout/base_layout.hpp"
+#include "policy/layout/planar_layout.hpp"
+#include "policy/layout/segmented_layout.hpp"
+#include "policy/ordering/base_ordering.hpp"
+#include "policy/ordering/linear_ordering.hpp"
+#include "policy/ordering/list_ordering.hpp"
+#include "policy/ordering/pair_ordering.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 
 namespace achilles::algorithms::joint_limit {
 
-// One value per joint DOF: row k is DOF k, column k of the joint's subspace
-// S (and component k of its qd).
-using JointCoordinates = math::Matrix<MathematicalT, 6, 1>;
-
-// The joint-limit detector: the collision pipeline's per-joint stage, run
-// alongside the broad and narrow phases (algorithms/integrators.hpp's
-// Collision). Where the narrow phase finds where two bodies' shapes touch,
-// this finds where a joint touches the end of its range -- MuJoCo's
-// mj_instantiateLimit for slide and hinge joints, MJX-style: one row per
-// DOF, dense and masked, every DOF of every joint computed and only
-// kLimitActive saying which rows are real.
-//
-// A joint's coordinate along DOF k is theta_k = s_k . Log(q) -- s_k being
-// S's column k and Log Transform::Exp's inverse, so for a joint PI only ever
-// moves along s_k (a hinge, a slide) it's exactly the angle or offset PI
-// accumulated. For a joint with several rotational DOFs (a ball, a free
-// joint) it's that DOF's component of the rotation vector, so the limits
-// are a box in rotation-vector space rather than MuJoCo's ball-joint cone.
-// A rotation vector's angle is at most pi, so a rotational range must lie
-// inside (-pi, pi) to ever be reached.
-//
-// Per DOF, as MJX's _instantiate_limit_slide_hinge does it -- only the
-// nearer end counts, so a range narrower than twice the margin still gives
-// one row per DOF, never two:
-//
-//   - kLimitDistance: min(theta - lower, upper - theta), positive while
-//     inside the range, negative once past an end, by how far.
-//   - kLimitSide: +1 when the lower end is the nearer one, -1 the upper --
-//     the row's Jacobian is side * e_k, the direction that moves the joint
-//     back inside.
-//   - kLimitActive: bit k set when DOF k is limited (kJointLimited) and its
-//     distance is within kJointLimitMargin, MuJoCo's jnt_margin -- a limit a
-//     solver should consider before it's reached. Rows whose bit is clear
-//     still hold whatever the Op computed and mean nothing.
-//
-// A joint that gives none of the limit fields reads the zero-fill:
-// kJointLimited clear, so no DOF is limited and nothing changes for it.
+// The joint-limit detector's fields: the collision pipeline's per-joint stage
+// (step_lists.hpp's Collision), finding where a joint reaches the end of its
+// range, as MJX's _instantiate_limit_slide_hinge does. One row per DOF, dense
+// and masked: only kLimitActive says which rows are real, and only the nearer
+// end counts. theta_k = s_k . Log(q), so a multi-DOF rotation's limits are a
+// box in rotation-vector space, and a rotational range must lie inside
+// (-pi, pi). A joint giving no limit fields reads zeros: nothing limited.
 enum class JointLimitField : uint8_t {
   // --- ABA inputs (shared, read-only here) ---
   kJointSubspace,  // S
   kJointPosition,  // q
 
   // --- Per-joint limits (loaded) ---
-  kJointLimited,      // which DOFs have a range
-  kJointRangeLower,   // per DOF
-  kJointRangeUpper,   // per DOF
-  kJointLimitMargin,  // m
+  kJointLimited,      // bit k: DOF k has a range
+  kJointRangeLower,   // per DOF, rad or m
+  kJointRangeUpper,   // per DOF, rad or m
+  kJointLimitMargin,  // MuJoCo's jnt_margin, rad or m
 
   // --- Outputs ---
-  kLimitDistance,  // per DOF, to the nearer end
-  kLimitSide,      // per DOF, +1 lower / -1 upper
-  kLimitActive,    // per DOF bits
+  kLimitDistance,  // per DOF, to the nearer end, < 0 past it; rad or m
+  kLimitSide,      // per DOF, +1 lower / -1 upper: the Jacobian is side * e_k
+  kLimitActive,    // bit k: DOF k limited and within the margin
 
   kCount
 };
-static_assert(engine::FieldEnumLike<JointLimitField>);
+static_assert(engine::spec::FieldEnumLike<JointLimitField>);
 
+// How each JointLimitField is stored (the specializations below).
+// Example: JointLimitFieldTraits<JointLimitField::kLimitSide>::SharedAs
 template <JointLimitField F>
 struct JointLimitFieldTraits;
 
-// Every field is per joint, sharing ABA's TopologicalOrdering: two of them
-// are ABA's own blocks, and the rest have to line up row for row with them.
+// A per-joint field on ABA's TopologicalOrdering, so every field lines up row
+// for row with ABA's blocks.
+// Example: struct Traits<kJointRangeLower> : RowField<JointCoordsAssembler>
 template <typename A>
 struct RowField {
   using Assembler = A;
-  using Ordering = engine::topology::TopologicalOrdering;
-  using Layout = engine::topology::PlanarLayout;
+  using Ordering = policy::ordering::TopologicalOrdering;
+  using Layout = policy::layout::PlanarLayout;
 };
+// A RowField shared through Slot.
+// Example: struct Traits<kJointPosition> : SharedRowField<TransformAsm, Slot>
 template <typename A, typename Slot>
 struct SharedRowField : RowField<A> {
   using SharedAs = Slot;
 };
 
-using CoordinatesAssembler = math::MatrixAssembler<ScalarOperationT, 6, 1>;
-using MaskAssembler = math::ActivationMaskAssembler<6, ScalarOperationT>;
-
 // --- ABA (shared) ---
+// S: ABA's kJointSubspace block.
+// Example: auto S = view.Field<JointLimitField::kJointSubspace>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointSubspace>
-    : SharedRowField<
-          math::Matrix6x6Assembler<ScalarOperationT>,
-          JointSubspaceSlot> {
+    : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
 };
+// q: ABA's kJointPosition block.
+// Example: auto q = view.Field<JointLimitField::kJointPosition>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointPosition>
-    : SharedRowField<
-          spatial::TransformAssembler<ScalarOperationT>,
-          JointPositionSlot> {
+    : SharedRowField<TransformAssembler<ScalarOperationT>, JointPositionSlot> {
   static constexpr std::string_view kName = "joint_position";
 };
 
 // --- Per-joint limits ---
+// Which DOFs have a range, loaded.
+// Example: auto limited = view.Field<JointLimitField::kJointLimited>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointLimited>
-    : RowField<MaskAssembler> {
+    : RowField<JointMaskAssembler> {
   static constexpr std::string_view kName = "joint_limited";
 };
+// Each DOF's lower end, loaded.
+// Example: auto lower = view.Field<JointLimitField::kJointRangeLower>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointRangeLower>
-    : RowField<CoordinatesAssembler> {
+    : RowField<JointCoordinatesAssembler> {
   static constexpr std::string_view kName = "joint_range_lower";
 };
+// Each DOF's upper end, loaded.
+// Example: auto upper = view.Field<JointLimitField::kJointRangeUpper>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointRangeUpper>
-    : RowField<CoordinatesAssembler> {
+    : RowField<JointCoordinatesAssembler> {
   static constexpr std::string_view kName = "joint_range_upper";
 };
+// The joint's margin, loaded and shared with the contact solver.
+// Example: auto margin = view.Field<JointLimitField::kJointLimitMargin>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kJointLimitMargin>
-    : SharedRowField<
-          math::ScalarAssembler<ScalarOperationT>,
-          JointLimitMarginSlot> {
+    : SharedRowField<ScalarAssembler<ScalarOperationT>, JointLimitMarginSlot> {
   static constexpr std::string_view kName = "joint_limit_margin";
 };
 
 // --- Outputs ---
+// Each DOF's distance to its nearer end, shared with the contact solver.
+// Example: auto distance = view.Field<JointLimitField::kLimitDistance>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitDistance>
-    : SharedRowField<CoordinatesAssembler, JointLimitDistanceSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitDistanceSlot> {};
+// Each DOF's nearer end, shared with the contact solver.
+// Example: auto side = view.Field<JointLimitField::kLimitSide>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitSide>
-    : SharedRowField<CoordinatesAssembler, JointLimitSideSlot> {};
+    : SharedRowField<JointCoordinatesAssembler, JointLimitSideSlot> {};
+// Each DOF's active bit, shared with the contact solver.
+// Example: auto active = view.Field<JointLimitField::kLimitActive>();
 template <>
 struct JointLimitFieldTraits<JointLimitField::kLimitActive>
-    : SharedRowField<MaskAssembler, JointLimitActiveSlot> {};
-static_assert(engine::FieldTraitsLike<JointLimitField, JointLimitFieldTraits>);
+    : SharedRowField<JointMaskAssembler, JointLimitActiveSlot> {};
+static_assert(engine::spec::
+                  FieldTraitsLike<JointLimitField, JointLimitFieldTraits>);
 
+// The joint-limit detector's View.
 using JointLimitView =
     engine::view::ViewFactory<JointLimitField, JointLimitFieldTraits>;
-static_assert(engine::view::ViewLike<JointLimitView, JointLimitField>);
+static_assert(engine::spec::ViewLike<JointLimitView, JointLimitField>);
 
-using JointLimitTopology = domain::JointTopology;
-static_assert(domain::TopologyLike<JointLimitTopology>);
+// The topology the detector's rows follow.
+using JointLimitTopology = domain::topology::JointTopology;
+static_assert(domain::topology::TopologyLike<JointLimitTopology>);
+
+// The joint-limit detector, as hosted (registry.hpp).
+using JointLimitAlgorithm =
+    engine::Algorithm<JointLimitField, JointLimitFieldTraits>;
+static_assert(engine::AlgorithmLike<JointLimitAlgorithm>);
 
 }  // namespace achilles::algorithms::joint_limit

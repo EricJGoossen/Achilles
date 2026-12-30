@@ -25,7 +25,7 @@
 
 using achilles::interface::Simulation;
 using achilles::interface::StateHandle;
-namespace input = achilles::interface::input;
+namespace quantity = achilles::interface::quantity;
 
 namespace {
 
@@ -38,7 +38,7 @@ const std::filesystem::path kExampleDir =
 
 // How far a domino has tipped from upright, in degrees: the angle between
 // its own +y (up its height) and the world's.
-float Tilt(const StateHandle<const input::WorldTransform>& pose) {
+float Tilt(const StateHandle<const quantity::WorldTransform>& pose) {
   const auto up = pose.Read().Rotation().Rotate(
       achilles::domain::math::Vector3<float>(0.0F, 1.0F, 0.0F)
   );
@@ -53,25 +53,25 @@ class Dominoes : public ::testing::Test {
     if constexpr (!achilles::kWithGpu) {
       GTEST_SKIP() << "the scene's camera renders only on the GPU";
     }
-    ASSERT_TRUE(sim_.LoadArowFile((kExampleDir / "dominoes.arow").string()));
-    ASSERT_TRUE(sim_.LoadConfigFile((kExampleDir / "sim_config.yaml").string())
-    );
-    ASSERT_TRUE(sim_.Init(1));
+    sim_.LoadArowFile((kExampleDir / "dominoes.arow").string());
+    sim_.LoadConfigFile((kExampleDir / "sim_config.yaml").string());
+    sim_.Init(1);
     // The integrator with collision, as achilles runs it by default.
     sim_.SetIntegrator(Simulation::Integrator::kSemiImplicitEuler);
     for (std::size_t i = 0; i < kDominoes; ++i) {
-      poses_.push_back(sim_.State<const input::WorldTransform>(
+      poses_.push_back(sim_.State<const quantity::WorldTransform>(
           {"scene", "domino_" + std::to_string(i + 1)}
       ));
     }
   }
 
   Simulation sim_;
-  std::vector<StateHandle<const input::WorldTransform>> poses_;
+  std::vector<StateHandle<const quantity::WorldTransform>> poses_;
 };
 
 }  // namespace
 
+// The demo's whole premise: the chain runs to the end, in order.
 TEST_F(Dominoes, EachKnocksOverTheNextUntilEveryOneIsDown) {
   // When each domino first tipped past 30 degrees: falling, not just nudged.
   constexpr float kFalling = 30.0F;
@@ -79,7 +79,7 @@ TEST_F(Dominoes, EachKnocksOverTheNextUntilEveryOneIsDown) {
   fell_at.fill(-1.0F);
   const auto steps = static_cast<int>(kSeconds / kDt);
   for (int step = 1; step <= steps; ++step) {
-    ASSERT_TRUE(sim_.Step(kDt));
+    sim_.Step(kDt);
     for (std::size_t i = 0; i < kDominoes; ++i) {
       if (fell_at[i] < 0.0F && Tilt(poses_[i]) > kFalling) {
         fell_at[i] = static_cast<float>(step) * kDt;

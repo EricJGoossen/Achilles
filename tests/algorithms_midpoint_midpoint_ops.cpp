@@ -1,21 +1,13 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cmath>
-
-#include "algorithms/conventions.hpp"
-#include "algorithms/midpoint/midpoint_ops.hpp"
-#include "util/simd_ops.hpp"
-
 // Implicit midpoint's four per-row updates, called directly:
 //   BeginStepOp          (q, qd)         -> (q_n, qd_n, qd_next = qd_n)
 //   MidpointTrialOp      (S, q_n, qd_n, qd_next) -> trial (q, qd)
 //   UpdateNextVelocityOp (qd_n, qdd)     -> qd_next = qd_n + qdd dt
 //   CommitOp             (S, q_n, qd_n, qd_next) -> committed (q, qd)
 // algorithms_midpoint_midpoint_step.cpp covers them through the real
-// View/traversal; algorithms_integrators.cpp covers the whole tick.
+// View/traversal; algorithms_step_lists.cpp covers the whole tick.
 //
 // All four overwrite their outputs: none of their incoming output values
 // is meaningful (see each Op's comment), so each test seeds the outputs
@@ -24,6 +16,13 @@
 // Pose expectations use the closed form for a revolute-Z joint (rotation by
 // theta about Z is (cos(theta/2), 0, 0, sin(theta/2))) rather than
 // recomputing Transform::Exp.
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "algorithms/midpoint/midpoint_ops.hpp"
+#include "algorithms/sim_types.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
 using namespace achilles::algorithms::midpoint;

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Builds xsimd batches lane by lane, for tests of lane-generic code.
+
 #pragma once
 
 #include <cstddef>

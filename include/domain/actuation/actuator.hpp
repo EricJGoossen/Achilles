@@ -1,74 +1,59 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The base every actuator kind is written in.
+// Doc: docs/code/domain_actuation_actuator.md
+
 #pragma once
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 #include "domain/attachment/attachment.hpp"
-#include "domain/attachment/attachment_config.hpp"
 #include "domain/attachment/sim_quantities.hpp"
+#include "domain/clock/sim_clock.hpp"
 #include "domain/math/vector3.hpp"
-#include "domain/sim_clock.hpp"
 #include "domain/spatial/dual.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::domain::actuation {
 
-// What a kind is written in.
-using attachment::AttachmentConfig;
+// What a kind is written in, from the attachment layer.
 using attachment::AttachmentOptions;
 using attachment::AttachmentTick;
 using attachment::NoState;
 using attachment::SimInputs;
-namespace input = attachment::input;
+namespace quantity = attachment::quantity;
 
-// What an actuator pushes along its axis: a force (linear) or a torque
-// (angular).
-enum class EffortKind : std::uint8_t { kLinear, kAngular };
+using attachment::EffortKind;
+using attachment::FirstSpatialRow;
 
-// Which half of a motion subspace an effort kind acts in (spatial/dual.hpp).
-constexpr std::size_t FirstSpatialRow(EffortKind kind) {
-  return kind == EffortKind::kAngular ? spatial::kAngularRows
-                                      : spatial::kLinearRows;
-}
-
-// Below this an axis counts as zero, and a coordinate's weight as no coupling
-// -- so float noise from an axis meant to be orthogonal to a joint's freedom
-// doesn't leave a near-zero term behind.
+// Below this an axis counts as zero, and a coordinate's weight as no coupling,
+// so float noise from an axis meant to be orthogonal to a joint's freedom
+// leaves no near-zero term behind.
 inline constexpr float kNegligibleWeight = 1e-6F;
 
-// The base every actuator kind derives from, the mirror of Sensor, declaring
-// what it needs:
-//   - Inputs: SimInputs<...> -- quantities of the sim (input::JointVelocity
-//     and so on), read in place at its joint;
-//   - StateT: persistent per-instance state, trivially copyable; NoState if
-//     none;
-//   - CommandT: what a caller sends it;
-//   - OutputT: what one update is. Has a float `effort`, the effort the joint
-//     gets, and whatever else the kind reports (a motor's current).
-// The derived class itself is the instance's configuration: it's stored,
-// whole, in the sim's own memory, so it must be trivially copyable and
-// default-constructible. It provides
-//
-//   static constexpr std::string_view kListName = "...";  // its .arow name
-//   static constexpr EffortKind kEffort = ...;            // what it pushes
-//   static Self FromConfig(AttachmentConfig& config);     // its settings
+// The base every actuator kind derives from (CRTP), the mirror of Sensor.
+// Inputs are the SimInputs it reads at its joint; StateT what it keeps
+// between updates; CommandT what a caller sends; OutputT one update, with a
+// float `effort`. The derived class is the instance's configuration, stored
+// whole. Drive runs before anything integrates, only when due; putting the
+// effort on the joint along the axis is every actuator's (AddEffort). No
+// virtuals.
+// Example:
+//   static constexpr std::string_view kListName = "...";
+//   static constexpr EffortKind kEffort = ...;
+//   struct Params { ... };
+//   static constexpr auto kSettings = std::tuple{...};
+//   static std::optional<std::string> WhyInvalid(const Params&);  // optional
 //   void Drive(const AttachmentTick&, const Input&..., CommandT*, StateT*,
 //              OutputT*) const;
-//   void Initialize(const AttachmentTick&, StateT*) const;  // optional
-//
-// Drive runs before anything integrates, only when an update is due (see
-// Attachment::Due): it works out the effort, applies its kind's own error from
-// the shared effects (domain/error), and writes it to its output, as a sensor's
-// Read does a reading. The command is read/write: a kind whose commands are
-// used up (a one-tick effort) clears it. Putting the effort on the joint along
-// the axis is every actuator's (AddEffort). No virtuals: an actuator is only
-// ever called through its own concrete type.
+//   void Initialize(const AttachmentTick&, StateT*) const;        // optional
 template <
     typename Derived,
     typename Inputs,
@@ -77,6 +62,8 @@ template <
     typename OutputT>
 class Actuator;
 
+// The Actuator base for a kind reading Inputs... (see the declaration above).
+// Example: class DcMotor : public Actuator<DcMotor, SimInputs<...>, ...> {};
 template <
     typename Derived,
     typename... Inputs,
@@ -99,43 +86,63 @@ class Actuator<
   // The key an .arow declares one under.
   static constexpr std::string_view kKey = "actuator";
 
+  // An actuator pushing along `axis`.
+  //
+  // options: its period.
+  // axis: what it pushes along, in its joint's frame; any nonzero length until
+  //   NormalizeAxis.
+  // Example: Actuator(options, Vector3<float>::UnitZ())
   Actuator() = default;
   Actuator(
       attachment::AttachmentOptions options, const math::Vector3<float>& axis
   )
       : Attachment(options), axis_(axis) {}
 
-  // The direction it pushes along, in the joint's own frame. Any nonzero
-  // length in the .arow; unit once configured (NormalizeAxis).
+  // The direction it pushes along, in its joint's frame: unit once configured.
   const math::Vector3<float>& Axis() const { return axis_; }
+  // Scales its axis to unit length, once it's been checked.
+  //
+  // Requires: a nonzero axis (WhyInvalidAxis).
+  // Example: kind.NormalizeAxis();
   void NormalizeAxis() { axis_ = axis_.Normalize(); }
 
-  // Throws std::invalid_argument for a zero axis, or one a joint with motion
-  // subspace `subspace` has no freedom along: an actuator that would silently
-  // do nothing. An axis only partly within the joint's free directions is
-  // allowed: like any force on a constrained body, only its component along
-  // them does work.
+  // What's wrong with its axis for a joint: zero, or along no direction the
+  // joint can move -- an actuator that would silently do nothing. An axis only
+  // partly along the joint's freedom is fine: only that component does work. It
+  // comes from the .arow, so interface throws on it.
+  //
+  // Subspace: the joint's S type.
+  // subspace: the joint's motion subspace.
+  // Returns: what's wrong, or nothing.
+  // Example: if (auto why = kind.WhyInvalidAxis(s)) { throw ...; }
   template <typename Subspace>
-  void CheckAxis(const Subspace& subspace) const {
+  std::optional<std::string> WhyInvalidAxis(const Subspace& subspace) const {
     if (axis_.Norm() <= kNegligibleWeight) {
-      throw std::invalid_argument("the axis must be nonzero.");
+      return "the axis must be nonzero.";
     }
     const auto weights = spatial::AxisWeights(
         subspace, axis_.Normalize(), FirstSpatialRow(Derived::kEffort)
     );
     for (const float weight : weights) {
       if (std::abs(weight) > kNegligibleWeight) {
-        return;
+        return std::nullopt;
       }
     }
-    throw std::invalid_argument(
-        "the joint has no degree of freedom along the requested axis."
-    );
+    return "the joint has no degree of freedom along the requested axis.";
   }
 
   // One tick: drives when an update is due, else carries `last` forward.
+  //
+  // clock: the sim's clock at the tick's start.
+  // dt: the tick's length, in s.
+  // inputs: its inputs, at its joint.
+  // last: what it last published.
+  // command: (out) its command; a used-up kind clears it.
+  // state: (out) what it keeps between updates.
+  // out: (out) what it publishes this tick.
+  // Example: kind.Update(clock, dt, qd, s, last, &command, &state, &out);
   void Update(
-      const SimClock& clock,
+      const clock::SimClock& clock,
       float dt,
       const typename Inputs::Value&... inputs,
       const attachment::Reading<OutputT>& last,
@@ -150,9 +157,15 @@ class Actuator<
     });
   }
 
-  // Adds `effort` along the axis to a joint's generalized forces, one per
-  // column of its motion subspace S: an effort along unit axis e enters as
-  // S^T (effort * e). Only coordinates with a non-negligible weight get a term.
+  // Adds `effort` along its axis to a joint's generalized forces: S^T (effort
+  // e), one term per coordinate with a non-negligible weight.
+  //
+  // Subspace: the joint's S type.
+  // Force: the generalized force type.
+  // subspace: the joint's motion subspace.
+  // effort: N for a force, N*m for a torque.
+  // torque: (out) the joint's generalized forces, added to.
+  // Example: kind.AddEffort(s, out.effort, &tau);
   template <typename Subspace, typename Force>
   void AddEffort(const Subspace& subspace, float effort, Force* torque) const {
     auto weights = spatial::AxisWeights(
@@ -166,8 +179,14 @@ class Actuator<
     );
   }
 
-  // The joint's rate along the axis, from its generalized velocity mapped
-  // through S: rad/s for a torque, m/s for a force.
+  // The joint's rate along its axis, from its generalized velocity through S.
+  //
+  // Subspace: the joint's S type.
+  // Velocity: the generalized velocity type.
+  // subspace: the joint's motion subspace.
+  // qd: its generalized velocity.
+  // Returns: rad/s for a torque, m/s for a force.
+  // Example: const float rotor_rate = Rate(subspace, qd) / gear_ratio;
   template <typename Subspace, typename Velocity>
   float Rate(const Subspace& subspace, const Velocity& qd) const {
     const auto rates = subspace * qd;
@@ -179,7 +198,7 @@ class Actuator<
   }
 
  private:
-  math::Vector3<float> axis_ = math::Vector3<float>::UnitX();
+  math::Vector3<float> axis_ = math::Vector3<float>::UnitX();  // e
 };
 
 }  // namespace achilles::domain::actuation

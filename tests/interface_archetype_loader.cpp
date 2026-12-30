@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/interface/archetype_loader.hpp.
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -10,7 +11,7 @@
 
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
-#include "domain/joint_data.hpp"
+#include "domain/layout/joint_records.hpp"
 #include "interface/archetype_loader.hpp"
 #include "support/temp_dir.hpp"
 
@@ -36,6 +37,7 @@ const Archetype& FindByName(
 
 }  // namespace
 
+// The smallest valid file: one root, one joint, one field read flat.
 TEST(LoadArchetypes, SingleRootArchetypeWithFlatFieldValues) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -58,9 +60,10 @@ joints:
   const auto* subspace = ArchetypeSet::FindField(base, "subspace");
   ASSERT_NE(subspace, nullptr);
   EXPECT_EQ(subspace->scalars_per_leaf, 6U);
-  EXPECT_DOUBLE_EQ(JointFieldAt(*subspace, 0, 0, 2, 1), 1.0);
+  EXPECT_DOUBLE_EQ(subspace->At(0, 0, 2, 1), 1.0);
 }
 
+// A joint's parent is found by name within its archetype.
 TEST(LoadArchetypes, TwoJointLocalTreeResolvesParentByName) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -78,7 +81,7 @@ joints:
   ASSERT_EQ(archetypes.size(), 1U);
   const auto& tree = archetypes.front();
   ASSERT_EQ(tree.tree_structure.size(), 2U);
-  EXPECT_EQ(tree.tree_structure[0], achilles::domain::kNoParent);
+  EXPECT_EQ(tree.tree_structure[0], achilles::domain::layout::kNoParent);
   EXPECT_EQ(tree.tree_structure[1], 0U);
 }
 
@@ -126,11 +129,12 @@ joints:
   EXPECT_EQ(transform->scalars_per_leaf, 7U);
   for (std::size_t leaf = 0; leaf < 7; ++leaf) {
     EXPECT_DOUBLE_EQ(
-        JointFieldAt(*transform, 0, 0, leaf, 1), static_cast<double>(leaf + 1)
+        transform->At(0, 0, leaf, 1), static_cast<double>(leaf + 1)
     );
   }
 }
 
+// true and false in a field read as 1 and 0, as masks are written.
 TEST(LoadArchetypes, ParsesBooleanFieldValuesAsOneAndZero) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -144,9 +148,9 @@ joints:
   std::vector<Archetype> archetypes = LoadArchetypes(file);
   const auto* mask = ArchetypeSet::FindField(archetypes.front(), "mask");
   ASSERT_NE(mask, nullptr);
-  EXPECT_DOUBLE_EQ(JointFieldAt(*mask, 0, 0, 0, 1), 1.0);
-  EXPECT_DOUBLE_EQ(JointFieldAt(*mask, 0, 0, 1, 1), 0.0);
-  EXPECT_DOUBLE_EQ(JointFieldAt(*mask, 0, 0, 2, 1), 1.0);
+  EXPECT_DOUBLE_EQ(mask->At(0, 0, 0, 1), 1.0);
+  EXPECT_DOUBLE_EQ(mask->At(0, 0, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(mask->At(0, 0, 2, 1), 1.0);
 }
 
 // The chassis (root, 1 copy) is pulled in via `includes`; every one of the
@@ -175,7 +179,8 @@ joints:
 
   ASSERT_EQ(archetypes.size(), 2U);
   // Root (chassis) must come first -- InstanceOffsets/DecodeInstance
-  // (orderings.cpp) number global instances in `archetypes` order.
+  // (src/policy/ordering/base_ordering.cpp) number global instances in
+  // `archetypes` order.
   EXPECT_EQ(archetypes[0].name, "chassis");
   EXPECT_EQ(archetypes[1].name, "wheel");
 
@@ -239,6 +244,7 @@ joints:
   }
 }
 
+// A file declaring no archetype, sensor or actuator is a load error.
 TEST(LoadArchetypes, ThrowsWhenArchetypeKeyIsMissing) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -250,6 +256,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// Every archetype attached to another leaves no root to build from.
 TEST(LoadArchetypes, ThrowsWhenNoArchetypeIsRoot) {
   TempDir dir;
   dir.Write("a.arow", R"(
@@ -276,6 +283,7 @@ joints:
   }
 }
 
+// Two unattached archetypes make two roots: ambiguous.
 TEST(LoadArchetypes, ThrowsWhenMoreThanOneArchetypeIsRoot) {
   TempDir dir;
   dir.Write("a.arow", R"(
@@ -295,6 +303,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(root), ArchetypeLoadError);
 }
 
+// Attaching to an archetype no file declared is a load error.
 TEST(LoadArchetypes, ThrowsWhenAttachTargetWasNeverDeclared) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -308,6 +317,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// Attaching to a joint its target doesn't have is a load error.
 TEST(LoadArchetypes, ThrowsWhenAttachTargetJointNameIsUnknown) {
   TempDir dir;
   dir.Write("chassis.arow", R"(
@@ -328,6 +338,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(root), ArchetypeLoadError);
 }
 
+// A copy count that can't pair one-to-one with its target's is refused.
 TEST(LoadArchetypes, ThrowsWhenCopiesNeitherMatchNorTargetIsSingle) {
   TempDir dir;
   dir.Write("world.arow", R"(
@@ -363,6 +374,7 @@ joints:
   }
 }
 
+// The root is a single thing; copies of it are refused.
 TEST(LoadArchetypes, ThrowsWhenRootArchetypeHasMoreThanOneCopy) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -376,6 +388,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// A joint naming a parent that doesn't exist is a load error.
 TEST(LoadArchetypes, ThrowsWhenJointParentNameIsUnknown) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -389,6 +402,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// Joints parenting each other in a loop leave no root joint.
 TEST(LoadArchetypes, ThrowsWhenNoJointIsLocalRoot) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -405,6 +419,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// A field on some joints but not others has no value for the rest.
 TEST(LoadArchetypes, ThrowsWhenFieldIsPartiallyDeclaredAcrossJoints) {
   TempDir dir;
   auto file = dir.Write("root.arow", R"(
@@ -437,6 +452,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(file), ArchetypeLoadError);
 }
 
+// Files including each other would recurse forever.
 TEST(LoadArchetypes, ThrowsOnIncludeCycle) {
   TempDir dir;
   dir.Write("a.arow", R"(
@@ -458,6 +474,7 @@ joints:
   EXPECT_THROW(LoadArchetypes(root), ArchetypeLoadError);
 }
 
+// A missing root file is a load error, not a crash.
 TEST(LoadArchetypes, ThrowsOnMissingFile) {
   EXPECT_THROW(
       LoadArchetypes(std::filesystem::path("/nonexistent/path/root.arow")),

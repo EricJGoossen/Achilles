@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// A 3-vector.
+
 #pragma once
 
 #include <algorithm>
@@ -8,12 +10,14 @@
 #include <cstddef>
 #include <xsimd/xsimd.hpp>
 
-#include "engine/assembler.hpp"
 #include "matrix.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::domain::math {
 
+// A 3-vector of T, a scalar or a batch: a position, direction, angular or
+// linear rate. Comparisons give masks, so they work per lane.
+// Example: Vector3<float> g(0.0F, 0.0F, -9.81F);
 template <util::ArithmeticLike T>
 class Vector3 {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
@@ -30,6 +34,11 @@ class Vector3 {
     data_.SetZero();
     return *this;
   }
+  // The vector whose Skew() is `skew`.
+  //
+  // skew: a skew-symmetric matrix.
+  // Returns: (skew(2,1), skew(0,2), skew(1,0)).
+  // Example: Vector3<float> w = Vector3<float>::FromSkew(w_hat);
   static constexpr Vector3 FromSkew(const Matrix<T, 3, 3>& skew) {
     return Vector3(skew(2, 1), skew(0, 2), skew(1, 0));
   }
@@ -57,6 +66,12 @@ class Vector3 {
   friend constexpr Mask operator!=(const Vector3& a, const Vector3& b) {
     return a.data_ != b.data_;
   }
+  // Whether this is within `epsilon` of `other`, component by component.
+  //
+  // other: the vector to compare with.
+  // epsilon: the largest difference allowed.
+  // Returns: a mask, set where every component is within epsilon.
+  // Example: EXPECT_TRUE(util::AllTrue(v.IsApprox(expected)));
   constexpr Mask IsApprox(const Vector3& other, float epsilon = 1e-5F) const {
     return data_.IsApprox(other.data_, epsilon);
   }
@@ -106,6 +121,11 @@ class Vector3 {
 
   // Products
   constexpr T Dot(const Vector3& other) const { return data_.Dot(other.data_); }
+  // The cross product.
+  //
+  // other: the right-hand side.
+  // Returns: this x other.
+  // Example: Vector3<float> n = a.Cross(b);
   constexpr Vector3 Cross(const Vector3& other) const {
     return Vector3(
         Y() * other.Z() - Z() * other.Y(),
@@ -128,7 +148,11 @@ class Vector3 {
     return *this;
   }
 
-  // Geometry
+  // The angle between this and `other`, branch-free: 0 where either is zero.
+  //
+  // other: the other vector.
+  // Returns: the angle, in rad in [0, pi].
+  // Example: float theta = a.AngleTo(b);
   constexpr T AngleTo(const Vector3& other) const {
     using std::acos;
     using xsimd::acos;
@@ -138,10 +162,19 @@ class Vector3 {
     T cosine = xsimd::min(xsimd::max(Dot(other) / safe_denom, T{-1}), T{1});
     return util::Select(denom > T{0}, acos(cosine), T{0});
   }
+  // This vector's component along `other`: zero where `other` is.
+  //
+  // other: the direction to project onto, any length.
+  // Returns: the projection.
+  // Example: Vector3<float> along = v.ProjectOnto(axis);
   constexpr Vector3 ProjectOnto(const Vector3& other) const {
     T sq = other.SquaredNorm();
     return xsimd::select(sq > T{0}, other * (Dot(other) / sq), Vector3::Zero());
   }
+  // The skew-symmetric matrix [v]x, so that Skew() * w == Cross(w).
+  //
+  // Returns: [v]x.
+  // Example: Matrix<float, 3, 3> w_hat = w.Skew();
   constexpr Matrix<T, 3, 3> Skew() const {
     return Matrix<T, 3, 3>(T{0}, -Z(), Y(), Z(), T{0}, -X(), -Y(), X(), T{0});
   }
@@ -166,7 +199,13 @@ class Vector3 {
     );
   }
 
-  // Interpolation
+  // Linear interpolation from `a` to `b`.
+  //
+  // a: the value at t = 0.
+  // b: the value at t = 1.
+  // t: how far along.
+  // Returns: a + (b - a) t.
+  // Example: Vector3<float> mid = Vector3<float>::Lerp(a, b, 0.5F);
   static constexpr Vector3 Lerp(const Vector3& a, const Vector3& b, T t) {
     return a + (b - a) * t;
   }
@@ -178,11 +217,7 @@ class Vector3 {
   }
 
  private:
-  Matrix<T, 3, 1> data_;
+  Matrix<T, 3, 1> data_;  // x, y, z
 };
-
-template <typename T>
-using Vector3Assembler = engine::Assembler<Vector3, T, engine::RepeatTypes<3>>;
-static_assert(engine::BatchAssemblerLike<Vector3Assembler<float>>);
 
 }  // namespace achilles::domain::math

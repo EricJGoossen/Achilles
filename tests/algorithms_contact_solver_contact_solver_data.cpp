@@ -1,24 +1,6 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cstddef>
-#include <cstdint>
-#include <string>
-
-#include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/narrow_phase/narrow_phase_data.hpp"
-#include "algorithms/narrow_phase/narrow_phase_step.hpp"
-#include "engine/topology/orderings.hpp"
-#include "support/registered_sim.hpp"
-#include "support/temp_dir.hpp"
-#include "util/simd_ops.hpp"
-
 // contact_solver_data.hpp's memory contract, through every hosted Algorithm
 // carved together (as interface::Simulation does):
 //   1. The per-body contact parameters and per-joint limit parameters load
@@ -30,9 +12,23 @@
 //      gained for this, kRigidBodyInertia through kDInvTerm) and the narrow
 //      phase's contacts. The joint-limit detector's rows are checked from
 //      its side, in algorithms_joint_limit_joint_limit_data.cpp.
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/contact_solver/contact_solver_data.hpp"
+#include "algorithms/narrow_phase/narrow_phase_data.hpp"
+#include "algorithms/sim_types.hpp"
+#include "policy/ordering/topological_ordering.hpp"
+#include "support/registered_sim.hpp"
+#include "support/temp_dir.hpp"
+#include "util/simd_ops.hpp"
 
 using namespace achilles::algorithms;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::policy::ordering::TopologicalOrdering;
 using achilles::test_support::kPendulumInertia;
 using achilles::test_support::MakeRegisteredSim;
 using achilles::test_support::RegisteredSim;
@@ -58,6 +54,7 @@ RegisteredSim MakeHinge(const TempDir& dir, const std::string& extra = "") {
 
 }  // namespace
 
+// A misnamed parameter field would silently load as zero: the defaults.
 TEST(ContactSolverData, ContactAndLimitParametersLoadFromArowByName) {
   TempDir dir;
   RegisteredSim sim = MakeHinge(
@@ -101,12 +98,10 @@ TEST(ContactSolverData, UnsetParametersReadAsZero) {
   );
   EXPECT_TRUE((view.Load<ContactSolverField::kContactSolref, F>(row).IsZero()));
   EXPECT_TRUE((view.Load<ContactSolverField::kContactSolimp, F>(row).IsZero()));
-  EXPECT_TRUE(
-      (view.Load<ContactSolverField::kJointLimitSolref, F>(row).IsZero())
-  );
-  EXPECT_TRUE(
-      (view.Load<ContactSolverField::kJointLimitSolimp, F>(row).IsZero())
-  );
+  EXPECT_TRUE((view.Load<ContactSolverField::kJointLimitSolref, F>(row).IsZero()
+  ));
+  EXPECT_TRUE((view.Load<ContactSolverField::kJointLimitSolimp, F>(row).IsZero()
+  ));
 }
 
 // Each of ABA's blocks the solver names is ABA's own memory: a value ABA's
@@ -126,7 +121,13 @@ TEST(ContactSolverData, AbaFactorsAndStateAliasAbas) {
       Vector3(B(0.0F), B(-4.0F), B(0.0F)), Vector3::Zero()
   );
   Inertia inertia(
-      B(3.0F), Vector3::Zero(), B(1.0F), B(1.0F), B(1.0F), B(0.0F), B(0.0F),
+      B(3.0F),
+      Vector3::Zero(),
+      B(1.0F),
+      B(1.0F),
+      B(1.0F),
+      B(0.0F),
+      B(0.0F),
       B(0.0F)
   );
 
@@ -140,24 +141,26 @@ TEST(ContactSolverData, AbaFactorsAndStateAliasAbas) {
   aba_view.Store<ABAField::kDInvTerm, B>(group, InertiaOperator<true>(marker));
 
   auto all = [](const auto& mask) { return achilles::util::AllTrue(mask); };
-  EXPECT_TRUE(all(solver_view.Load<ContactSolverField::kRigidBodyInertia, B>(group)
+  EXPECT_TRUE(all(solver_view
+                      .Load<ContactSolverField::kRigidBodyInertia, B>(group)
                       .IsApprox(inertia)));
-  EXPECT_TRUE(all(
-      solver_view.Load<ContactSolverField::kParentToBodyTransform, B>(group)
-          .Translation()
-          .IsApprox(pose.Translation())
-  ));
-  EXPECT_TRUE(all(solver_view.Load<ContactSolverField::kWorldTransform, B>(group)
+  EXPECT_TRUE(
+      all(solver_view.Load<ContactSolverField::kParentToBodyTransform, B>(group)
+              .Translation()
+              .IsApprox(pose.Translation()))
+  );
+  EXPECT_TRUE(all(solver_view
+                      .Load<ContactSolverField::kWorldTransform, B>(group)
                       .Translation()
                       .IsApprox(pose.Translation())));
-  EXPECT_TRUE(all(solver_view.Load<ContactSolverField::kSpatialVelocity, B>(group)
+  EXPECT_TRUE(all(solver_view
+                      .Load<ContactSolverField::kSpatialVelocity, B>(group)
                       .IsApprox(velocity)));
   EXPECT_TRUE(all(solver_view.Load<ContactSolverField::kJointVelocity, B>(group)
                       .IsApprox(velocity)));
-  EXPECT_TRUE(all(
-      solver_view.Load<ContactSolverField::kJointAcceleration, B>(group)
-          .IsApprox(acceleration)
-  ));
+  EXPECT_TRUE(all(solver_view
+                      .Load<ContactSolverField::kJointAcceleration, B>(group)
+                      .IsApprox(acceleration)));
   EXPECT_TRUE(all(solver_view.Load<ContactSolverField::kUTerm, B>(group)
                       .AsMatrix()
                       .IsApprox(marker)));
@@ -178,13 +181,13 @@ TEST(ContactSolverData, NarrowPhaseContactsAliasTheNarrowPhases) {
   using narrow_phase::NarrowPhaseAlgorithm;
   using narrow_phase::NarrowPhaseField;
   TempDir dir;
-  RegisteredSim sim =
-      MakeHinge(dir, "      collision_margin: [0.125]\n");
+  RegisteredSim sim = MakeHinge(dir, "      collision_margin: [0.125]\n");
   auto narrow_view = sim.ViewFor<NarrowPhaseAlgorithm>();
   auto solver_view = sim.ViewFor<ContactSolverAlgorithm>();
   std::size_t pair = 0;
 
-  narrow_phase::ContactDistances distance = narrow_phase::ContactDistances::Zero();
+  narrow_phase::ContactDistances distance =
+      narrow_phase::ContactDistances::Zero();
   distance(2, 0) = B(-0.25F);
   narrow_phase::ContactPoints point = narrow_phase::ContactPoints::Zero();
   point(1, 3) = B(4.0F);
@@ -193,7 +196,7 @@ TEST(ContactSolverData, NarrowPhaseContactsAliasTheNarrowPhases) {
   narrow_view.Store<NarrowPhaseField::kContactPoint, B>(pair, point);
   narrow_view.Store<NarrowPhaseField::kContactNormal, B>(pair, normal);
   narrow_view.Store<NarrowPhaseField::kContactActive, std::int32_t>(
-      pair, narrow_phase::ContactActiveMask(std::int32_t{0b101})
+      pair, ContactActiveMask(std::int32_t{0b101})
   );
 
   EXPECT_FLOAT_EQ(
@@ -202,11 +205,13 @@ TEST(ContactSolverData, NarrowPhaseContactsAliasTheNarrowPhases) {
       -0.25F
   );
   EXPECT_FLOAT_EQ(
-      (solver_view.Load<ContactSolverField::kContactPoint, B>(pair)(1, 3).get(0)),
+      (solver_view.Load<ContactSolverField::kContactPoint, B>(pair)(1, 3).get(0)
+      ),
       4.0F
   );
   EXPECT_FLOAT_EQ(
-      (solver_view.Load<ContactSolverField::kContactNormal, B>(pair).Y().get(0)),
+      (solver_view.Load<ContactSolverField::kContactNormal, B>(pair).Y().get(0)
+      ),
       1.0F
   );
   EXPECT_EQ(

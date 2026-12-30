@@ -14,10 +14,10 @@ mean writing a new hand-rolled loop.
 ## Quick start
 
 ```bash
-scripts/run-double-pendulum.sh            # build, then run the demo arm in a window
+scripts/run-two-joint-arm.sh              # build, then run the demo arm in a window
 ```
 
-This builds the `achilles` target into `build/` and runs it against
+This builds the `two_joint_arm` program into `build-release/` and runs it against
 [examples/two_joint_arm/two_joint_arm.arow](examples/two_joint_arm/two_joint_arm.arow) with
 [examples/two_joint_arm/sim_config.yaml](examples/two_joint_arm/sim_config.yaml), opening a
 window for its camera; close it, or Ctrl-C, to stop. `--headless` runs the sim
@@ -29,6 +29,9 @@ scripts/run-dominoes.sh           # contact demo: a chain of growing dominoes
 scripts/run-waypoint-robot.sh          # actuator demo: a robot driving a loop
 scripts/run-ball-balance.sh       # control demo: balancing a ball on a plate
 scripts/run-maze.sh               # sensing demo: a robot finding its way out
+scripts/run-pan-tilt.sh           # camera demo: a camera on a pan-tilt rig
+scripts/run-three-joint-arm.sh    # a three-joint chain, in the viewer
+scripts/run-asymmetric-two-joint-arm.sh  # a non-planar two-joint arm, in the viewer
 ```
 
 The contact demo runs
@@ -55,7 +58,7 @@ Needed on the system:
 - CMake ≥ 3.16, Ninja, and a C++20 compiler (CI uses Clang)
 - OpenGL and EGL development headers (`libgl1-mesa-dev`), for the camera
   sensors' GPU. `-DACHILLES_WITH_GPU=OFF` builds without them; a scene
-  with a camera then fails its first step.
+  with a camera then fails at `Init()`.
 - [xsimd](https://github.com/xtensor-stack/xsimd), installed as headers
 - clang-format / clang-tidy 18, only for the lint targets
 
@@ -93,8 +96,14 @@ achilles::interface::Simulation sim;
 sim.LoadArowFile("scene.arow");
 sim.LoadConfigFile("sim_config.yaml");  // optional
 sim.Init();
-while (sim.Step(1.0F / 120.0F)) {}
+while (sim.Time() < 10.0) {  // seconds of sim time
+  sim.Step(1.0F / 120.0F);
+}
 ```
+
+`LoadArowFile`, `Init` and `Step` throw when they can't do what was asked,
+such as for a malformed scene. A bad sim config only prints a warning, and
+its defaults are used.
 
 To watch any scene without writing a program, the viewer example opens a
 window for every sensor it has (built with the display):
@@ -138,14 +147,17 @@ base_acceleration:
 include/
   domain/      Math and spatial-algebra value types (Vector3/6, Quaternion,
                Matrix, spatial Transform/Inertia/Dual), geometry (Box,
-               Rectangle, Segment), archetypes, joint topology
+               Rectangle, Segment), archetypes, joint topology, sensors and
+               actuators
+  policy/      The interchangeable parts the engine is built from, picked at
+               compile time: traversals, orderings, layouts, indexing,
+               buffering
   engine/      The generic runtime: field/op/algorithm contracts, memory
-               (arena, allocator, bindings), topology layout and ordering,
-               views, and the pass machinery (traversals, op invoker, sim context)
+               (arena, allocator, buffers), views, the op invoker and the
+               sim context
   algorithms/  The concrete algorithms and the registry that lists them
     aba/         Articulated Body Algorithm -> joint accelerations
-    vi/          Velocity integration
-    pi/          Position integration
+    euler/       Semi-implicit Euler: velocity, then position
     verlet/, midpoint/, rk4/  The other integrators' own steps
     broad_phase/ Collision broad phase: sphere-swept-box shapes -> world
                  bounds -> filtered candidate-pair bitmask
@@ -155,8 +167,8 @@ include/
     contact_solver/ MuJoCo's soft-constraint contact solver (primal CG,
                  pyramidal condim 3): contacts -> constrained joint
                  accelerations
-  interface/   Loaders and the Simulation facade
-  util/        Buffers, SIMD helpers, template metaprogramming, I/O, and
+  interface/   Loaders, the integrator choice and the Simulation facade
+  util/        SIMD helpers, template metaprogramming, I/O, and
                gl/ -- the camera sensors' GPU (headless OpenGL through EGL)
 src/           Implementations matching include/
 tests/         One GoogleTest executable per header
@@ -164,23 +176,21 @@ tests/         One GoogleTest executable per header
 
 The main pieces:
 
-- **Ops** ([include/engine/op_contract.hpp](include/engine/op_contract.hpp)):
+- **Ops** ([include/engine/spec/op_contract.hpp](include/engine/spec/op_contract.hpp)):
   a function object that states which fields it reads (`kInputs`) and
   writes (`kOutputs`), and whether each one comes from the target joint
   or its parent. The engine gathers those arguments and passes them to
   `operator()`. If an Op needs to seed state at the root, it can also
   define `Initialize`.
-- **Traversals** ([include/engine/pass/traversals.hpp](include/engine/pass/traversals.hpp)):
-  set the order Ops run in over the joint tree. The options are a forward
-  or backward tree walk, a flat linear pass, or an all-pairs walk that
+- **Traversals** ([include/policy/traversal/](include/policy/traversal/)):
+  set the order Ops run in over the joint tree. The options include a
+  forward or backward tree walk, a flat linear pass, and a pair walk that
   checks one row against a whole SIMD lane group at a time. A field holds
   one value per row by default; naming
-  `Indexing = topology::PairGroupIndexing<Lanes>` in its Traits gives it one
-  value per (row, lane group of rows) pair instead -- e.g. a bitmask of which
-  targets in that group overlap the row -- and
-  `PairGroupIndexing<Lanes, Lanes>` one value per (row, row) pair, read a
-  lane group at a time
-  ([include/engine/topology/indexing_policy.hpp](include/engine/topology/indexing_policy.hpp)).
+  `Indexing = policy::indexing::GroupIndexing<Lanes>` in its Traits gives it
+  one value per lane group of its ordering's rows instead -- e.g. a bitmask
+  of which pairs in that group overlap
+  ([include/policy/indexing/](include/policy/indexing/)).
   `GlobalIndexing` gives a field one value for the whole sim (a dot
   product, a step length), updated by a `GlobalTraversal` pass. An output
   that lands on one row for a whole lane group -- a pair walk's source
@@ -190,13 +200,14 @@ The main pieces:
   the list of algorithms the simulation hosts -- what memory exists.
   Shared fields are aliased from one algorithm to the next, so nothing is
   copied between them. Adding an algorithm takes one line here.
-- **Integrators** ([include/algorithms/integrators.hpp](include/algorithms/integrators.hpp)):
+- **Integrators** ([include/algorithms/step_lists.hpp](include/algorithms/step_lists.hpp)):
   what one tick runs, as an ordered list of Steps over the hosted
-  algorithms. Semi-implicit Euler (the default) runs MuJoCo's `mj_step`
-  order: ABA, the collision broad and narrow phases, the contact solver
-  (which replaces ABA's accelerations with constrained ones), then VI and
-  PI. `Setup` runs once when the sim is built, for constants taken from the
-  initial pose.
+  algorithms; [include/interface/integrator.hpp](include/interface/integrator.hpp)
+  names the choices. Semi-implicit Euler (the default) runs MuJoCo's
+  `mj_step` order: ABA, the collision broad and narrow phases, the contact solver
+  (which replaces ABA's accelerations with constrained ones), the sensors,
+  then Euler's velocity and position updates. `Setup` runs once when the sim
+  is built, for constants taken from the initial pose.
 
 ## Development
 
@@ -214,9 +225,9 @@ available memory allow (2 GB each); set `CHECK_TIDY_JOBS` to override.
   commits that aren't clang-format clean. The devcontainer turns it on.
   Anywhere else, run `git config core.hooksPath .githooks`.
 - **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs format,
-  tidy, tidy-analyzer, and build & test on every PR and on every push to
-  `main`.
-- **Tests:** read [tests/TESTING.md](tests/TESTING.md) before adding a
+  conventions, tidy, tidy-analyzer, and build & test on every PR and on
+  every push to `main`.
+- **Tests:** read [docs/conventions/testing.md](docs/conventions/testing.md) before adding a
   test. Any new `tests/*.cpp` file is picked up and registered with CTest
   automatically.
 

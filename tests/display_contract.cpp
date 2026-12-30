@@ -91,6 +91,7 @@ static_assert(!ControllerLike<Shows>);
 
 }  // namespace
 
+// Clearing empties every list but keeps capacity, so a frame never reallocates.
 TEST(Frame, ClearLetsGoOfEverythingButItsRoom) {
   Frame frame;
   frame.aspect = 1.5F;
@@ -114,6 +115,7 @@ TEST(Frame, ClearLetsGoOfEverythingButItsRoom) {
   EXPECT_EQ(frame.traces.capacity(), room);
 }
 
+// Labels round to the decimals asked for, sign included.
 TEST(Fixed, ANumberWithTheDecimalsAskedFor) {
   EXPECT_EQ(achilles::display::Fixed(1.0F), "1.00");
   EXPECT_EQ(achilles::display::Fixed(-0.125F, 3), "-0.125");
@@ -121,6 +123,7 @@ TEST(Fixed, ANumberWithTheDecimalsAskedFor) {
   EXPECT_EQ(achilles::display::Fixed(1234.5F, 1), "1234.5");
 }
 
+// A default input holds no time, focus, pointer or scroll.
 TEST(Input, NothingUntilAWindowSaysSo) {
   const Input input;
   EXPECT_EQ(input.seconds, 0.0F);
@@ -129,6 +132,7 @@ TEST(Input, NothingUntilAWindowSaysSo) {
   EXPECT_EQ(input.pointer.scroll, 0.0F);
 }
 
+// Each key is read by name, and only the one held reads held.
 TEST(Input, KeysByName) {
   Input input;
   for (std::size_t i = 0; i < kKeyCount; ++i) {
@@ -143,6 +147,7 @@ TEST(Input, KeysByName) {
   EXPECT_FALSE(input.Held(Key::kEscape));
 }
 
+// Each button is read by name, and only the one held reads held.
 TEST(Input, ThePointersButtonsByName) {
   Pointer pointer;
   EXPECT_FALSE(pointer.over);

@@ -21,11 +21,34 @@
 # real TU), already asserted once by the main script, and this script
 # analyzes the exact same TU list so there's nothing more to enforce here.
 #
-# Usage: scripts/check-tidy-analyzer.sh [build-dir]
+# --shard I/N checks only part I of N, as in check-tidy.sh: the N parts
+# together check every file exactly once.
+#
+# Usage: scripts/check-tidy-analyzer.sh [--shard I/N] [build-dir]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="${1:-$ROOT_DIR/build}"
+SHARD=1
+SHARD_COUNT=1
+BUILD_DIR="$ROOT_DIR/build"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --shard)
+            if [[ ! "${2:-}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] \
+                || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+                echo "--shard needs I/N, with I from 1 to N." >&2
+                exit 2
+            fi
+            SHARD="${BASH_REMATCH[1]}"
+            SHARD_COUNT="${BASH_REMATCH[2]}"
+            shift 2
+            ;;
+        *)
+            BUILD_DIR="$1"
+            shift
+            ;;
+    esac
+done
 COMPILE_DB="$BUILD_DIR/compile_commands.json"
 CACHE_FILE="$BUILD_DIR/.check-tidy-analyzer-cache"
 CONFIG_FILE="$ROOT_DIR/.clang-tidy-analyzer"
@@ -120,10 +143,20 @@ trap 'rm -rf "$RESULT_DIR"' EXIT
 
 mapfile -t SRC_FILES < <(find "$ROOT_DIR/src" -name '*.cpp' | sort)
 # Non-recursive, mirroring tests/CMakeLists.txt's own glob (see
-# TESTING.md §1): tests/support/ holds shared headers only, never its own
+# testing.md §1): tests/support/ holds shared headers only, never its own
 # test executables.
 mapfile -t TEST_FILES < <(find "$ROOT_DIR/tests" -maxdepth 1 -name '*.cpp' | sort)
 ALL_UNITS=("${SRC_FILES[@]}" "${TEST_FILES[@]}")
+
+# Whether --shard's part covers this path. Goes by a hash of the path, not
+# its place in the list, so adding a file never moves the others to another
+# part, away from the cache that has them.
+in_shard() {
+    local sum
+    [ "$SHARD_COUNT" -gt 1 ] || return 0
+    sum="$(printf '%s' "$1" | cksum)"
+    [ $((${sum%% *} % SHARD_COUNT)) -eq $((SHARD - 1)) ]
+}
 
 # Phase 1: resolve which units are already cached as passing (cheap -- no
 # clang-tidy invocation involved) versus which actually need to be checked.
@@ -132,6 +165,7 @@ TO_RUN_FPS=()
 SKIPPED_COUNT=0
 for file in "${ALL_UNITS[@]}"; do
     rel="${file#"$ROOT_DIR"/}"
+    in_shard "$rel" || continue
     fp="$(fingerprint_of "$file")"
 
     if [ "${CACHE[$rel]:-}" = "$fp" ]; then

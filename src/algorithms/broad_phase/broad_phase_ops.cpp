@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Definitions for algorithms/broad_phase/broad_phase_ops.hpp.
+
 #include "algorithms/broad_phase/broad_phase_ops.hpp"
 
 #include <cmath>
@@ -8,8 +10,8 @@
 #include <xsimd/xsimd.hpp>
 
 #include "algorithms/broad_phase/broad_phase_data.hpp"
-#include "algorithms/conventions.hpp"
-#include "engine/pass/row_policies.hpp"
+#include "algorithms/sim_types.hpp"
+#include "policy/scan/base_scan.hpp"
 #include "util/simd_ops.hpp"
 
 namespace achilles::algorithms::broad_phase {
@@ -53,7 +55,7 @@ void TestBoundsOverlapOp::operator()(
     const Vector3& h_source,
     const CollisionGroupMask& group_source,
     const CollisionGroupMask& mask_source,
-    const engine::pass::PairStructure& structure,
+    const policy::scan::PairStructure& structure,
     LaneMask* overlap_out
 ) const {
   using xsimd::abs;

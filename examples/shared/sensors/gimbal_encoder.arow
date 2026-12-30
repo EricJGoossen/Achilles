@@ -1,0 +1,9 @@
+# The gimbal pivot's encoder, on its motor's shaft: 4096 counts a turn about
+# the pivot's axis (local x), and a velocity estimate with a little noise on
+# it.
+sensor: gimbal_encoder
+kind: encoder
+attach: {archetype: plate_rig, joint: gimbal}
+config:
+  position_resolution: 0.0015340
+  velocity_noise_density: 0.002

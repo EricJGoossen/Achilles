@@ -1,4 +1,5 @@
-# Where the ball really is -- what the simulated camera looks at.
+# Where the ball really is: for the printout, the log and the display only;
+# the controller finds the ball in the plate camera's images instead.
 sensor: ball_pose
 kind: world_transform
 attach: {archetype: ball, joint: ball}

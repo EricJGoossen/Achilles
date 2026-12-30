@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/domain/spatial/dual.hpp.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -29,6 +30,7 @@ using achilles::domain::spatial::SpatialVelocity;
 // instantiation, and the methods SpatialVelocity/SpatialForce add on top
 // (CrossForce, Cross, the cross-type Dot) get their own dedicated tests.
 
+// A default spatial vector must be zero: fields are seeded from it.
 TEST(DualConstruction, DefaultIsZero) {
   SpatialPosition<float> p;
   for (std::size_t i = 0; i < 6; ++i) {
@@ -36,6 +38,7 @@ TEST(DualConstruction, DefaultIsZero) {
   }
 }
 
+// The six components go angular first, then linear: Featherstone's order.
 TEST(DualConstruction, FromSixComponents) {
   SpatialPosition<float> p(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   EXPECT_FLOAT_EQ(p.Roll(), 1.0F);
@@ -46,6 +49,7 @@ TEST(DualConstruction, FromSixComponents) {
   EXPECT_FLOAT_EQ(p.Z(), 6.0F);
 }
 
+// The two halves land in their own halves, not swapped.
 TEST(DualConstruction, FromAngularAndLinearVectors) {
   Vector3<float> angular(1.0F, 2.0F, 3.0F);
   Vector3<float> linear(4.0F, 5.0F, 6.0F);
@@ -54,12 +58,14 @@ TEST(DualConstruction, FromAngularAndLinearVectors) {
   EXPECT_TRUE(p.Linear().IsApprox(linear));
 }
 
+// Wrapping a Vector6 keeps every component in place.
 TEST(DualConstruction, FromVector6) {
   Vector6<float> v(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   SpatialPosition<float> p(v);
   EXPECT_TRUE(p.AsVector6().IsApprox(v));
 }
 
+// Each unit vector sets only its own axis.
 TEST(DualStaticConstructors, ZeroUnitsAndOnes) {
   EXPECT_TRUE(SpatialPosition<float>::Zero().IsZero());
 
@@ -76,6 +82,7 @@ TEST(DualStaticConstructors, ZeroUnitsAndOnes) {
   }
 }
 
+// SetZero clears all six components.
 TEST(DualStaticConstructors, SetZeroClearsInPlace) {
   SpatialPosition<float> p(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   p.SetZero();
@@ -106,6 +113,7 @@ TEST(DualConversion, AsReinterpretsAsAnotherDerivedType) {
   EXPECT_TRUE(as_velocity.AsVector6().IsApprox(p.AsVector6()));
 }
 
+// One differing component must make two vectors unequal.
 TEST(DualComparison, EqualityAndInequality) {
   SpatialPosition<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   SpatialPosition<float> b = a;
@@ -117,6 +125,7 @@ TEST(DualComparison, EqualityAndInequality) {
   EXPECT_FALSE(a == c);
 }
 
+// Rounding passes as equal; a real difference doesn't.
 TEST(DualComparison, IsApproxWithinAndOutsideEpsilon) {
   SpatialPosition<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   SpatialPosition<float> close = a;
@@ -128,6 +137,7 @@ TEST(DualComparison, IsApproxWithinAndOutsideEpsilon) {
   EXPECT_FALSE(a.IsApprox(far));
 }
 
+// Catches IsZero ignoring the linear half.
 TEST(DualComparison, IsZero) {
   EXPECT_TRUE(SpatialPosition<float>::Zero().IsZero());
   EXPECT_FALSE(SpatialPosition<float>::UnitX().IsZero());
@@ -148,6 +158,7 @@ TEST(DualArithmetic, AdditionAndSubtraction) {
   EXPECT_FLOAT_EQ(diff[5], 5.0F);
 }
 
+// Negation flips every component, by value and in place alike.
 TEST(DualArithmetic, UnaryNegationAndNegateInPlace) {
   SpatialPosition<float> a(1.0F, -2.0F, 3.0F, -4.0F, 5.0F, -6.0F);
 
@@ -161,6 +172,7 @@ TEST(DualArithmetic, UnaryNegationAndNegateInPlace) {
   EXPECT_TRUE(b.IsApprox(negated));
 }
 
+// The compound operators must agree with their by-value forms.
 TEST(DualArithmetic, CompoundAddAndSubtract) {
   SpatialPosition<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   SpatialPosition<float> b = SpatialPosition<float>::Ones();
@@ -189,6 +201,7 @@ TEST(DualScalarAlgebra, MultiplyAndDivide) {
   EXPECT_TRUE((3.0F * p).IsApprox(p * 3.0F));
 }
 
+// Scaling in place reaches all six components, both ways.
 TEST(DualScalarAlgebra, CompoundMultiplyAndDivide) {
   SpatialPosition<float> p = SpatialPosition<float>::Ones();
   SpatialPosition<float> a = p;
@@ -209,18 +222,21 @@ TEST(DualScalarAlgebra, MatrixTimesDerived) {
   EXPECT_TRUE((identity * p).IsApprox(p));
 }
 
+// Only matching components multiply: catches a halves-swapped dot.
 TEST(DualProducts, DotProduct) {
   SpatialPosition<float> a = SpatialPosition<float>::UnitX();
   SpatialPosition<float> b(100.0F, 100.0F, 100.0F, 3.0F, 100.0F, 100.0F);
   EXPECT_FLOAT_EQ(a.Dot(b), 3.0F);
 }
 
+// A 3-4-5 vector in the linear half pins both norms.
 TEST(DualNorms, NormAndSquaredNorm) {
   SpatialPosition<float> p(0.0F, 0.0F, 0.0F, 3.0F, 4.0F, 0.0F);
   EXPECT_FLOAT_EQ(p.SquaredNorm(), 25.0F);
   EXPECT_FLOAT_EQ(p.Norm(), 5.0F);
 }
 
+// Normalize gives unit length, by value and in place alike.
 TEST(DualNorms, NormalizeAndNormalizeInPlace) {
   SpatialPosition<float> p(0.0F, 0.0F, 0.0F, 3.0F, 4.0F, 0.0F);
 
@@ -244,11 +260,13 @@ TEST(DualGeometry, ProjectOntoAxis) {
   EXPECT_TRUE(projected.IsApprox(SpatialPosition<float>::UnitX() * 4.0F));
 }
 
+// Projecting onto zero is zero, not a division by zero.
 TEST(DualGeometry, ProjectOntoZeroIsZero) {
   SpatialPosition<float> p(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   EXPECT_TRUE(p.ProjectOnto(SpatialPosition<float>::Zero()).IsZero());
 }
 
+// Lerp hits both ends exactly and the midpoint halfway.
 TEST(DualInterpolation, LerpEndpointsAndMidpoint) {
   SpatialPosition<float> a = SpatialPosition<float>::Zero();
   SpatialPosition<float> b(2.0F, 4.0F, 6.0F, 8.0F, 10.0F, 12.0F);
@@ -273,6 +291,7 @@ TEST(DualDerivedTypesSmoke, SpatialAccelerationConstructsAndAdds) {
   ));
 }
 
+// A derived type keeps the base's arithmetic, typed as itself.
 TEST(DualDerivedTypesSmoke, SpatialMomentumConstructsAndAdds) {
   SpatialMomentum<float> a(1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F);
   SpatialMomentum<float> b = SpatialMomentum<float>::Ones();
@@ -338,8 +357,11 @@ TEST(SpatialForceDot, DotsAgainstAcceleration) {
 template <typename Derived>
 class DualDerivedTypesSameTypeDotTest : public ::testing::Test {};
 using AllDualDerivedTypes = ::testing::Types<
-    SpatialPosition<float>, SpatialVelocity<float>, SpatialAcceleration<float>,
-    SpatialMomentum<float>, SpatialForce<float>>;
+    SpatialPosition<float>,
+    SpatialVelocity<float>,
+    SpatialAcceleration<float>,
+    SpatialMomentum<float>,
+    SpatialForce<float>>;
 TYPED_TEST_SUITE(DualDerivedTypesSameTypeDotTest, AllDualDerivedTypes);
 
 TYPED_TEST(DualDerivedTypesSameTypeDotTest, SameTypeDotStillResolves) {

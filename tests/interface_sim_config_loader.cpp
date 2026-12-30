@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Tests for include/interface/sim_config_loader.hpp.
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <string>
 
-#include "algorithms/conventions.hpp"
-#include "algorithms/sim_config.hpp"
+#include "algorithms/sim_types.hpp"
+#include "interface/sim_config.hpp"
 #include "interface/sim_config_loader.hpp"
 #include "support/temp_dir.hpp"
 #include "util/simd_ops.hpp"
@@ -14,11 +16,11 @@
 using achilles::algorithms::Acceleration;
 using achilles::algorithms::BatchOperationT;
 using achilles::algorithms::Quaternion;
-using achilles::algorithms::SimConfig;
 using achilles::algorithms::Transform;
-using achilles::algorithms::Velocity;
 using achilles::algorithms::Vector3;
+using achilles::algorithms::Velocity;
 using achilles::interface::LoadSimConfig;
+using achilles::interface::SimConfig;
 using achilles::test_support::TempDir;
 using achilles::util::AllTrue;
 
@@ -31,7 +33,8 @@ namespace {
 ::testing::AssertionResult ConfigApprox(
     const SimConfig& actual, const SimConfig& expected
 ) {
-  if (!AllTrue(actual.world_base_transform.IsApprox(expected.world_base_transform)
+  if (!AllTrue(
+          actual.world_base_transform.IsApprox(expected.world_base_transform)
       )) {
     return ::testing::AssertionFailure() << "world_base_transform mismatch";
   }
@@ -48,18 +51,22 @@ namespace {
 
 // No file at all is the most common "no proper config" case (a fresh
 // project with nothing authored yet) -- must come back as
-// SimConfig::Default(), not throw.
+// SimConfig::Default(), not throw -- with a warning saying so.
 TEST(SimConfigLoader, MissingFileFallsBackToDefault) {
+  ::testing::internal::CaptureStderr();
   SimConfig config = LoadSimConfig("/nonexistent/path/does_not_exist.yaml");
+  const std::string warned = ::testing::internal::GetCapturedStderr();
 
   EXPECT_TRUE(ConfigApprox(config, SimConfig::Default()));
+  EXPECT_NE(warned.find("using the defaults"), std::string::npos);
 }
 
 // Garbage YAML (not even parseable) must fall back the same way a missing
 // file does, not throw or propagate a yaml-cpp parse error.
 TEST(SimConfigLoader, UnparsableYamlFallsBackToDefault) {
   TempDir dir;
-  std::filesystem::path file = dir.Write("bad.yaml", "not: [valid: yaml: at: all");
+  std::filesystem::path file =
+      dir.Write("bad.yaml", "not: [valid: yaml: at: all");
 
   SimConfig config = LoadSimConfig(file);
 
@@ -97,7 +104,9 @@ base_acceleration:
 
   SimConfig expected;
   expected.world_base_transform = Transform(
-      Vector3(BatchOperationT(1.0F), BatchOperationT(2.0F), BatchOperationT(3.0F)),
+      Vector3(
+          BatchOperationT(1.0F), BatchOperationT(2.0F), BatchOperationT(3.0F)
+      ),
       Quaternion(
           BatchOperationT(0.0F),
           BatchOperationT(1.0F),
@@ -106,12 +115,18 @@ base_acceleration:
       )
   );
   expected.base_velocity = Velocity(
-      Vector3(BatchOperationT(0.1F), BatchOperationT(0.2F), BatchOperationT(0.3F)),
-      Vector3(BatchOperationT(1.0F), BatchOperationT(0.0F), BatchOperationT(0.0F))
+      Vector3(
+          BatchOperationT(0.1F), BatchOperationT(0.2F), BatchOperationT(0.3F)
+      ),
+      Vector3(
+          BatchOperationT(1.0F), BatchOperationT(0.0F), BatchOperationT(0.0F)
+      )
   );
   expected.base_acceleration = Acceleration(
       Vector3::Zero(),
-      Vector3(BatchOperationT(0.0F), BatchOperationT(0.0F), BatchOperationT(-9.8F))
+      Vector3(
+          BatchOperationT(0.0F), BatchOperationT(0.0F), BatchOperationT(-9.8F)
+      )
   );
 
   EXPECT_TRUE(ConfigApprox(config, expected));
@@ -130,12 +145,21 @@ base_velocity:
   linear: [5, 0, 0]
 )");
 
+  ::testing::internal::CaptureStderr();
   SimConfig config = LoadSimConfig(file);
+  const std::string warned = ::testing::internal::GetCapturedStderr();
+  // The malformed field is named; the absent ones aren't warned about.
+  EXPECT_NE(
+      warned.find("'world_base_transform.translation'"), std::string::npos
+  );
+  EXPECT_EQ(warned.find("base_acceleration"), std::string::npos);
 
   SimConfig expected;
   expected.base_velocity = Velocity(
       Vector3::Zero(),
-      Vector3(BatchOperationT(5.0F), BatchOperationT(0.0F), BatchOperationT(0.0F))
+      Vector3(
+          BatchOperationT(5.0F), BatchOperationT(0.0F), BatchOperationT(0.0F)
+      )
   );
 
   EXPECT_TRUE(ConfigApprox(config, expected));

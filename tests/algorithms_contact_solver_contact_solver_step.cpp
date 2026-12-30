@@ -1,26 +1,6 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
-#include <cmath>
-#include <cstddef>
-#include <string>
-
-#include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/contact_solver/contact_solver_step.hpp"
-#include "algorithms/conventions.hpp"
-#include "algorithms/integrators.hpp"
-#include "algorithms/sim_config.hpp"
-#include "domain/math/scalar.hpp"
-#include "domain/spatial/dual.hpp"
-#include "engine/topology/orderings.hpp"
-#include "support/registered_sim.hpp"
-#include "support/temp_dir.hpp"
-#include "util/tmp.hpp"
-
 // The contact solver's Steps composed (contact_solver_step.hpp): each Op's
 // own math is algorithms_contact_solver_contact_solver_ops.cpp's; what's
 // under test here is that the passes are wired together right -- the
@@ -38,18 +18,44 @@
 //     stays active there. A pendulum past its limit and a ball resting on
 //     the ground are each that, with D and aref re-derived from MuJoCo's
 //     formulas below.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <string>
+
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/aba/aba_step.hpp"
+#include "algorithms/contact_solver/contact_solver_data.hpp"
+#include "algorithms/contact_solver/contact_solver_step.hpp"
+#include "algorithms/sim_types.hpp"
+#include "algorithms/step_lists.hpp"
+#include "domain/math/scalar.hpp"
+#include "domain/spatial/dual.hpp"
+#include "interface/sim_config.hpp"
+#include "policy/ordering/topological_ordering.hpp"
+#include "support/ball_on_ground.hpp"
+#include "support/registered_sim.hpp"
+#include "support/temp_dir.hpp"
+#include "util/tmp.hpp"
 
 using namespace achilles::algorithms;
-using achilles::engine::topology::TopologicalOrdering;
+using achilles::interface::SimConfig;
+using achilles::policy::ordering::TopologicalOrdering;
+using achilles::test_support::BallJoint;
+using achilles::test_support::CollisionFields;
 using achilles::test_support::Dof0LimitFields;
+using achilles::test_support::kBallMass;
 using achilles::test_support::kPendulumInertia;
 using achilles::test_support::kPendulumIzz;
 using achilles::test_support::kPendulumK;
+using achilles::test_support::MakeBallOnGround;
 using achilles::test_support::MakeRegisteredSim;
 using achilles::test_support::PendulumConfig;
 using achilles::test_support::RegisteredSim;
 using achilles::test_support::RevoluteZJointArow;
 using achilles::test_support::TempDir;
+using achilles::test_support::WeldedJoint;
 using achilles::util::TypeList;
 using contact_solver::ContactSolverAlgorithm;
 using contact_solver::ContactSolverField;
@@ -91,9 +97,9 @@ void RunSteps(const RegisteredSim& sim, const SimConfig& config, F dt = kDt) {
 }
 
 // mj_forward up to the constrained qacc: ABA, the collision pipeline, the
-// whole solve -- SemiImplicitEuler's list, without VI/PI's integration.
-using Forward = achilles::util::
-    ConcatT<TypeList<aba::ABAStep>, Collision, contact_solver::Solve>;
+// whole solve -- SemiImplicitEuler's list, without Euler's integration.
+using Forward =
+    achilles::util::ConcatT<TypeList<aba::ABAStep>, Collision, ContactSolve>;
 
 F Qdd(const RegisteredSim& sim, std::size_t joint) {
   return sim.ViewFor<aba::ABAAlgorithm>()
@@ -403,90 +409,6 @@ TEST(Solve, LimitedJointInsideItsRangeIsUnconstrained) {
 
 namespace {
 
-constexpr F kBallMass = 2.0F;
-
-std::string WeldedJoint(
-    const std::string& name,
-    const std::string& parent,
-    float y,
-    const std::string& collision
-) {
-  std::string out = "  - name: " + name + "\n";
-  if (!parent.empty()) {
-    out += "    parent: " + parent + "\n";
-  }
-  out +=
-      "    fields:\n"
-      "      joint_subspace: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
-      "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]\n"
-      "      joint_activation_mask: [0]\n"
-      "      fixed_joint_transform: [0," +
-      std::to_string(y) +
-      ",0, 1,0,0,0]\n"
-      "      rigid_body_inertia: [1, 0,0,0, 0.1,0.1,0.1, 0,0,0]\n"
-      "      joint_position: [0,0,0, 1,0,0,0]\n" +
-      collision;
-  return out;
-}
-
-// The collision fields every joint declares (LoadArchetypes takes an
-// archetype's field list from its first joint, so all three must).
-std::string CollisionFields(
-    const std::string& extents, float radius, int group, int mask
-) {
-  return "      collision_pose: [0,0,0, 1,0,0,0]\n"
-         "      collision_extents: " +
-         extents + "\n      collision_radius: [" + std::to_string(radius) +
-         "]\n      collision_group: [" + std::to_string(group) +
-         "]\n      collision_mask: [" + std::to_string(mask) + "]\n";
-}
-
-// Slide along y (subspace entry (4, 0)), 2 kg, a sphere of radius 0.1 in
-// collision group 2 (colliding with group 1, the ground). `x` places its
-// slide sideways; `extra` is any further field lines.
-std::string BallJoint(
-    float y,
-    const std::string& name = "ball",
-    float x = 0.0F,
-    float mass = kBallMass,
-    int group = 2,
-    int mask = 1,
-    const std::string& extra = ""
-) {
-  return "  - name: " + name +
-         "\n"
-         "    parent: world\n"
-         "    fields:\n"
-         "      joint_subspace: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
-         "0,0,1,0,0,0,0,0,0,0,0,0,0,0]\n"
-         "      joint_activation_mask: [1]\n"
-         "      fixed_joint_transform: [" +
-         std::to_string(x) +
-         ",0,0, 1,0,0,0]\n"
-         "      rigid_body_inertia: [" +
-         std::to_string(mass) +
-         ", 0,0,0, 0.01,0.01,0.01, 0,0,0]\n"
-         "      joint_position: [0," +
-         std::to_string(y) + ",0, 1,0,0,0]\n" +
-         CollisionFields("[0, 0, 0]", 0.1F, group, mask) + extra;
-}
-
-RegisteredSim MakeBallOnGround(const TempDir& dir, float ball_y) {
-  // The slab's frame sits 0.1 down, its box 0.1 thick: top face at y = 0.
-  // The root is in no collision group at all.
-  return MakeRegisteredSim(
-      dir,
-      WeldedJoint("world", "", 0.0F, CollisionFields("[0, 0, 0]", 0.0F, 0, 0)) +
-          WeldedJoint(
-              "ground",
-              "world",
-              -0.1F,
-              CollisionFields("[1, 0.1, 1]", 0.0F, 1, 2)
-          ) +
-          BallJoint(ball_y)
-  );
-}
-
 // Gravity -9.8 along y.
 SimConfig DownwardGravity() {
   using B = MathematicalT;
@@ -531,8 +453,8 @@ TEST(Solve, ContactRowsMatchTheClosedFormMinimum) {
   RunSteps<Forward>(sim, config);
 
   std::size_t n = ActiveContactRows(sim);
-  ASSERT_GE(n, contact_solver::kPyramidEdges);
-  ASSERT_EQ(n % contact_solver::kPyramidEdges, 0U);
+  ASSERT_GE(n, kPyramidEdges);
+  ASSERT_EQ(n % kPyramidEdges, 0U);
 
   double m = kBallMass;
   double a0 = -9.8;
@@ -586,7 +508,7 @@ TEST(Solve, ContactAndLimitRowsShareOneCost) {
   RunSteps<Forward>(sim, config);
 
   std::size_t n = ActiveContactRows(sim);
-  ASSERT_GE(n, contact_solver::kPyramidEdges);
+  ASSERT_GE(n, kPyramidEdges);
 
   double m = kBallMass;
   double a0 = -9.8;
@@ -656,7 +578,7 @@ TEST(Solve, ContactBetweenTwoMovingBodiesConservesMomentum) {
 
   RunSteps<Forward>(sim, config);
 
-  ASSERT_GE(ActiveContactRows(sim), contact_solver::kPyramidEdges);
+  ASSERT_GE(ActiveContactRows(sim), kPyramidEdges);
   F low = Qdd(sim, 1);
   F high = Qdd(sim, 2);
   EXPECT_LT(low, -1.0F);

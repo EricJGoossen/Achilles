@@ -1,6 +1,14 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Covers kIsOneOfV and kRatioValueV -- the two util::tmp helpers the step
+// lists depend on (SimContext::Step<StepList>'s "is every Step hosted"
+// check, and the std::ratio stage weights/dt fractions in
+// algorithms/step_lists.hpp) -- and DetectedOrT, which resolves every
+// optional per-field policy (engine/binding.hpp). All are
+// compile-time, so the static_asserts below are the real checks; the TESTs
+// exist so a failure names which check broke, and so the runtime-visible
+// float values get an EXPECT_FLOAT_EQ too.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -8,15 +16,6 @@
 #include <type_traits>
 
 #include "util/tmp.hpp"
-
-// Covers kIsOneOfV and kRatioValueV -- the two util::tmp helpers the step
-// lists depend on (SimContext::Step<StepList>'s "is every Step hosted"
-// check, and the std::ratio stage weights/dt fractions in
-// algorithms/integrators.hpp) -- and DetectedOrT, which resolves every
-// optional per-field policy (engine/memory/binding.hpp). All are
-// compile-time, so the static_asserts below are the real checks; the TESTs
-// exist so a failure names which check broke, and so the runtime-visible
-// float values get an EXPECT_FLOAT_EQ too.
 
 using achilles::util::DetectedOrT;
 using achilles::util::kIsOneOfV;
@@ -75,12 +74,6 @@ static_assert(std::is_same_v<
 static_assert(std::is_same_v<DetectedOrT<C, CommonOf, A, B>, C>);
 
 }  // namespace
-
-TEST(IsOneOf, AcceptsMembersAndRejectsNonMembers) { SUCCEED(); }
-
-TEST(DetectedOr, YieldsTheProbedTypeWhenValidAndTheDefaultOtherwise) {
-  SUCCEED();
-}
 
 // The value is computed as num/den in T, not in integer arithmetic first --
 // 1/3 in integer division would be 0.

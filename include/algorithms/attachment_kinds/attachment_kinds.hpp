@@ -1,17 +1,20 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The registered sensor and actuator kinds.
+// Doc: docs/code/algorithms_attachment_kinds_attachment_kinds.md
+
 #pragma once
 
 #include <type_traits>
 
-#include "algorithms/aba/aba_step.hpp"
-#include "algorithms/attachment_kinds/sim_input.hpp"
-#include "algorithms/clock/clock_step.hpp"
+#include "algorithms/aba/aba_data.hpp"
+#include "algorithms/attachment_kinds/attachment_bindings.hpp"
+#include "algorithms/clock/clock_data.hpp"
 #include "domain/actuation/dc_motor.hpp"
 #include "domain/actuation/truth_actuator.hpp"
 #include "domain/attachment/attachment.hpp"
-#include "domain/attachment/attachment_kind.hpp"
+#include "domain/attachment/attachment_contract.hpp"
 #include "domain/sensing/accelerometer.hpp"
 #include "domain/sensing/camera.hpp"
 #include "domain/sensing/encoder.hpp"
@@ -19,12 +22,16 @@
 #include "domain/sensing/lidar.hpp"
 #include "domain/sensing/magnetometer.hpp"
 #include "domain/sensing/truth_sensor.hpp"
-#include "engine/topology/orderings.hpp"
+#include "policy/ordering/base_ordering.hpp"
+#include "policy/ordering/linear_ordering.hpp"
+#include "policy/ordering/list_ordering.hpp"
+#include "policy/ordering/pair_ordering.hpp"
+#include "policy/ordering/topological_ordering.hpp"
 #include "util/tmp.hpp"
 
 // The kinds the sim hosts, and how each is stored and bound to the sim: what
 // the attachment algorithm is built from.
-namespace achilles::algorithms::attachment {
+namespace achilles::algorithms::attachment_kinds {
 
 using domain::attachment::ActuatorLike;
 using domain::attachment::AttachmentLike;
@@ -33,45 +40,51 @@ using domain::attachment::Reading;
 using domain::attachment::SensorHasScene;
 using domain::attachment::SensorLike;
 
-// One of kind S's records, as stored in the attachment algorithm's segmented
-// fields (attachment_data.hpp): R itself, tagged with its kind, so two kinds
-// whose records share a type (two that keep NoState, say) still name different
-// segments. Same size and bytes as R.
+// One of kind S's records as the attachments' segmented fields store it
+// (attachment_data.hpp): R tagged with its kind, so two kinds sharing a record
+// type (two keeping NoState) still name different segments. Same size and
+// bytes as R.
+// Example: KindRecord<Encoder, Encoder::State> state;
 template <typename S, typename R>
 struct KindRecord {
-  R value{};
+  R value{};  // the record
 };
 
-// A kind's records as the attachment algorithm stores them, and the fields it
-// reads -- collected below across every registered kind.
+// Kind S's stored State.
 template <typename S>
 using KindState = KindRecord<S, typename S::State>;
+// Kind S's stored Command.
 template <typename S>
 using KindCommand = KindRecord<S, typename S::Command>;
+// Kind S's stored Output, as a Reading.
 template <typename S>
 using KindOutput = KindRecord<S, Reading<typename S::Output>>;
+// The bound inputs kind S reads at its mount.
 template <typename S>
 using KindInputs = util::TransformT<BoundInputT, typename S::InputList>;
 
-// A kind's scene inputs: none unless it scans.
+// A kind's scene inputs: none unless it scans (the specialization below).
+// Example: typename KindSceneOf<Encoder>::Type  // TypeList<>
 template <typename S>
 struct KindSceneOf {
   using Type = util::TypeList<>;
 };
+// A scanning kind's scene inputs, bound.
 template <SensorHasScene S>
 struct KindSceneOf<S> {
   using Type = util::TransformT<BoundInputT, typename S::Scene::List>;
 };
+// The bound scene inputs kind S reads at every body.
 template <typename S>
 using KindScene = typename KindSceneOf<S>::Type;
 
-// Whether an input can be read in place at a joint: shared, and ordered by
-// joint -- as an own input always is (its field, attachment_data.hpp).
+// Whether an input can be read in place at a joint: shared and ordered by
+// joint, as an own input always is.
 template <typename Input>
 inline constexpr bool kInputOnJoints =
     InputSource<Input>::kShared && std::is_same_v<
                                        typename InputSource<Input>::Ordering,
-                                       engine::topology::TopologicalOrdering>;
+                                       policy::ordering::TopologicalOrdering>;
 template <typename Quantity>
 inline constexpr bool kInputOnJoints<OwnInput<Quantity>> = true;
 
@@ -82,9 +95,12 @@ template <typename... Inputs>
 inline constexpr bool kOnJoints<util::TypeList<Inputs...>> =
     (kInputOnJoints<Inputs> && ...);
 
-// A list of inputs less the own ones: those read another algorithm's field.
+// A list of inputs less the own ones: those reading another Algorithm's field
+// (the specialization below).
+// Example: ForeignInputsT<KindInputs<Camera>>
 template <typename List>
 struct ForeignInputs;
+// The foreign inputs of one TypeList.
 template <typename... Inputs>
 struct ForeignInputs<util::TypeList<Inputs...>> {
   using Type = util::ConcatT<
@@ -94,26 +110,27 @@ struct ForeignInputs<util::TypeList<Inputs...>> {
           util::TypeList<>,
           util::TypeList<Inputs>>...>;
 };
+// The foreign inputs of a list (ForeignInputs).
 template <typename List>
 using ForeignInputsT = typename ForeignInputs<List>::Type;
 
-// The concepts as type traits, for engine::pass::SegmentOps' filter.
+// SensorHasScene as a trait, for SegmentOps' filter.
+// Example: SegmentOps<ObserveOp, AttachmentKinds, Traversal, ScansScene>(dt)
 template <typename S>
 struct ScansScene : std::bool_constant<SensorHasScene<S>> {};
+// SensorLike as a trait, for SegmentOps' filter.
+// Example: SegmentOps<ReadOp, AttachmentKinds, Traversal, IsSensor>(dt)
 template <typename S>
 struct IsSensor : std::bool_constant<SensorLike<S>> {};
+// ActuatorLike as a trait, for SegmentOps' filter.
+// Example: SegmentOps<DriveOp, AttachmentKinds, Traversal, IsActuator>(dt)
 template <typename S>
 struct IsActuator : std::bool_constant<ActuatorLike<S>> {};
 
-// Every sensor kind the sim hosts, registered once here. A kind is a type; what
-// varies between instances of one kind (where it's mounted, its error model,
-// its rate) is data, declared in the .arow as attachments under the kind's
-// kListName. A kind with no instances costs one empty loop per pass, nothing
-// more.
-//
-// The modelled sensors -- a joint encoder, an IMU's three parts, a scanning
-// lidar and a camera -- then the truth sensors, each attached under its
-// quantity's name.
+// Every sensor kind the sim hosts, listed once: the modelled sensors, then the
+// truth sensors. A kind is a type; what varies between its instances (mount,
+// error model, rate) is data in the .arow under its kListName. A kind with no
+// instances costs one empty loop per pass.
 using SensorKinds = util::TypeList<
     domain::sensing::Encoder,
     domain::sensing::Gyroscope,
@@ -128,40 +145,35 @@ using SensorKinds = util::TypeList<
     domain::sensing::truth::SpatialVelocity,
     domain::sensing::truth::SpatialAcceleration>;
 
-// Every actuator kind the sim hosts, registered the same way. Only what a real
-// robot has a part for gets a kind: a modelled part, then the truth actuators.
-// A controller is never one: it belongs to whoever is driving the sim, on the
-// other side of a command.
+// Every actuator kind the sim hosts: only parts a real robot has, then the
+// truth actuators. A controller is never one; it belongs to whoever drives
+// the sim, on the other side of a command.
 using ActuatorKinds = util::TypeList<
     domain::actuation::DcMotor,
     domain::actuation::truth::Force,
     domain::actuation::truth::Torque>;
 
-// Every kind the attachment algorithm hosts: each kind's instances are one
-// segment of its rows, packed at that kind's own record sizes.
+// Every kind the attachments host; each kind's instances are one segment.
 using AttachmentKinds = util::ConcatT<SensorKinds, ActuatorKinds>;
 
-// Every attachment's row: one per attachment the scene declares under any
-// registered kind's kListName, kind by kind -- each kind's rows one segment --
-// each linked to its mount joint's row.
-using AttachmentOrdering = engine::topology::
-    ListOrdering<engine::topology::TopologicalOrdering, AttachmentKinds>;
+// One row per attachment the scene declares, kind by kind, each linked to its
+// mount joint's row.
+using AttachmentOrdering = policy::ordering::
+    ListOrdering<policy::ordering::TopologicalOrdering, AttachmentKinds>;
 
-// What every attachment reads whatever its kind: the sim's clock.
+// What every attachment reads: the sim's clock.
 using ClockInput = SimInput<clock::ClockAlgorithm, clock::ClockField::kClock>;
 
-// What every actuator touches whatever its kind, at its joint: S, to project
-// its effort onto the joint's coordinates, and the torque half actuators
-// accumulate into.
+// S at an actuator's joint, to project its effort onto joint coordinates.
 using SubspaceInput =
     SimInput<aba::ABAAlgorithm, aba::ABAField::kJointSubspace>;
+// The torque half actuators accumulate into, at their joint.
 using TorqueTarget =
     SimInput<aba::ABAAlgorithm, aba::ABAField::kJointTorqueNext>;
 
-// Every other algorithm's field any registered kind touches, once each: at its
-// mount joint or, for a scanning kind, at every body -- which of the two is
-// the running Op's business, not the field's. Own inputs are the attachment
-// algorithm's own fields already, so they aren't among these.
+// Every other Algorithm's field any kind reads, once each, at a mount or, for
+// a scanning kind, at every body; which is the running op's business. Own
+// inputs are already the attachments' own fields.
 using AttachmentInputs = util::UniqueT<ForeignInputsT<util::ConcatT<
     util::TypeList<ClockInput, SubspaceInput, TorqueTarget>,
     util::ApplyT<util::ConcatT, util::TransformT<KindInputs, AttachmentKinds>>,
@@ -170,6 +182,7 @@ using AttachmentInputs = util::UniqueT<ForeignInputsT<util::ConcatT<
 
 namespace detail {
 
+// Whether every kind's inputs and scene inputs can be read at joints.
 template <typename Kinds>
 inline constexpr bool kKindsOnJoints = false;
 template <typename... Kinds>
@@ -184,9 +197,13 @@ inline constexpr bool kKindsOnJoints<util::TypeList<Kinds...>> =
 // shared, joint-ordered field.
 static_assert(detail::kKindsOnJoints<AttachmentKinds>);
 
-// Every registered kind's records (one record type per kind's segment).
+// Every kind's State record, one per segment.
 using AttachmentStates = util::TransformT<KindState, AttachmentKinds>;
+// Every kind's Command record, one per segment.
 using AttachmentCommands = util::TransformT<KindCommand, AttachmentKinds>;
+// Every kind's Output record, one per segment.
 using AttachmentOutputs = util::TransformT<KindOutput, AttachmentKinds>;
 
-}  // namespace achilles::algorithms::attachment
+static_assert(policy::ordering::OrderingPolicyLike<AttachmentOrdering>);
+
+}  // namespace achilles::algorithms::attachment_kinds

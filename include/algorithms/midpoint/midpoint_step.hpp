@@ -1,86 +1,93 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Implicit midpoint: its steps.
+
 #pragma once
 
-#include "algorithms/conventions.hpp"
+#include "algorithms/base/every_row_step.hpp"
 #include "algorithms/midpoint/midpoint_data.hpp"
 #include "algorithms/midpoint/midpoint_ops.hpp"
-#include "algorithms/sim_config.hpp"
-#include "engine/algorithm_contract.hpp"
-#include "engine/pass/algorithm_step.hpp"
-#include "engine/pass/traversals.hpp"
-#include "engine/pass/view_step.hpp"
+#include "algorithms/sim_types.hpp"
+#include "engine/algorithm.hpp"
+#include "engine/op_invoker/algorithm_step.hpp"
+#include "engine/spec/step_contract.hpp"
+#include "policy/traversal/base_traversal.hpp"
+#include "policy/traversal/global_traversal.hpp"
+#include "policy/traversal/pair_traversal.hpp"
+#include "policy/traversal/row_traversal.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms::midpoint {
 
-// Implicit midpoint's stages. One tick is the step list
-// algorithms::ImplicitMidpoint (registry.hpp): BeginStep, then a fixed
-// number of (TrialStep, ABA, UpdateStep) fixed-point iterations, then
-// CommitStep.
-//
-// Implicit midpoint evaluates ABA's forward dynamics at the time-symmetric
-// AVERAGE of the old and new state, rather than at the old state alone
-// (semi-implicit Euler) or an extrapolated half-kicked velocity
-// (algorithms/verlet). For a system with ABA's velocity-dependent
-// Coriolis/gyroscopic bias terms, those plain schemes lose their
-// bounded-energy-error guarantee; the midpoint rule doesn't:
-// qd_mid = (qd_n + qd_{n+1})/2 and q_mid = q_n * Exp(S qd_mid dt/2) are
-// exactly the state the bias terms should be evaluated at for a
-// time-centered (and, for a constant mass matrix, exactly
-// energy-conserving) step.
-//
-// The cost is that qd_{n+1} appears on both sides of that definition, so
-// this is a genuine implicit method: each fixed-point iteration is one full
-// ABA evaluation. TrialStep writes the trial into kJointPosition/
-// kJointVelocity, because that's the only way ABA receives a joint's state,
-// and UpdateStep folds ABA's qdd back into the estimate. The tick's starting
-// state lives in this algorithm's own scratch fields (BeginStep) so
-// CommitStep can build the final state from it.
-//
-// Like vi/pi, each pass is independent per row, so it runs as a
-// LinearTraversal over view.Size().
-using ForwardBatched =
-    engine::pass::LinearTraversal<engine::pass::Direction::kForward, kLanes>;
+// Every row, forward, kLanes at a time: each midpoint pass is independent per
+// row.
+using ForwardBatched = policy::traversal::
+    LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
 
-using MidpointAlgorithm = engine::Algorithm<MidpointField, MidpointFieldTraits>;
-static_assert(engine::AlgorithmLike<MidpointAlgorithm>);
-
-// Snapshots (q_n, qd_n) and seeds the estimate qd_{n+1} = qd_n.
-struct BeginStep : engine::pass::ViewStep<BeginStep, MidpointAlgorithm> {
-  static auto
-  MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT /*dt*/) {
-    using engine::pass::Pass;
-    return engine::pass::Ops<Pass<BeginStepOp, ForwardBatched>>{BeginStepOp()};
+// Implicit midpoint's first stage: snapshots (q_n, qd_n) and seeds the
+// estimate qd_{n+1} = qd_n. One tick is the list algorithms::ImplicitMidpoint
+// (step_lists.hpp): BeginStep, a fixed number of (TrialStep, ABA, UpdateStep)
+// iterations, then CommitStep. Evaluating ABA at the time-centered state keeps
+// the energy error bounded under velocity-dependent bias terms, where Euler
+// and Verlet don't; each iteration costs one ABA.
+// Example: BeginStep::Step(sim_state, config, dt);
+struct BeginStep : base::EveryRowStep<BeginStep, MidpointAlgorithm> {
+  // The step's one op.
+  //
+  // Returns: Ops holding BeginStepOp.
+  // Example: auto ops = BeginStep::MakeOps(config, dt);
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
+    using engine::op_invoker::OpWalk;
+    return engine::op_invoker::Ops<OpWalk<BeginStepOp, ForwardBatched>>{
+        BeginStepOp()
+    };
   }
 };
 
 // Writes the midpoint trial for the current estimate where ABA reads it.
-struct TrialStep : engine::pass::ViewStep<TrialStep, MidpointAlgorithm> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
-    using engine::pass::Pass;
-    return engine::pass::Ops<Pass<MidpointTrialOp, ForwardBatched>>{
+// Example: TrialStep::Step(sim_state, config, dt);
+struct TrialStep : base::EveryRowStep<TrialStep, MidpointAlgorithm> {
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding MidpointTrialOp.
+  // Example: auto ops = TrialStep::MakeOps(config, dt);
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
+    using engine::op_invoker::OpWalk;
+    return engine::op_invoker::Ops<OpWalk<MidpointTrialOp, ForwardBatched>>{
         MidpointTrialOp(dt)
     };
   }
 };
 
 // Folds ABA's qdd at the trial back into the estimate of qd_{n+1}.
-struct UpdateStep : engine::pass::ViewStep<UpdateStep, MidpointAlgorithm> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
-    using engine::pass::Pass;
-    return engine::pass::Ops<Pass<UpdateNextVelocityOp, ForwardBatched>>{
-        UpdateNextVelocityOp(dt)
-    };
+// Example: UpdateStep::Step(sim_state, config, dt);
+struct UpdateStep : base::EveryRowStep<UpdateStep, MidpointAlgorithm> {
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding UpdateNextVelocityOp.
+  // Example: auto ops = UpdateStep::MakeOps(config, dt);
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
+    using engine::op_invoker::OpWalk;
+    return engine::op_invoker::Ops<
+        OpWalk<UpdateNextVelocityOp, ForwardBatched>>{UpdateNextVelocityOp(dt)};
   }
 };
 
 // Commits (q_{n+1}, qd_{n+1}) from the converged estimate.
-struct CommitStep : engine::pass::ViewStep<CommitStep, MidpointAlgorithm> {
-  static auto MakeOps(const SimConfig& /*sim_config*/, ScalarOperationT dt) {
-    using engine::pass::Pass;
-    return engine::pass::Ops<Pass<CommitOp, ForwardBatched>>{CommitOp(dt)};
+// Example: CommitStep::Step(sim_state, config, dt);
+struct CommitStep : base::EveryRowStep<CommitStep, MidpointAlgorithm> {
+  // The step's one op.
+  //
+  // dt: the tick's length, in s.
+  // Returns: Ops holding CommitOp.
+  // Example: auto ops = CommitStep::MakeOps(config, dt);
+  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT dt) {
+    using engine::op_invoker::OpWalk;
+    return engine::op_invoker::Ops<OpWalk<CommitOp, ForwardBatched>>{CommitOp(dt
+    )};
   }
 };
 

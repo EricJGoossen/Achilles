@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// Which quantities state handles reach, and which they can write.
+
 #pragma once
 
 #include <type_traits>
@@ -17,49 +19,55 @@
 // written. To reach another value, give it a quantity and list it here.
 namespace achilles::interface {
 
-namespace input = domain::attachment::input;
+namespace quantity = domain::attachment::quantity;
 
-// A quantity that can be read and written: state the sim keeps from tick to
-// tick, so a value written stays until the sim itself moves it on.
+// A quantity a state handle can read and write: state the sim keeps from tick
+// to tick, so a written value stays until the sim moves it on.
+// Example: ReadWrite<quantity::JointPosition>
 template <typename Quantity>
 struct ReadWrite {
-  using Type = Quantity;
-  static constexpr bool kWritable = true;
+  using Type = Quantity;                   // the quantity
+  static constexpr bool kWritable = true;  // a handle may write it
 };
 
-// A quantity that can only be read: one the sim works out again every tick
-// from its state (a write would be overwritten, and contradict what it's
-// worked out from), or one it caches as it starts.
+// A quantity a state handle can only read: one the sim works out again every
+// tick from its state, so a write would be overwritten, or one it caches as it
+// starts.
+// Example: ReadOnly<quantity::WorldTransform>
 template <typename Quantity>
 struct ReadOnly {
-  using Type = Quantity;
-  static constexpr bool kWritable = false;
+  using Type = Quantity;                    // the quantity
+  static constexpr bool kWritable = false;  // a handle may not write it
 };
 
 // Every quantity a state handle reaches, and whether it writes it.
 using StateQuantities = util::TypeList<
-    ReadWrite<input::JointPosition>,
-    ReadWrite<input::JointVelocity>,
-    ReadOnly<input::JointAcceleration>,
-    ReadOnly<input::JointSubspace>,
-    ReadOnly<input::WorldTransform>,
-    ReadOnly<input::SpatialVelocity>,
-    ReadOnly<input::SpatialAcceleration>,
-    ReadOnly<input::CollisionPose>,
-    ReadOnly<input::CollisionExtents>,
-    ReadOnly<input::CollisionRadius>,
-    ReadWrite<input::VisualPose>,
-    ReadWrite<input::VisualExtents>,
-    ReadWrite<input::VisualColor>,
-    ReadWrite<input::VisualShape>>;
+    ReadWrite<quantity::JointPosition>,
+    ReadWrite<quantity::JointVelocity>,
+    ReadOnly<quantity::JointAcceleration>,
+    ReadOnly<quantity::JointSubspace>,
+    ReadOnly<quantity::WorldTransform>,
+    ReadOnly<quantity::SpatialVelocity>,
+    ReadOnly<quantity::SpatialAcceleration>,
+    ReadOnly<quantity::CollisionPose>,
+    ReadOnly<quantity::CollisionExtents>,
+    ReadOnly<quantity::CollisionRadius>,
+    ReadWrite<quantity::VisualPose>,
+    ReadWrite<quantity::VisualExtents>,
+    ReadWrite<quantity::VisualColor>,
+    ReadWrite<quantity::VisualShape>>;
 
 namespace detail {
 
+// Whether Q is listed in List, and as writable: not, for the empty list.
+// Example: detail::Listing<Q, StateQuantities>::kWritable
 template <typename Q, typename List>
 struct Listing {
   static constexpr bool kReadable = false;
   static constexpr bool kWritable = false;
 };
+// The same, checking Entry, then the rest.
+// Example: detail::Listing<Q, StateQuantities>::kReadable
 template <typename Q, typename Entry, typename... Rest>
 struct Listing<Q, util::TypeList<Entry, Rest...>> {
   using Next = Listing<Q, util::TypeList<Rest...>>;
@@ -70,11 +78,11 @@ struct Listing<Q, util::TypeList<Entry, Rest...>> {
 
 }  // namespace detail
 
-// Whether a state handle can read quantity Q: whether it's listed at all.
+// Whether a state handle can read Q: whether it's listed at all.
 template <typename Q>
 inline constexpr bool kReadableV =
     detail::Listing<Q, StateQuantities>::kReadable;
-// Whether a state handle can write quantity Q: listed ReadWrite.
+// Whether a state handle can write Q: whether it's listed ReadWrite.
 template <typename Q>
 inline constexpr bool kWritableV =
     detail::Listing<Q, StateQuantities>::kWritable;

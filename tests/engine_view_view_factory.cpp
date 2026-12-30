@@ -1,22 +1,23 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-#include <gtest/gtest.h>
-
+// The concept checks for include/engine/view/view_factory.hpp. Compile-time
+// only.
 #include <type_traits>
 
 #include "algorithms/aba/aba_data.hpp"
-#include "domain/math/vector3.hpp"
-#include "engine/topology/layout_policy.hpp"
+#include "algorithms/sim_types.hpp"
+#include "engine/spec/field_binding.hpp"
 #include "engine/view/view.hpp"
 #include "engine/view/view_factory.hpp"
+#include "policy/layout/planar_layout.hpp"
 #include "support/toy_field.hpp"
 
-using achilles::domain::math::Vector3Assembler;
-using achilles::engine::topology::PlanarLayout;
-using achilles::engine::view::FieldBinding;
+using achilles::algorithms::Vector3Assembler;
+using achilles::engine::spec::FieldBinding;
 using achilles::engine::view::View;
 using achilles::engine::view::ViewFactory;
+using achilles::policy::layout::PlanarLayout;
 using achilles::test_support::ToyField;
 using achilles::test_support::ToyFieldTraits;
 using achilles::test_support::ToyView;
@@ -25,7 +26,7 @@ using achilles::test_support::ToyView;
 // is declared, never defined -- it only exists to be named inside
 // decltype()) -- there's no runtime behavior, so this is entirely
 // static_asserts with an empty TEST body per file, same as
-// engine_field_contract.cpp/engine_view_view_contract.cpp.
+// engine_spec_field_contract.cpp/engine_spec_view_contract.cpp.
 
 namespace {
 
@@ -51,5 +52,3 @@ static_assert(std::is_same_v<
               achilles::algorithms::aba::ABAView>);
 
 }  // namespace
-
-TEST(ViewFactory, ProducesTheExactExpectedViewType) { SUCCEED(); }

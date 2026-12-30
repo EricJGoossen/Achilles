@@ -1,64 +1,67 @@
 // Copyright (c) 2026 Eric J. Goossen
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+// The narrow phase: its steps.
+
 #pragma once
 
-#include "algorithms/conventions.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
 #include "algorithms/narrow_phase/narrow_phase_ops.hpp"
-#include "algorithms/orderings/collision_pairs.hpp"
-#include "algorithms/sim_config.hpp"
-#include "domain/joint_topology.hpp"
-#include "engine/algorithm_contract.hpp"
-#include "engine/pass/algorithm_step.hpp"
-#include "engine/pass/sim_context.hpp"
-#include "engine/pass/traversals.hpp"
-#include "engine/topology/orderings.hpp"
+#include "algorithms/row_sets/collision_pairs.hpp"
+#include "algorithms/sim_types.hpp"
+#include "domain/topology/joint_topology.hpp"
+#include "domain/topology/pair_topology.hpp"
+#include "engine/algorithm.hpp"
+#include "engine/context/sim_context.hpp"
+#include "engine/op_invoker/algorithm_step.hpp"
+#include "engine/spec/step_contract.hpp"
+#include "policy/ordering/base_ordering.hpp"
+#include "policy/ordering/linear_ordering.hpp"
+#include "policy/ordering/list_ordering.hpp"
+#include "policy/ordering/pair_ordering.hpp"
+#include "policy/ordering/topological_ordering.hpp"
+#include "policy/traversal/base_traversal.hpp"
+#include "policy/traversal/global_traversal.hpp"
+#include "policy/traversal/pair_traversal.hpp"
+#include "policy/traversal/row_traversal.hpp"
 
 namespace achilles::algorithms::narrow_phase {
 
-// Runs the narrow phase for a single archetype: one pass over this Step's
-// own NarrowPhaseView, looked up via ViewFor<NarrowPhaseView>() the same way
-// BroadPhaseStep looks up its own (see broad_phase_step.hpp).
-//
-// ComputeSweptBoxContactOp over PairBatched -- the same PairTraversal, with
-// the same Stride over the same pairs (CollisionPairs,
-// orderings/collision_pairs.hpp) the broad phase's own pair test ran over, so
-// each call lines up with exactly the kBoundsOverlap word that test wrote for
-// it. Every lane is computed and kBoundsOverlap masks the result; the
-// traversal's own PairStructure isn't read again, since every candidate bit
-// already has it ANDed in.
-//
-// The one shape type pair today has the one Pass. Another type pair would
-// add its own contact Op here, writing the same contact fields (see
-// narrow_phase_data.hpp).
-//
-// `sim_config` and `dt` are both unused: the narrow phase is a pure function
-// of this tick's pose, like the broad phase.
+// Runs ComputeSweptBoxContactOp over the same PairTraversal the broad phase's
+// pair test ran, so each call lines up with the kBoundsOverlap word written
+// for it. Another shape-type pair would add its own Op here, writing the same
+// contact fields. A pure function of this tick's pose.
+// Example: NarrowPhaseStep::Step(sim_state, config, dt);
 struct NarrowPhaseStep {
   using FieldEnum = NarrowPhaseField;
 
-  using PairBatched =
-      engine::pass::PairTraversal<engine::pass::Direction::kForward, kLanes>;
+  // Every lane group of pairs, forward.
+  using PairBatched = policy::traversal::
+      PairTraversal<policy::traversal::Direction::kForward, kLanes>;
 
-  template <engine::pass::SimContextLike SimStateT>
+  // Computes every candidate pair's contacts.
+  //
+  // SimStateT: the SimContext type.
+  // sim_state: the sim.
+  // sim_config: unused.
+  // dt: unused.
+  // Example: NarrowPhaseStep::Step(sim_state, config, dt);
+  template <engine::context::SimContextLike SimStateT>
   static void Step(
-      const SimStateT& sim_state,
-      const SimConfig& sim_config,
-      ScalarOperationT dt
+      const SimStateT& sim_state, const auto& sim_config, ScalarOperationT dt
   ) {
     (void)sim_config;
     (void)dt;
-    using engine::pass::Pass;
+    using engine::op_invoker::OpWalk;
 
     const auto view = sim_state.template ViewFor<NarrowPhaseView>();
     const NarrowPhaseTopology& topology =
-        sim_state.template TopologyFor<engine::topology::TopologicalOrdering>();
-    const domain::PairTopology& pairs =
-        sim_state.template TopologyFor<CollisionPairs>();
+        sim_state.template TopologyFor<policy::ordering::TopologicalOrdering>();
+    const domain::topology::PairTopology& pairs =
+        sim_state.template TopologyFor<row_sets::CollisionPairs>();
 
-    engine::pass::Step(
-        engine::pass::Ops<Pass<ComputeSweptBoxContactOp, PairBatched>>{
+    engine::op_invoker::Step(
+        engine::op_invoker::Ops<OpWalk<ComputeSweptBoxContactOp, PairBatched>>{
             ComputeSweptBoxContactOp{}
         },
         view,
@@ -67,9 +70,5 @@ struct NarrowPhaseStep {
     );
   }
 };
-
-using NarrowPhaseAlgorithm =
-    engine::Algorithm<NarrowPhaseField, NarrowPhaseFieldTraits>;
-static_assert(engine::AlgorithmLike<NarrowPhaseAlgorithm>);
 
 }  // namespace achilles::algorithms::narrow_phase
