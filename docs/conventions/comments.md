@@ -7,10 +7,14 @@ code goes in a comment.
 ## Files
 
 Every source file starts with a short comment saying what it holds and how
-it fits into its folder, above `#pragma once`. If the file has a doc, the
-comment links it:
+it fits into its folder, above `#pragma once`. The two-line copyright header
+goes above it, with a blank line between, and doesn't count as the comment.
+If the file has a doc, the comment links it:
 
 ```cpp
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The one init-time builder of the arena and the SimContext.
 // Doc: docs/code/engine_allocation_sim_allocator.md
 

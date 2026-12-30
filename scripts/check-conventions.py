@@ -3,8 +3,8 @@
 # include direction, folder structure, algorithm files, names, namespaces,
 # forbidden code, required static_asserts, and that the docs' links and
 # file tree match the files. Errors fail the run; warnings are heuristics
-# that can misfire and never fail it. Run by hand, beside check-tidy.sh;
-# nothing runs it automatically.
+# that can misfire and never fail it. CI runs it in full; run it by hand
+# beside check-tidy.sh.
 #
 # The layer tables are read from docs/conventions/{domain,policy,engine}.md,
 # so the docs stay the one source of truth for layer order.
@@ -67,9 +67,9 @@ RULES = {
     "file-tree": "docs/file-tree.md lists every header, and only real files",
     "doc-links": "every Doc: link exists, and every docs/code/ file is "
                  "linked",
-    "md-links": "every link in CLAUDE.md and docs/ resolves",
-    "file-comment": "every source file starts with a comment, above "
-                    "#pragma once",
+    "md-links": "every link in README.md, CLAUDE.md and docs/ resolves",
+    "file-comment": "every source file starts with a comment, after any "
+                    "copyright header and above #pragma once",
     # warnings
     "missing-test": "a header with no test of the matching name",
     "stale-test": "a test whose name matches no header or example",
@@ -516,7 +516,8 @@ def check_doc_links(files, f, docs_of):
 
 
 def check_md_links(f):
-    docs = [ROOT / "CLAUDE.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    docs = [ROOT / "README.md", ROOT / "CLAUDE.md",
+            *sorted((ROOT / "docs").rglob("*.md"))]
     for doc in docs:
         if not doc.exists():
             continue
@@ -530,12 +531,16 @@ def check_md_links(f):
                       f"{target} doesn't exist")
 
 
+# The copyright header's lines, which don't count as a file's own comment.
+LICENSE_LINE = re.compile(r"//\s*(Copyright \(c\)|SPDX-License-Identifier:)")
+
+
 def check_file_comment(r, text, f):
     if not is_code(r):
         return
     for line in text.splitlines():
         s = line.strip()
-        if not s:
+        if not s or LICENSE_LINE.match(s):
             continue
         if not s.startswith("//"):
             f.add("file-comment", r, 1,
