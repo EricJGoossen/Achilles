@@ -43,11 +43,18 @@
 # entries, so it never marks anything clean it didn't check; the full run
 # stays the gate.
 #
-# Usage: scripts/check-tidy.sh [--since REV] [build-dir]
+# --shard I/N checks only part I of N, so CI can split the run across
+# runners: the N parts together check every file exactly once. Header
+# ownership is still worked out over every file, so each part's findings
+# are the full run's. The cache it leaves holds only its own part.
+#
+# Usage: scripts/check-tidy.sh [--since REV] [--shard I/N] [build-dir]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SINCE=""
+SHARD=1
+SHARD_COUNT=1
 BUILD_DIR="$ROOT_DIR/build"
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -57,6 +64,16 @@ while [ "$#" -gt 0 ]; do
                 exit 2
             fi
             SINCE="$2"
+            shift 2
+            ;;
+        --shard)
+            if [[ ! "${2:-}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] \
+                || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+                echo "--shard needs I/N, with I from 1 to N." >&2
+                exit 2
+            fi
+            SHARD="${BASH_REMATCH[1]}"
+            SHARD_COUNT="${BASH_REMATCH[2]}"
             shift 2
             ;;
         *)
@@ -274,6 +291,16 @@ header_filter_of() {
     fi
 }
 
+# Whether --shard's part covers this path. Goes by a hash of the path, not
+# its place in the list, so adding a file never moves the others to another
+# part, away from the cache that has them.
+in_shard() {
+    local sum
+    [ "$SHARD_COUNT" -gt 1 ] || return 0
+    sum="$(printf '%s' "$1" | cksum)"
+    [ $((${sum%% *} % SHARD_COUNT)) -eq $((SHARD - 1)) ]
+}
+
 # Phase 1: resolve which units are already cached as passing (cheap -- no
 # clang-tidy invocation involved) versus which actually need to be checked.
 TO_RUN_FILES=()
@@ -282,6 +309,7 @@ TO_RUN_FPS=()
 for i in "${!ALL_UNITS[@]}"; do
     file="${ALL_UNITS[$i]}"
     rel="${file#"$ROOT_DIR"/}"
+    in_shard "$rel" || continue
     mapfile -t deps <<< "${UNIT_DEPS[$i]}"
     if ! affected "$file" "${deps[@]}"; then
         if [ -n "${CACHE[$rel]:-}" ]; then
