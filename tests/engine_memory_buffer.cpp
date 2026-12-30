@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 
 #include "engine/memory/buffer.hpp"
@@ -70,35 +71,34 @@ TEST(BufferIsAlignedTo, FalseForAlignmentLargerThanConstructed) {
 
 // A move hands the storage over, so it's freed once.
 TEST(BufferMove, MoveConstructionTransfersOwnershipAndClearsSource) {
-  Buffer original(128, 16);
-  std::byte* original_data = original.Data();
-  // The moved-from state is what's under test, read through a name the
-  // move doesn't touch.
-  const Buffer& moved_from = original;
+  // On the heap, since its moved-from state is under test and clang-tidy
+  // rejects reading a moved-from local.
+  const auto original = std::make_unique<Buffer>(128, 16);
+  std::byte* original_data = original->Data();
 
-  Buffer moved(std::move(original));
+  Buffer moved(std::move(*original));
 
   EXPECT_EQ(moved.Data(), original_data);
   EXPECT_EQ(moved.Bytes(), 128U);
   EXPECT_EQ(moved.Alignment(), 16U);
-  EXPECT_EQ(moved_from.Data(), nullptr);
-  EXPECT_EQ(moved_from.Bytes(), 0U);
+  EXPECT_EQ(original->Data(), nullptr);
+  EXPECT_EQ(original->Bytes(), 0U);
 }
 
 // Move-assigning frees the old storage and takes the new.
 TEST(BufferMove, MoveAssignmentReleasesPreviousStorageAndTransfersNew) {
   Buffer target(32, 8);
-  Buffer source(64, 16);
-  std::byte* source_data = source.Data();
-  const Buffer& moved_from = source;
+  // On the heap, as above.
+  const auto source = std::make_unique<Buffer>(64, 16);
+  std::byte* source_data = source->Data();
 
-  target = std::move(source);
+  target = std::move(*source);
 
   EXPECT_EQ(target.Data(), source_data);
   EXPECT_EQ(target.Bytes(), 64U);
   EXPECT_EQ(target.Alignment(), 16U);
-  EXPECT_EQ(moved_from.Data(), nullptr);
-  EXPECT_EQ(moved_from.Bytes(), 0U);
+  EXPECT_EQ(source->Data(), nullptr);
+  EXPECT_EQ(source->Bytes(), 0U);
 }
 
 // operator= must guard against `this == &other`: without the check,

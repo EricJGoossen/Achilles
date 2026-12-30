@@ -23,6 +23,7 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
+#include "display/renderer.hpp"
 #include "display/views/camera/depth_view.hpp"
 #include "domain/sensing/camera.hpp"
 #include "interface/attachments.hpp"

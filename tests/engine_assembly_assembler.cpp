@@ -10,9 +10,7 @@
 #include "domain/math/vector3.hpp"
 #include "domain/spatial/inertia.hpp"
 #include "engine/assembly/assembler.hpp"
-#include "policy/layout/base_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
-#include "policy/layout/segmented_layout.hpp"
 
 using achilles::algorithms::InertiaAssembler;
 using achilles::algorithms::Vector3Assembler;

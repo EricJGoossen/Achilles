@@ -31,7 +31,6 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/step_lists.hpp"
 #include "display/renderer.hpp"
 #include "display/views/reading_view.hpp"
 #include "interface/attachment_handle.hpp"

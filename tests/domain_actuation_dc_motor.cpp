@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <stdexcept>
 
 #include "domain/actuation/dc_motor.hpp"
 #include "domain/attachment/attachment.hpp"

@@ -21,7 +21,7 @@ struct Setting {
   // setting_name: its key in the .arow's `config:`.
   // members: member pointers, each into the last one's type.
   // Example: Setting{"bias", &Params::bias, &Bias::Params::bias}
-  constexpr Setting(std::string_view setting_name, Members... members)
+  constexpr explicit Setting(std::string_view setting_name, Members... members)
       : name(setting_name), path(members...) {}
 
   std::string_view name;        // the key in the .arow's `config:`

@@ -4,7 +4,6 @@
 
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/sim_types.hpp"
-#include "domain/math/vector3.hpp"
 #include "engine/spec/field_contract.hpp"
 #include "support/assembler_archetype.hpp"
 #include "support/toy_field.hpp"

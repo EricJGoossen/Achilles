@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <xsimd/xsimd.hpp>
 
-#include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/joint_limit/joint_limit_ops.hpp"
 #include "algorithms/sim_types.hpp"
 #include "support/simd_test_helpers.hpp"

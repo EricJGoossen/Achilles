@@ -6,22 +6,14 @@
 #include <type_traits>
 
 #include "algorithms/sim_types.hpp"
-#include "domain/math/vector3.hpp"
 #include "engine/binding.hpp"
 #include "policy/buffering/base_buffering.hpp"
 #include "policy/buffering/double_buffering.hpp"
 #include "policy/buffering/single_buffering.hpp"
-#include "policy/indexing/base_indexing.hpp"
 #include "policy/indexing/global_indexing.hpp"
-#include "policy/indexing/group_indexing.hpp"
 #include "policy/indexing/row_indexing.hpp"
-#include "policy/layout/base_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
-#include "policy/layout/segmented_layout.hpp"
-#include "policy/ordering/base_ordering.hpp"
 #include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 
 using achilles::algorithms::Vector3Assembler;

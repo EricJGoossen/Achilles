@@ -16,16 +16,9 @@
 #include <string>
 
 #include "algorithms/aba/aba_data.hpp"
-#include "algorithms/aba/aba_step.hpp"
 #include "algorithms/contact_solver/contact_solver_data.hpp"
-#include "algorithms/contact_solver/contact_solver_step.hpp"
 #include "algorithms/narrow_phase/narrow_phase_data.hpp"
-#include "algorithms/narrow_phase/narrow_phase_step.hpp"
 #include "algorithms/sim_types.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "support/registered_sim.hpp"
 #include "support/temp_dir.hpp"

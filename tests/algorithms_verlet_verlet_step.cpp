@@ -29,10 +29,6 @@
 #include "domain/layout/joint_records.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "interface/sim_config.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
 #include "util/simd_ops.hpp"
 

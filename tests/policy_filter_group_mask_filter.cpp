@@ -8,11 +8,6 @@
 #include "domain/archetype/archetype.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "policy/filter/group_mask_filter.hpp"
-#include "policy/ordering/base_ordering.hpp"
-#include "policy/ordering/linear_ordering.hpp"
-#include "policy/ordering/list_ordering.hpp"
-#include "policy/ordering/pair_ordering.hpp"
-#include "policy/ordering/topological_ordering.hpp"
 
 using achilles::domain::archetype::Archetype;
 using achilles::domain::layout::JointField;

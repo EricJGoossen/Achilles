@@ -4,13 +4,10 @@
 
 #include "algorithms/aba/aba_data.hpp"
 #include "algorithms/sim_types.hpp"
-#include "domain/math/vector3.hpp"
 #include "engine/spec/field_binding.hpp"
 #include "engine/view/view.hpp"
 #include "engine/view/view_factory.hpp"
-#include "policy/layout/base_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
-#include "policy/layout/segmented_layout.hpp"
 #include "support/toy_field.hpp"
 
 using achilles::algorithms::Vector3Assembler;

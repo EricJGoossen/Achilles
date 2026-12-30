@@ -14,15 +14,12 @@
 
 #include "algorithms/base/every_row_step.hpp"
 #include "domain/math/vector3.hpp"
-#include "engine/algorithm.hpp"
 #include "engine/allocation/sim_allocator.hpp"
 #include "engine/op_invoker/algorithm_step.hpp"
 #include "engine/spec/arg_data.hpp"
 #include "engine/spec/op_contract.hpp"
 #include "engine/spec/step_contract.hpp"
 #include "policy/traversal/base_traversal.hpp"
-#include "policy/traversal/global_traversal.hpp"
-#include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
 #include "support/toy_field.hpp"
 

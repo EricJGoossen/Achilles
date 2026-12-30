@@ -315,9 +315,11 @@ class ArchetypeSet {
       return archetype.name == address.archetype;
     });
     assert(!WhyInvalid(address) && "ArchetypeSet: an invalid joint address.");
+    assert(found.has_value() && "ArchetypeSet: no such archetype.");
     const Archetype& archetype = archetypes_[found->index];
     const std::optional<std::size_t> joint =
         JointIndex(archetype, address.joint);
+    assert(joint.has_value() && "ArchetypeSet: no such joint.");
     return {found->first_instance + address.instance, *joint};
   }
 

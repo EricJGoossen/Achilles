@@ -35,7 +35,6 @@ class OpInvoker : private OpInitializer<Op, View> {
       std::make_index_sequence<spec::kTraversalInputCountV<Op>>;
   using OutputSeq = std::make_index_sequence<Op::kOutputs.size()>;
 
- private:
   // The cursor for the I-th input's field.
   template <size_t I>
   using InputCursor = typename View::template FieldCursor<Op::kInputs[I].field>;
@@ -363,7 +362,6 @@ class OpInvoker : private OpInitializer<Op, View> {
     (Commit<OutIs>(std::get<OutIs>(outputs), indices), ...);
   }
 
- private:
   const Op* op_;                  // the Op, borrowed
   InputCursors input_cursors_;    // one per kInputs entry
   OutputCursors output_cursors_;  // one per kOutputs entry

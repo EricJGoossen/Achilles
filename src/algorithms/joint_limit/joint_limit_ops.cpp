@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "algorithms/joint_limit/joint_limit_data.hpp"
 #include "algorithms/sim_types.hpp"
 #include "util/simd_ops.hpp"
 

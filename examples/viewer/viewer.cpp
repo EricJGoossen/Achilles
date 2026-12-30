@@ -32,7 +32,6 @@
 
 #include "../shared/flying_camera.hpp"
 #include "../shared/real_time.hpp"
-#include "algorithms/step_lists.hpp"
 #include "display/renderer.hpp"
 #include "display/views/camera/camera_view.hpp"
 #include "display/views/lidar_view.hpp"

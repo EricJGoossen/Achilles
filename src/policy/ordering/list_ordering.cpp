@@ -2,11 +2,8 @@
 
 #include "policy/ordering/list_ordering.hpp"
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
-#include <cstdint>
-#include <numeric>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -14,7 +11,6 @@
 
 #include "domain/layout/joint_layout.hpp"
 #include "domain/layout/joint_records.hpp"
-#include "domain/topology/joint_topology.hpp"
 #include "domain/topology/ordering_plan.hpp"
 #include "policy/ordering/base_ordering.hpp"
 
