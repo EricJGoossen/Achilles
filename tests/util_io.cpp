@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers util::Warning: a warning printed to stderr, the way a fallback
 // tells the user what it fell back from.
 #include <gtest/gtest.h>

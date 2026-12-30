@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::geometry::VisualShape: the .arow's shape code read as a
 // shape, and a zero visual pose read as unrotated.
 #include <gtest/gtest.h>

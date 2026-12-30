@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // These tests confirm each Op correctly wires together primitives that
 // are already independently unit-tested elsewhere (Transform::Exp,
 // Transform::operator*/Inverse/Apply in domain_spatial_transform.cpp;

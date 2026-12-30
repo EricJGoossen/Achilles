@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Hand-written .arow scenes for tests that run through Simulation: joints,
 // archetypes, and sensor and actuator files.
 

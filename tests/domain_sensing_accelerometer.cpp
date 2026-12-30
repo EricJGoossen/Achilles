@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Accelerometers read through a real Simulation: on a body spinning at a
 // known rate (support/spinner_scene.hpp), and on a box falling onto the
 // ground and coming to rest (the contact solver's constrained acceleration).

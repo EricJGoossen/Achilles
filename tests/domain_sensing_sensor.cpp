@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::sensing::Sensor, every sensor kind's base: Update runs the
 // kind's Read when due, and Scan its Observe, each with the tick it's due at.
 #include <gtest/gtest.h>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks interface/state_quantities.hpp: what a state handle can read, and
 // what it can write -- state the sim keeps, never what it works out each
 // tick. Compile-time only.

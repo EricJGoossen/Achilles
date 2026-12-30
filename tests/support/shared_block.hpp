@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // A compile-time check that two Algorithms' fields are one block: what every
 // algorithms/*_data.hpp test asserts of the fields it shares with another
 // Algorithm.

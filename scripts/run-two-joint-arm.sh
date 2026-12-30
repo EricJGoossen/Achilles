@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The double pendulum demo: the two-joint arm swinging freely under gravity,
 # chaotic, run with RK4 at a 2 ms step, which keeps it swinging essentially
 # indefinitely without visibly bleeding energy (examples/two_joint_arm). Its

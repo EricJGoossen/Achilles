@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::ordering::PairOrdering: one row per pair of a row
 // ordering's rows a filter admits, each distinct and never parent with child.
 #include <gtest/gtest.h>

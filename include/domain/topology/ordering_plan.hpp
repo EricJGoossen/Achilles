@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // An ordering's row placement as plain arrays: what an ordering policy's Build
 // produces, before the sim copies it into the arena.
 

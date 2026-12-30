@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::geometry::Rectangle: a box's face, its corners and edges,
 // and clipping a segment to it -- the face manifold's building blocks.
 #include <gtest/gtest.h>

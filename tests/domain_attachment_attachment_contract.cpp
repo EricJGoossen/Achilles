@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetypes for domain/attachment/attachment_contract.hpp: the
 // smallest kinds of each shape, each checked against its concept, and the
 // real kinds that must keep satisfying them. Compile-time only: every check

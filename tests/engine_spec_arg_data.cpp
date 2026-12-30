@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks engine::spec::ArgIndex: every traversal's index names the slot of
 // the traversal's index tuple it reads, so the aliases must agree with the
 // slots the traversals fill. Compile-time only.

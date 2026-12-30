@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::indexing::RowIndexing: one element per row, the index space
 // of every per-joint field.
 #include <gtest/gtest.h>

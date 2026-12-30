@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::ordering::LinearOrdering: rows in tree order, unsorted,
 // lane-padded -- the default for a field no tree pass reads.
 #include <gtest/gtest.h>

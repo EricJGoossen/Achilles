@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::topology::SegmentedTopology: a list ordering's rows, cut
 // into one segment per kind.
 #include <gtest/gtest.h>

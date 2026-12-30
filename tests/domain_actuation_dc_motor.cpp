@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // DcMotor: a current- or voltage-commanded motor through a gearbox, checked
 // against the model's own equations at the operating points that matter
 // to a firmware's control loops -- stall, the current limit, the back-EMF

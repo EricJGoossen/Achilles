@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The asymmetric two-joint arm: the two-joint arm with its elbow turned to
 # break the scene's planar symmetry (examples/asymmetric_two_joint_arm). It
 # has no program of its own, so it runs in the viewer (examples/viewer), a

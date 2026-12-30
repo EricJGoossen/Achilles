@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::traversal::PairTraversal: every lane group of a pair
 // ordering, each source against a lane group of partners.
 #include <gtest/gtest.h>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The contact solver's Steps composed (contact_solver_step.hpp): each Op's
 // own math is algorithms_contact_solver_contact_solver_ops.cpp's; what's
 // under test here is that the passes are wired together right -- the

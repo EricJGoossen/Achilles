@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // IntegrateVelocityOp wires SpatialAcceleration::Integrate (domain/spatial/
 // dual.hpp: `SpatialVelocity<T>(this->AsVector6() * dt)`) into a single
 // explicit-Euler velocity update: qd += qdd * dt. These tests confirm that

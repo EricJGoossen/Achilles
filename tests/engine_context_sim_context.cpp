@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers SimContext::Step<StepList> -- the one engine entry point every
 // integrator tick goes through (algorithms/step_lists.hpp) -- and that a
 // buffer swap (SimContext::FlipParity, policy/buffering/)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::scan::PairScan: a pair pass's one call per lane group, with
 // its partners' group and which lanes hold a real pair.
 #include <gtest/gtest.h>

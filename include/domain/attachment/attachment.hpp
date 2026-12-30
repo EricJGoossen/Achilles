@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // What sensors and actuators share: options, readings, ticks, what an
 // actuator pushes, and the Attachment base.
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::allocation::detail::AlgorithmBuilder: one Algorithm's lane
 // and alignment needs and its exact arena budget. Building its View is
 // covered end to end through SimAllocator

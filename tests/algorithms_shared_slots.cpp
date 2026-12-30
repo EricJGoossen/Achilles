@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/shared_slots.hpp: every tag is its own type, so two
 // quantities never alias one block by mistake. Compile-time only.
 #include <type_traits>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Each row's parent or link: what a traversal walks.
 // Doc: docs/code/domain_topology_joint_topology.md
 

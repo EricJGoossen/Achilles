@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers util::TryParseNumber: a YAML value read as a number, or a plain no
 // for anything else -- never a throw a loader would have to catch.
 #include <gtest/gtest.h>

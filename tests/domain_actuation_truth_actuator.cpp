@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::actuation::TruthActuator: an effort applied exactly, for
 // one tick.
 #include <gtest/gtest.h>

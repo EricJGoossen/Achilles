@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::row_sets::CollisionPairs: the pairs of bodies whose
 // collision groups and masks let them meet, read by name from the scene.
 #include <gtest/gtest.h>

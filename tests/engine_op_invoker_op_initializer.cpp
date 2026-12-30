@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::op_invoker::OpInitializer: running an op's Initialize at
 // the base row, its outputs stored back into their fields -- and nothing at
 // all for an op without one.

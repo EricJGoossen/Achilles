@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // A ball on a vertical slide over a welded ground slab, the example scenes'
 // collision layout in miniature: a welded root carrying the ground and the
 // ball as siblings, so their pair isn't skipped as parent/child, and

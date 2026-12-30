@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Every contact solver Op, directly (contact_solver_ops.hpp). Expected
 // values are re-derived here, in double, from the MuJoCo formulas each Op's
 // own comment names -- solimp's sigmoid, mj_makeImpedance's R,

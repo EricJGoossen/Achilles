@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::clock::AdvanceClockOp: one tick on the sim's clock.
 #include <gtest/gtest.h>
 

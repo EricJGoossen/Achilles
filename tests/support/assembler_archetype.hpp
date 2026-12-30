@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for engine::assembly::AssemblerLike, shared by the
 // tests of the contracts built on it (assembler, field and view).
 

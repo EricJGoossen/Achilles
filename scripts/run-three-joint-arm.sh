@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The three-joint arm: a revolute chain (shoulder -> elbow -> wrist)
 # swinging under gravity (examples/three_joint_arm). It has no program of its
 # own, so it runs in the viewer (examples/viewer), a window per sensor.

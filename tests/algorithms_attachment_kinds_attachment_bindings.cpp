@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/attachment_kinds/attachment_bindings.hpp: each quantity
 // binds to the field that holds it, and reading that field gives the
 // quantity's own value. Compile-time only.

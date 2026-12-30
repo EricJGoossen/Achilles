@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::geometry::Segment: a line segment, and the closest points
 // between two of them -- the narrow phase's edge-edge contact.
 #include <gtest/gtest.h>

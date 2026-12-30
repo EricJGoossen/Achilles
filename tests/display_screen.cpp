@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The display on a real screen: the screen itself, a window drawing whatever
 // Frame it's handed, and the renderer tying windows to the sim. Each test
 // opens real windows for a few frames, so each skips where no screen can be

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The contract between a window and what it holds (display/contract/): what
 // a Frame holds and lets go of, what an Input answers, and what counts as a
 // display or a controller at all -- plain data and concepts, no screen.

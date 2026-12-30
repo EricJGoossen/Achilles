@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Reads each field's traits: sharing, ordering, indexing, layout, buffering.
 // Doc: docs/code/engine_binding.md
 

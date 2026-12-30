@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers interface::SimConfig: the whole sim's config, a step's own config as
 // its base, and its named defaults.
 #include <gtest/gtest.h>

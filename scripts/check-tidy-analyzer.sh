@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # Runs the Clang Static Analyzer checks (.clang-tidy-analyzer) in isolation
 # from scripts/check-tidy.sh's main AST-matcher lint pass.
 #

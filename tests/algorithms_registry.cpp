@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/registry.hpp: every Algorithm is hosted once, ABA first so
 // it carves the slots the others share, and the attachments last, since
 // their inputs are everyone else's. Compile-time only.

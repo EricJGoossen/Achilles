@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers interface::Integrator's table: each integrator's name and tick,
 // looked up by enum or by name.
 #include <gtest/gtest.h>

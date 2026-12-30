@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Every attachment of a loaded scene, listed by kind through
 // Simulation::Attachments: each once, with its name, instance and joint, and
 // with the same handle Sensor() or Actuator() finds.

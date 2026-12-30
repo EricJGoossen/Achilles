@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/attachment/attachment_data.hpp: the output is one
 // double-buffered block seen from both sides, and every input field is its
 // source's own block. Compile-time only.

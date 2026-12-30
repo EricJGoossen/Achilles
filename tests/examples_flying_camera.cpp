@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers examples/shared/flying_camera.hpp: FlyCameraFor makes a camera a
 // FlyCamera over the joint it's on, flying along the world's up, and
 // AttachFlyingCamera opens a window on a camera with one riding it -- here

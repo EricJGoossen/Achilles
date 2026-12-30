@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::scan::RowScan: a scanning pass's one call per real row of
 // the scene, skipping padding, and its no-scene overload.
 #include <gtest/gtest.h>

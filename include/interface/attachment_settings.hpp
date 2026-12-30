@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Reads an attachment's .arow settings (`config:`): each by name, checked,
 // and every one of a kind's kSettings filled into its Params. Anything wrong
 // with them throws std::invalid_argument, naming the setting.

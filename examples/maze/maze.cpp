@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The sensing demo: a four-wheeled robot (wheeled_robot.arow) finds its way out
 // of a maze it has never seen (maze.arow), using nothing but its own sensors
 // -- a lidar, a gyroscope and four wheel encoders, all with noise. The

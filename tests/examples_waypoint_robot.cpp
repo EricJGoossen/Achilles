@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Validates examples/waypoint_robot/waypoint_robot.arow + sim_config.yaml --
 // the scene scripts/run-waypoint-robot.sh drives -- end to end: actuators on
 // the wheel joints, the wheels' contacts with the ground, and the free-floating

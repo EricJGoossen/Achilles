@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms/step_lists.hpp: the name/enum table, and -- through
 // each entry's IntegratorStepFn, exactly the way interface::Simulation calls
 // it -- that every integrator's step list adds up to the scheme it claims.

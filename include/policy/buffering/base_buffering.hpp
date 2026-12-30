@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The base every buffering policy derives from, its concepts, and the
 // parity a buffer group shares.
 // Doc: docs/code/policy_buffering_base_buffering.md

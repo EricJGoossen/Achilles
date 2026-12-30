@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept checks for include/engine/algorithm.hpp. Compile-time only.
 #include "engine/algorithm.hpp"
 #include "engine/spec/step_contract.hpp"

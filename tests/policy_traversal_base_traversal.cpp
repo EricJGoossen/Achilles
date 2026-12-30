@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for policy/traversal/base_traversal.hpp, checked
 // against its concept. Compile-time only.
 #include "policy/traversal/base_traversal.hpp"

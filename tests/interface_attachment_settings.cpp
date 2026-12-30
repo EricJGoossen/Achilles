@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The settings reader is tested through its own reads and through Read<K>
 // on real kinds, whose kSettings cover each setting shape: a plain Setting
 // and member chain (the error model's), a FlagChoice and prefixed

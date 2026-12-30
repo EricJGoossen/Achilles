@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The actuator demo: a four-wheeled robot (waypoint_robot.arow) that drives
 // itself around a loop of waypoints. Everything control-related lives in
 // this file -- the sim only ever sees torques through the actuators it

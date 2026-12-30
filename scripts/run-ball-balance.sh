@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The ball-on-plate demo: a plate tilting under a ball to keep it balanced
 # -- catching it as it rolls off a steep start, then rolling it around a
 # figure-8 -- through a delayed, noisy sensor (examples/ball_balance). Its

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers util::gl's camera GPU: whether it's there, and a render read back.
 // Built either way: without the GPU, WhyUnavailable must say so.
 #include <gtest/gtest.h>

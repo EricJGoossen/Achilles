@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::memory::BufferedScalar: an actuator's handle on its one
 // element of a double-buffered field, always adding into the write half.
 #include <gtest/gtest.h>

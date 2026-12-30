@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::broad_phase's ops, lane for lane: a sphere-swept box's
 // world bound, and two bounds' overlap under the group filter.
 #include <gtest/gtest.h>

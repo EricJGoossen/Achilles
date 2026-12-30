@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Three copies of a one-joint arm, each carrying a gyroscope: the scene the
 // handle, attachment-list and simulation tests find sensors in.
 

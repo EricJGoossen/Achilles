@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/rk4/rk4_data.hpp: every field RK4 shares
 // with ABA is ABA's own block, so the state it moves is the state ABA
 // reads next. Compile-time only.

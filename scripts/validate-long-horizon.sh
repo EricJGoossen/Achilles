@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # Runs the long-horizon validation of algorithms::aba's own dynamics
 # against the independently-derived closed-form double-pendulum model in
 # tests/examples_two_joint_arm.cpp -- for minutes of simulated time rather

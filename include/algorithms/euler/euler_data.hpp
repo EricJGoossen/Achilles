@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Semi-implicit Euler: the velocity kick, then the position update, over
 // ABA's own joint state.
 #pragma once

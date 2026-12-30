@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // BeginStep, TrialStep, UpdateStep and CommitStep wire implicit midpoint's
 // Ops into a real MidpointView via a real SimAllocator. What's under test is
 // the Step-level wiring -- which fields each Step reads and writes, and the

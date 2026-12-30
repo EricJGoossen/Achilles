@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::allocation::detail::FieldBuilder: one field's sizes, its
 // zeroed carve, and its block count, straight from its policies. The full
 // carve, seed, fill and replicate is covered end to end through SimAllocator

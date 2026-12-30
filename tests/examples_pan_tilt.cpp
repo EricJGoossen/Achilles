@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Loads examples/pan_tilt/ and checks its rig is what its camera's mount
 // assumes: at rest the camera looks back along the world's -x, level, and
 // gravity leaves it there; turning the pan joint swings that view sideways,

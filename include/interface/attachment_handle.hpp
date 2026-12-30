@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The handle for one sensor or actuator.
 // Doc: docs/code/interface_attachment_handle.md
 

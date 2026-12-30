@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/attachment_kinds/attachment_kinds.hpp: every kind is
 // hosted once, sensors before actuators, each record tagged with its kind at
 // no cost, and the filters SegmentOps uses tell kinds apart. Compile-time

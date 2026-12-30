@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetypes for policy/buffering/base_buffering.hpp, checked
 // against their concepts and the real policies. Compile-time only.
 #include <cstddef>

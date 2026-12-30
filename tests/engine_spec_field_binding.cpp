@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for engine/spec/field_binding.hpp, checked against
 // its concept. Compile-time only.
 #include "algorithms/sim_types.hpp"

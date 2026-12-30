@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::broad_phase::BroadPhaseStep: a ball's bound against the
 // ground's, marked a candidate pair exactly when they overlap, after ABA
 // placed both.

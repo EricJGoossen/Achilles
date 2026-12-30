@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::allocation::detail's topology builders: the exact arena
 // budget a field takes, counted once per shared slot, and one plan and
 // topology per ordering.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // A body spinning freely about the world's vertical, carrying one of each
 // sensor kind whose answer that motion gives in closed form: the scene the
 // sensor kind tests read.

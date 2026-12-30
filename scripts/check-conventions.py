@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # Checks the rules in docs/conventions/ that a script can check exactly:
 # include direction, folder structure, algorithm files, names, namespaces,
 # forbidden code, required static_asserts, and that the docs' links and

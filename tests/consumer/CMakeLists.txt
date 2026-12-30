@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # A minimal project that uses Achilles the way another repo does (e.g.
 # achilles-hw-emulator): add_subdirectory, without the GPU, two translation
 # units that both include interface/simulation.hpp. It catches what Achilles's

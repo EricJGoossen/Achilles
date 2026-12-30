@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The sensing demo: a robot finding its way out of a maze from its own
 # sensors (examples/maze). Its controller is the example's own
 # program, examples/maze/maze.cpp, built as the maze target. It opens a

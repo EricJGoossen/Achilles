@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The row a joint lives at in ABA's views, for tests checking what's
 // underneath the handles.
 

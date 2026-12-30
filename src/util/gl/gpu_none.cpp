@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Defines util/gl/gpu.hpp for a build without a GPU (ACHILLES_WITH_GPU=OFF).
 
 #include <cassert>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Implicit midpoint's four per-row updates, called directly:
 //   BeginStepOp          (q, qd)         -> (q_n, qd_n, qd_next = qd_n)
 //   MidpointTrialOp      (S, q_n, qd_n, qd_next) -> trial (q, qd)

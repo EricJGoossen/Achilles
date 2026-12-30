@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The base every sensor kind is written in.
 // Doc: docs/code/domain_sensing_sensor.md
 

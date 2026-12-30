@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::random::GenerateSeed: a fresh seed for a run given none.
 #include <gtest/gtest.h>
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::indexing::GlobalIndexing: one element for the whole field,
 // read plainly by a scalar load and as a BroadcastIndex by a batched one -- the
 // split that decides, at compile time, whether an argument is a whole-sim

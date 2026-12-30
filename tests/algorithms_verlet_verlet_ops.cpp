@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // KickVelocityOp (qd += qdd * dt) and DriftPositionOp (q = q * Exp(S qd dt),
 // renormalized) -- velocity Verlet's two per-row updates. Called directly
 // here; algorithms_verlet_verlet_step.cpp covers them through the real

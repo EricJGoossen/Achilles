@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::geometry's unit meshes: every index names a vertex, every
 // normal is unit length, and each mesh fills the unit shape it stands for --
 // what a camera scales into each body's look.

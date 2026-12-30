@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::error::GaussianNoise: white noise given as a density, so
 // its per-sample sigma scales with the rate.
 #include <gtest/gtest.h>

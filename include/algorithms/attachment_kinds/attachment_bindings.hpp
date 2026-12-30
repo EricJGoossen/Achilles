@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Binds each sim quantity to the field that holds it.
 // Doc: docs/code/algorithms_attachment_kinds_attachment_bindings.md
 

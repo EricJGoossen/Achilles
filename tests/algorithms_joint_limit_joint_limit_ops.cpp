@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // DetectJointLimitOp, directly: theta = S^T Log(q), and per DOF the
 // distance to the nearer end of [lower, upper], which end that is, and
 // whether the row is limited and within the margin (joint_limit_data.hpp).

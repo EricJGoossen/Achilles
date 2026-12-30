@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Holds every view and topology, and runs step lists.
 // Doc: docs/code/engine_context_sim_context.md
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks examples/asymmetric_two_joint_arm/ -- a scene the viewer runs, there
 // to benchmark integrators on velocity-dependent self-coupling -- behaves as
 // that use assumes: its elbow turns about its own z, not x, and starts

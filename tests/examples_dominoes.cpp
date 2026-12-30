@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Runs examples/dominoes/dominoes.arow with its own sim_config.yaml -- the
 // scene scripts/run-dominoes.sh launches -- and checks the chain does what
 // the scene says: the first domino, set spinning, knocks over the second,

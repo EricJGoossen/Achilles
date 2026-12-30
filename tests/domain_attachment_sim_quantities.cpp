@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks domain::attachment's quantities: each truth-sensed quantity's name
 // is its field's .arow name, and each gives the value type its kinds read.
 // Compile-time only.

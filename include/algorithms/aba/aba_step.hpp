@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // ABA's steps: the three dynamics passes, and the torque swap.
 // Doc: docs/code/algorithms_aba_aba_step.md
 

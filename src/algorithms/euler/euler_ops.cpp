@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Definitions for algorithms/euler/euler_ops.hpp.
 
 #include "algorithms/euler/euler_ops.hpp"

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The double pendulum demo: the two-joint arm (two_joint_arm.arow) let go
 // to swing under gravity, with nothing driving it. Its motion is chaotic --
 // two runs a hair apart soon look nothing alike -- so what it shows off is

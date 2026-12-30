@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // A raw handle on one sim quantity at one joint.
 // Doc: docs/code/interface_state_handle.md
 

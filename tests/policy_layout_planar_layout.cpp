@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::layout::PlanarLayout: structure-of-arrays placement, one
 // leaf at a time, every leaf's row stride rounded to the field's alignment.
 #include <gtest/gtest.h>

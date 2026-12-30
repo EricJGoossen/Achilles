@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::ordering::ListOrdering: one row per attachment of each
 // listed kind, each kind's rows one segment, each linked to its joint.
 #include <gtest/gtest.h>

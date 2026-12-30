@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::range::AllRange: every group of a pass's rows, whether the
 // rows come as a count or as a topology.
 #include <gtest/gtest.h>

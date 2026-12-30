@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Magnetometers read through a real Simulation, on a body spinning at a
 // known rate (support/spinner_scene.hpp).
 #include <gtest/gtest.h>

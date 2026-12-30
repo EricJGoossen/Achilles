@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for domain/topology/topology_contract.hpp, checked
 // against its concept and the real topologies. Compile-time only.
 #include "domain/topology/joint_topology.hpp"

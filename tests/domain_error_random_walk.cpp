@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::error::RandomWalk: a bias that starts where it's set and
 // wanders as a random walk.
 #include <gtest/gtest.h>

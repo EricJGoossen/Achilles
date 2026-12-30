@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::error::CoulombFriction: a fixed effort lost against the
 // motion, ramped in near rest.
 #include <gtest/gtest.h>

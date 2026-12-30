@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The Euler steps, run in that order by semi-implicit Euler's tick list.
 #pragma once
 

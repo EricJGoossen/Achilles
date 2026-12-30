@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::error::Quantize: values rounded to a resolution's steps.
 #include <gtest/gtest.h>
 

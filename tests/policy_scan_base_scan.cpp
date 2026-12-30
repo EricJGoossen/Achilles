@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for policy/scan/base_scan.hpp, checked against its
 // concept. Compile-time only.
 #include "policy/scan/base_scan.hpp"

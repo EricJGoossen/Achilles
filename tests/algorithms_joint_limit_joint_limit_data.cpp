@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // joint_limit_data.hpp's memory contract, through every hosted Algorithm
 // carved together (as interface::Simulation does):
 //   1. The four limit fields load from .arow data by name.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Copies an ordering's plan into the arena, as the topology and layout the sim
 // keeps.
 

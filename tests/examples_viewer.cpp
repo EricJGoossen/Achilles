@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks what examples/viewer/ assumes of the scenes it runs: every example
 // folder with no program of its own loads, with or without its config, and
 // steps on the viewer's default integrator and dt without blowing up.

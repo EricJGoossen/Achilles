@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // JointLimitStep wires DetectJointLimitOp (algorithms_joint_limit_
 // joint_limit_ops.cpp covers its math) over a real JointLimitView: one
 // linear pass over every row of the TopologicalOrdering topology, reading

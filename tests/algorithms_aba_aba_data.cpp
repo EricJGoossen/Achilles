@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms/aba/aba_data.hpp: ABA's torque is one double-buffered
 // block seen from both sides, its loaded fields go by the names the .arow
 // uses, and its config starts at rest.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::topology::JointTopology: each row's source, and the
 // forward- and batch-safety checks a tree pass relies on.
 #include <gtest/gtest.h>

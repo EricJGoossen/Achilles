@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::range::SegmentRange: one segment of a list ordering's rows,
 // the range a kind's own pass walks.
 #include <gtest/gtest.h>

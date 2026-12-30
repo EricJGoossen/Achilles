@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::error::TransmissionLoss: effort lost to a gearbox's
 // efficiency while driving the load.
 #include <gtest/gtest.h>

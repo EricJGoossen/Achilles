@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::geometry::Box: an oriented box's projection, support point,
 // vertices, half-width along an axis and the face facing a direction -- the
 // narrow phase's every query.

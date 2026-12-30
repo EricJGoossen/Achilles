@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // aba::Step wires the three Propagate*Op passes (each seeding its own
 // base-row state) into a real ABAView, ABATopology and a real, multi-joint
 // engine::allocation::SimAllocator (policy::traversal::TreeTraversal takes a

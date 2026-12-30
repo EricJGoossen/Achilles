@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Lidars read through a real Simulation, over the ground: ranges, misses,
 // error and noise.
 #include <gtest/gtest.h>

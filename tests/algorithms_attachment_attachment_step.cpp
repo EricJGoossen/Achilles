@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::attachment's steps on a real scene: DriveStep puts an
 // actuator's effort on the torque half ABA reads next, ReadStep publishes
 // every sensor's reading, and InitStep starts them all over.

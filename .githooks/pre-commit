@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # Blocks the commit if src/, include/, or examples/ isn't clang-format clean. Fast
 # (sub-second, no build needed), unlike clang-tidy which stays a CI-only
 # check (see .github/workflows/ci.yml) rather than a local hook.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/narrow_phase/narrow_phase_data.hpp: the contacts it
 // writes are the blocks the contact solver reads. (What it reads of the broad
 // phase is checked with the broad phase's data.) Compile-time only.

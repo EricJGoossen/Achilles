@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms/sim_types.hpp: the sim's scalar and lane width, and the
 // assemblers every field is stored through, each round-tripping its value.
 #include <gtest/gtest.h>

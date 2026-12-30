@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The contact solver's stages, run as step lists.
 // Doc: docs/code/algorithms_contact_solver_contact_solver_step.md
 

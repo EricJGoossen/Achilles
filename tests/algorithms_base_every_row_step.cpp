@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers achilles::algorithms::base::EveryRowStep -- the optional base for a
 // Step that is one engine::op_invoker::Step over every row of its Algorithm's
 // View. Its promises: it names the Algorithm's FieldEnum (so the result is

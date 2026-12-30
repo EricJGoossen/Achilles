@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // KickStep<DtFraction> and DriftStep wire KickVelocityOp/DriftPositionOp
 // into a real VerletView via a real SimAllocator, the same way
 // algorithms_euler_euler_step.cpp exercises VelocityStep. What's under test

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Opening, changing and closing windows at runtime, and the controllers
 // riding on them writing to the sim (display::WindowSet, display::Controller)
 // -- all without a screen: nothing here draws.

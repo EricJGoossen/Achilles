@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The domino demo: ten dominoes in a row, each 1.25 times the size of the
 // one before (dominoes.arow), the first set falling. What it shows off is
 // contact: each falling domino's momentum carried into the next, bigger one

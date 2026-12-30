@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The pan-tilt camera demo: the two-joint arm swinging under gravity,
 # watched by a camera on a pan-tilt rig (examples/pan_tilt). Its own
 # program, examples/pan_tilt/pan_tilt.cpp, builds as the pan_tilt target.

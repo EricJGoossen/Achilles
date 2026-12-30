@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Builds the arena and the SimContext from the archetypes at init.
 // Doc: docs/code/engine_allocation_sim_allocator.md
 

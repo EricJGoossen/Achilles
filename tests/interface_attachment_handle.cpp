@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Sensor and actuator handles through a real Simulation, on .arow scenes:
 // each resolving to its own instance, reading at its kind's rate, restarted
 // by a new configuration; an actuator's effort reaching its joint along its

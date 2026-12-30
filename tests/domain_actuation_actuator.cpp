@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::actuation::Actuator, every actuator kind's base: its axis's
 // checks, its effort spread onto a joint's coordinates, its rate along the
 // axis, and the Update that runs Drive when due. Exercised through the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::setting's descriptors: what a kind's kSettings says about
 // each .arow setting, as interface::AttachmentSettings reads them
 // (interface_attachment_settings.cpp covers the reading).

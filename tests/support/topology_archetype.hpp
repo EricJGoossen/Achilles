@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for domain::topology::TopologyLike, shared by the
 // tests of its generic consumers (the traversals and the op invoker).
 

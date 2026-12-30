@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetypes for engine/assembly/assembler_contract.hpp, each
 // checked against its concept, and the real assemblers that must keep
 // satisfying them. Compile-time only: every check is a static_assert.

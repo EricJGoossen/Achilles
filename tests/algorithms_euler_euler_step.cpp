@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // VelocityStep::Step and PositionStep::Step wire IntegrateVelocityOp and
 // IntegratePositionOp into a real EulerView via a real SimAllocator, the same
 // way algorithms_aba_aba_step.cpp exercises ABAStep. Unlike ABA, Euler names no

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The Simulation object: load, init, step, and handle lookups.
 // Doc: docs/code/interface_simulation.md
 

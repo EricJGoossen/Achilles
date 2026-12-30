@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers util::SimdAccumulate: the lane reduction every BroadcastIndex
 // output (policy/indexing/base_indexing.hpp) bottoms out in, one leaf at a time
 // (Assembler::Accumulate, engine/assembly/assembler.hpp).

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Drag of a constant size against the motion, smoothed through zero rate so the
 // step it would take at rest doesn't chatter an explicit integrator.
 

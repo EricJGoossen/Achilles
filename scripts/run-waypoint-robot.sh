@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Eric J. Goossen
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 # The actuator demo: a four-wheeled robot driving itself around a loop
 # of waypoints (examples/waypoint_robot). Its controller is the example's own
 # program, examples/waypoint_robot/waypoint_robot.cpp, built as the waypoint_robot target.

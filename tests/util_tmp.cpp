@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers kIsOneOfV and kRatioValueV -- the two util::tmp helpers the step
 // lists depend on (SimContext::Step<StepList>'s "is every Step hosted"
 // check, and the std::ratio stage weights/dt fractions in

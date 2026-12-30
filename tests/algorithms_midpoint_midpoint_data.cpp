@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/midpoint/midpoint_data.hpp: every field implicit midpoint
 // shares with ABA is ABA's own block, so the state it moves is the state ABA
 // reads next. Compile-time only.

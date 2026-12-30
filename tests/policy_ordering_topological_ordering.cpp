@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::ordering::TopologicalOrdering: rows sorted so every parent
 // precedes its children and no lane group holds a parent and its child, the
 // order every tree pass needs.

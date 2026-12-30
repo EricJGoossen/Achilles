@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // RK4's four per-row updates, called directly:
 //   BeginStepOp       (q, qd)    -> (q_n, qd_n), both sums zeroed
 //   AccumulateStageOp (qd, qdd)  -> sums += weight * (qd, qdd)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers policy::buffering::SingleBuffering: one copy of a field, read in
 // place.
 #include <gtest/gtest.h>

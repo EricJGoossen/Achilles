@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetypes for policy/layout/base_layout.hpp, checked against
 // their concepts. Compile-time only.
 #include "policy/layout/base_layout.hpp"

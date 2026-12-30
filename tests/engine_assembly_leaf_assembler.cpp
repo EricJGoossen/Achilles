@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers engine::assembly::LeafAssembler: a whole record (or one scalar) as
 // a single leaf -- the assembler of the attachments' per-kind records and of
 // a plain scalar field.

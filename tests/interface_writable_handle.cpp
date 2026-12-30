@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // The concept archetype for interface/writable_handle.hpp, checked against
 // its concept. Compile-time only; the real handles' own checks are in
 // interface_attachment_handle.cpp and interface_state_handle.cpp.

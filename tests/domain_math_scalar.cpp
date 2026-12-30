@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers domain::math::Scalar: one value as a domain type, so an op's
 // whole-sim and per-row scalars go through the same assemblers as vectors.
 #include <gtest/gtest.h>

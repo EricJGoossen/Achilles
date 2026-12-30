@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers util::gl::SolidMesh: a mesh's buffers on the GPU, its instances,
 // and its ownership across moves. Needs the GPU.
 #include <gtest/gtest.h>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Covers algorithms::narrow_phase::NarrowPhaseStep: a candidate pair's
 // contact -- its distance into the ground and its active bit -- and none for
 // a pair the broad phase didn't keep.

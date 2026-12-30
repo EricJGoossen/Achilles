@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Checks algorithms/clock/clock_data.hpp: the sim's one clock is one value
 // for the whole sim, shared so the attachments read it. Compile-time only.
 #include <type_traits>

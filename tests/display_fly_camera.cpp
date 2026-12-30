@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Eric J. Goossen
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 // Flying a camera by hand (display::FlyCamera): its window's keys and mouse,
 // turned into its welded mount's pose, written outright -- here the arm's
 // camera rig (examples/two_joint_arm/camera_rig.arow), welded to the world,
