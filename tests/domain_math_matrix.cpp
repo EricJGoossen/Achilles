@@ -400,6 +400,22 @@ TEST(MatrixSquareOperations, Inverse6x6RoundTrips) {
   );
 }
 
+// A full, non-symmetric matrix, whose four blocks all matter: a diagonal one
+// can't show an off-diagonal block swapped, transposed or negated.
+TEST(MatrixSquareOperations, Inverse6x6OfANonSymmetricMatrixRoundTrips) {
+  Matrix<float, 6, 6> m;
+  for (std::size_t i = 0; i < 6; ++i) {
+    for (std::size_t j = 0; j < 6; ++j) {
+      m(i, j) = 0.1F * static_cast<float>(((i * 7) + (j * 3)) % 5);
+    }
+    m(i, i) += 4.0F;
+  }
+  const Matrix<float, 6, 6> inverse = m.Inverse();
+  const auto identity = Matrix<float, 6, 6>::Identity();
+  EXPECT_TRUE((m * inverse).IsApprox(identity, 1e-5F));
+  EXPECT_TRUE((inverse * m).IsApprox(identity, 1e-5F));
+}
+
 // Inverting in place must give what the by-value inverse does.
 TEST(MatrixSquareOperations, InverseInPlaceMatchesByValue) {
   Matrix<float, 2, 2> m(4.0F, 7.0F, 2.0F, 6.0F);
@@ -419,6 +435,20 @@ TEST(MatrixVectorOperations, OuterProduct) {
   EXPECT_FLOAT_EQ(outer(0, 0), 3.0F);
   EXPECT_FLOAT_EQ(outer(0, 2), 5.0F);
   EXPECT_FLOAT_EQ(outer(1, 1), 8.0F);
+}
+
+// Crossing each column, or each row, must match multiplying by the vector's
+// skew matrix. Non-square shapes catch rows and columns mixed up.
+TEST(MatrixVectorOperations, CrossColumnsAndRowsMatchTheSkewProduct) {
+  const Matrix<float, 3, 1> v(1.0F, -2.0F, 3.0F);
+  const Matrix<float, 3, 3> skew(
+      0.0F, -3.0F, -2.0F, 3.0F, 0.0F, -1.0F, 2.0F, 1.0F, 0.0F
+  );
+  const Matrix<float, 3, 2> columns(1.0F, 4.0F, -2.0F, 5.0F, 3.0F, 7.0F);
+  const Matrix<float, 2, 3> rows(1.0F, 4.0F, -2.0F, 5.0F, 3.0F, 7.0F);
+
+  EXPECT_TRUE(columns.CrossColumns(v).IsApprox(skew * columns));
+  EXPECT_TRUE(rows.CrossRows(v).IsApprox(rows * skew.Transpose()));
 }
 
 // A hand-worked dot product, with a negative term to catch a lost sign.

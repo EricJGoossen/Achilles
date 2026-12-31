@@ -180,17 +180,21 @@ class OpInvoker : private OpInitializer<Op, View> {
 
   // --- In place or copied ---
 
-  // Whether an argument is handed in place: a whole record at a plain element
-  // index, rather than copied in and out -- which for a large record (a lidar's
-  // beams) would cost far more than the Op's own work.
-  template <typename T, spec::ArgIndex Index, typename Cursor, typename Indices>
+  // Whether an argument is handed in place, rather than copied in and out: the
+  // field holds the Op's own parameter type P as a whole record (copying a
+  // lidar's beams would cost far more than the Op's own work) or as a lane
+  // group's batched value (kHoldsBlock), and the argument names one element,
+  // not a broadcast row.
+  template <typename P, spec::ArgIndex Index, typename Cursor, typename Indices>
   static constexpr bool kInPlace =
-      Cursor::template kHoldsRecord<T> &&
+      (Cursor::template kHoldsRecord<spec::ParamScalarT<P>> ||
+       Cursor::template kHoldsBlock<P>) &&
       std::same_as<
           decltype(std::declval<const Cursor&>()
-                       .template Resolve<T, static_cast<size_t>(Index)>(
-                           std::declval<const Indices&>()
-                       )),
+                       .template Resolve<
+                           spec::ParamScalarT<P>,
+                           static_cast<size_t>(Index
+                           )>(std::declval<const Indices&>())),
           size_t>;
 
   // Whether output I's field is also an input: then it keeps the copy, so the
@@ -210,16 +214,13 @@ class OpInvoker : private OpInitializer<Op, View> {
 
   // Whether input I is handed in place.
   template <size_t I, typename Indices>
-  static constexpr bool kInputInPlace = kInPlace<
-      spec::ParamScalarT<InputParam<I>>,
-      Op::kInputs[I].index,
-      InputCursorT<I>,
-      Indices>;
+  static constexpr bool kInputInPlace =
+      kInPlace<InputParam<I>, Op::kInputs[I].index, InputCursorT<I>, Indices>;
   // Whether output I is written in place.
   template <size_t I, typename Indices>
   static constexpr bool kOutputInPlace =
       !kOutputAlsoRead<I> && kInPlace<
-                                 spec::ParamScalarT<OutputParam<I>>,
+                                 OutputParam<I>,
                                  Op::kOutputs[I].index,
                                  OutputCursorT<I>,
                                  Indices>;
