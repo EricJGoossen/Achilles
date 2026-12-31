@@ -433,35 +433,35 @@ struct ContactSolverFieldTraits<ContactSolverField::kDofInvWeight>
 // Example: auto field = view.Field<ContactSolverField::kCompositeInertia>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kCompositeInertia>
-    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InertiaOperatorAssembler<ScalarOperationT>> {};
 
 // --- Newton's Hessian factors ---
 // K_b of the contact rows a body is a pair's target in, in world.
 // Example: auto field = view.Field<ContactSolverField::kBodyStiffnessTarget>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessTarget>
-    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InertiaOperatorAssembler<ScalarOperationT>> {};
 // K_b of the contact rows a body is a pair's source in, in world.
 // Example: auto field = view.Field<ContactSolverField::kBodyStiffnessSource>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessSource>
-    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InertiaOperatorAssembler<ScalarOperationT>> {};
 // What a body's children pass up into its I_H = I + K_b + this, in the body
 // frame.
 // Example: auto field = view.Field<ContactSolverField::kHessianInertia>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kHessianInertia>
-    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InertiaOperatorAssembler<ScalarOperationT>> {};
 // U_H = I_H S.
 // Example: auto field = view.Field<ContactSolverField::kHessianU>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kHessianU>
-    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InertiaOperatorAssembler<ScalarOperationT>> {};
 // D_H^-1, D_H = S^T U_H plus the active limit rows' D.
 // Example: auto field = view.Field<ContactSolverField::kHessianDInv>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kHessianDInv>
-    : RowField<InvertedInertiaOperatorAssembler<ScalarOperationT>> {};
+    : BlockedRowField<InvertedInertiaOperatorAssembler<ScalarOperationT>> {};
 
 // --- Joint-space CG state ---
 // qacc_smooth: ABA's unconstrained qdd.
