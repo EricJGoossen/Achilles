@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,6 +17,7 @@
 
 #include "achilles/build_config.hpp"
 #include "display/contract/frame.hpp"
+#include "display/views/camera/camera_overlay.hpp"
 #include "display/views/camera/camera_view.hpp"
 #include "display/views/camera/depth_view.hpp"
 #include "display/views/lidar_view.hpp"
@@ -34,6 +36,7 @@
 #include "interface/simulation.hpp"
 
 using achilles::display::CameraAxesView;
+using achilles::display::CameraOverlay;
 using achilles::display::CameraView;
 using achilles::display::DepthView;
 using achilles::display::EffortChannel;
@@ -79,24 +82,85 @@ void Load(Simulation& sim, const std::string& scene) {
 
 // A line inside stays whole; one wholly outside is dropped.
 TEST(ClipToImage, KeepsWhatsInsideAndDropsWhatsNot) {
-  const auto inside = CameraAxesView::ClipToImage({0.2F, 0.2F}, {0.8F, 0.6F});
+  const auto inside = CameraOverlay::ClipToImage({0.2F, 0.2F}, {0.8F, 0.6F});
   ASSERT_TRUE(inside.has_value());
   const std::array<float, 4> kept = inside.value_or(std::array<float, 4>{});
   EXPECT_FLOAT_EQ(kept[0], 0.2F);
   EXPECT_FLOAT_EQ(kept[3], 0.6F);
 
   // From the center out past the right edge: cut at x = 1.
-  const auto crossing = CameraAxesView::ClipToImage({0.5F, 0.5F}, {1.5F, 0.5F});
+  const auto crossing = CameraOverlay::ClipToImage({0.5F, 0.5F}, {1.5F, 0.5F});
   ASSERT_TRUE(crossing.has_value());
   const std::array<float, 4> cut = crossing.value_or(std::array<float, 4>{});
   EXPECT_FLOAT_EQ(cut[2], 1.0F);
   EXPECT_FLOAT_EQ(cut[3], 0.5F);
 
   EXPECT_FALSE(
-      CameraAxesView::ClipToImage({1.2F, 0.1F}, {1.5F, 0.9F}).has_value()
+      CameraOverlay::ClipToImage({1.2F, 0.1F}, {1.5F, 0.9F}).has_value()
   );
   EXPECT_FALSE(
-      CameraAxesView::ClipToImage({-0.5F, 2.0F}, {2.0F, 3.0F}).has_value()
+      CameraOverlay::ClipToImage({-0.5F, 2.0F}, {2.0F, 3.0F}).has_value()
+  );
+}
+
+// A camera at the origin looking along +x, 1 m of world per half image at 1 m.
+Camera ForwardCamera() { return {{}, {.width = 100, .height = 100}}; }
+
+// A segment in view lands where the lens puts it: +y is left, +z is up, and
+// the area it's drawn in scales it.
+TEST(CameraOverlay, LineLandsWhereTheLensPutsIt) {
+  Frame frame;
+  const CameraOverlay overlay(
+      {}, ForwardCamera(), {0.5F, 0.0F, 0.5F, 1.0F}, &frame
+  );
+  EXPECT_TRUE(overlay.Line({2.0F, 1.0F, 0.0F}, {2.0F, 0.0F, 1.0F}, {}));
+  ASSERT_EQ(frame.lines.size(), 1U);
+  const std::vector<float>& xy = frame.lines[0].xy;
+  ASSERT_EQ(xy.size(), 4U);
+  EXPECT_NEAR(xy[0], 0.625F, 1e-5F);
+  EXPECT_NEAR(xy[1], 0.5F, 1e-5F);
+  EXPECT_NEAR(xy[2], 0.75F, 1e-5F);
+  EXPECT_NEAR(xy[3], 0.25F, 1e-5F);
+}
+
+// Behind the lens there's no image: a segment wholly there draws nothing, and
+// one that crosses it is cut, whichever end is behind.
+TEST(CameraOverlay, CutsWhatIsBehindTheLens) {
+  Frame frame;
+  const CameraOverlay overlay(
+      {}, ForwardCamera(), {0.0F, 0.0F, 1.0F, 1.0F}, &frame
+  );
+  EXPECT_FALSE(overlay.Line({-1.0F, 0.0F, 0.0F}, {-2.0F, 0.0F, 0.0F}, {}));
+  EXPECT_TRUE(frame.lines.empty());
+  EXPECT_TRUE(overlay.Line({-1.0F, 0.0F, 0.0F}, {2.0F, 1.0F, 0.0F}, {}));
+  EXPECT_TRUE(overlay.Line({2.0F, 1.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, {}));
+  for (const auto& line : frame.lines) {
+    for (const float coordinate : line.xy) {
+      EXPECT_GE(coordinate, 0.0F);
+      EXPECT_LE(coordinate, 1.0F);
+    }
+  }
+}
+
+// Axes start at the frame's own origin, turned with it: x, y, then z.
+TEST(CameraOverlay, AxesFollowTheirFrame) {
+  Frame frame;
+  const CameraOverlay overlay(
+      {}, ForwardCamera(), {0.0F, 0.0F, 1.0F, 1.0F}, &frame
+  );
+  const float half = std::numbers::sqrt2_v<float> / 2.0F;
+  // A quarter turn about z: its x points along the world's +y, image left.
+  overlay.Axes({{2.0F, 0.0F, 0.0F}, {half, 0.0F, 0.0F, half}}, 1.0F);
+  ASSERT_EQ(frame.lines.size(), 3U);
+  EXPECT_NEAR(frame.lines[0].xy[2], 0.25F, 1e-5F);
+  EXPECT_NEAR(frame.lines[0].xy[3], 0.5F, 1e-5F);
+  EXPECT_NEAR(frame.lines[2].xy[2], 0.5F, 1e-5F);
+  EXPECT_NEAR(frame.lines[2].xy[3], 0.25F, 1e-5F);
+}
+
+TEST(CameraOverlay, DiesWithoutAFrame) {
+  EXPECT_DEATH(
+      CameraOverlay({}, ForwardCamera(), {}, nullptr), "needs a frame"
   );
 }
 
