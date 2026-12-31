@@ -13,9 +13,9 @@ integrator.
 - `Init` builds the sim with `engine::allocation::SimAllocatorForT` over the
   hosting list, configures every attachment (`interface/attachments.hpp`),
   then runs `algorithms::Setup`.
-- `Step` calls the integrator function `SetIntegrator` resolved through
-  `interface/integrator.hpp`, over the tick lists in
-  `algorithms/step_lists.hpp`.
+- `Step` calls the tick that `SetIntegrator` and `LoadConfigFile` resolved
+  through `interface/integrator.hpp` for the integrator and the config's
+  contact solver, over the tick lists in `algorithms/step_lists.hpp`.
 - `Sensor`, `Actuator` and `State` build handles
   (`attachment_handle.hpp`, `state_handle.hpp`) from names, through
   `domain::archetype::ArchetypeSet`.

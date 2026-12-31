@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <string>
 
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/sim_types.hpp"
 #include "interface/sim_config.hpp"
 #include "util/io.hpp"
@@ -27,6 +28,8 @@ using algorithms::Quaternion;
 using algorithms::Transform;
 using algorithms::Vector3;
 using algorithms::Velocity;
+using algorithms::contact_solver::ContactSolver;
+using algorithms::contact_solver::ContactSolverSettings;
 
 // Reads a plain N-number sequence, all or nothing: a partly given vector is
 // treated as absent. Checks IsDefined() first, since any other query on a
@@ -180,6 +183,49 @@ Acceleration ParseAcceleration(
   };
 }
 
+// A {solver, tolerance} contact solver setting, or its fallback.
+//
+// node: the setting, possibly absent.
+// fallback: its default.
+// key: its dotted name, for warnings.
+// Returns: the settings, each its fallback where malformed or unknown.
+// Example: ParseContactSolver(root["contact_solver"], d, "contact_solver")
+ContactSolverSettings ParseContactSolver(
+    const YAML::Node& node,
+    const ContactSolverSettings& fallback,
+    const std::string& key
+) {
+  if (!node.IsDefined()) {
+    return fallback;
+  }
+  if (!node.IsMap()) {
+    WarnMalformed(key, "a map of solver and tolerance");
+    return fallback;
+  }
+  ContactSolverSettings settings = fallback;
+  const YAML::Node solver = node["solver"];
+  if (solver.IsDefined()) {
+    const std::string name = solver.IsScalar() ? solver.Scalar() : "";
+    if (name == "newton") {
+      settings.solver = ContactSolver::kNewton;
+    } else if (name == "cg") {
+      settings.solver = ContactSolver::kCG;
+    } else {
+      WarnMalformed(key + ".solver", "newton or cg");
+    }
+  }
+  const YAML::Node tolerance = node["tolerance"];
+  if (tolerance.IsDefined()) {
+    float value = 0.0F;
+    if (util::TryParseNumber(tolerance, value)) {
+      settings.tolerance = value;
+    } else {
+      WarnMalformed(key + ".tolerance", "a number");
+    }
+  }
+  return settings;
+}
+
 }  // namespace
 
 SimConfig LoadSimConfig(const std::filesystem::path& path) {
@@ -204,6 +250,9 @@ SimConfig LoadSimConfig(const std::filesystem::path& path) {
     );
     config.base_acceleration = ParseAcceleration(
         root["base_acceleration"], config.base_acceleration, "base_acceleration"
+    );
+    config.contact_solver = ParseContactSolver(
+        root["contact_solver"], config.contact_solver, "contact_solver"
     );
   } catch (const YAML::Exception& e) {
     util::Warning(
