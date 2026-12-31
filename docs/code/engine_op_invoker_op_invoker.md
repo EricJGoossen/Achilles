@@ -32,6 +32,9 @@ rows, memory or traversals.
   last tick's value. Zero it in `Initialize` or an earlier op.
 - Whole records are handed in place unless the op also reads the same field,
   in which case it gets a copy.
+- So are batched values whose field's layout keeps a lane group's leaves
+  together (`policy::layout::BlockedLayout`), under the same rule, and never
+  through a broadcast index.
 
 ## When changing it
 

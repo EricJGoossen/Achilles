@@ -21,6 +21,8 @@ std::optional<std::string> WhyUnavailable() {
          "(ACHILLES_WITH_GPU=OFF).";
 }
 
+void ReleaseContext() {}
+
 namespace {
 
 // Never reached: Simulation::Init refuses a scene with a camera first.
