@@ -171,6 +171,7 @@ policies share. A base class exists only where they share logic.
 - `base_scan.hpp`: `ScanLike`, `BaseScan` with the default `HasWork`, and
   `PairStructure`, what a pair pass knows about one lane group.
 - `no_scan.hpp`, `row_scan.hpp`, `pair_scan.hpp`: the scans.
+- `gated_pair_scan.hpp`: `pair_scan.hpp` over the groups a `PairGate` opens.
 
 ### `traversal/`
 
@@ -178,6 +179,7 @@ policies share. A base class exists only where they share logic.
   with the direction and stride every traversal declares.
 - `row_traversal.hpp`: tree, linear, linked and segment traversals.
 - `pair_traversal.hpp`: pairs of a pair ordering.
+- `gated_pair_traversal.hpp`: pairs whose lane group a gate opens.
 - `global_traversal.hpp`: one call for the whole sim.
 
 ## `include/engine/`
