@@ -634,6 +634,45 @@ class Matrix {
     return sum;
   }
 
+  // `v` crossed with each column: v^ * this, where v^ is v's skew matrix, for
+  // two thirds of the product's multiplies.
+  //
+  // v: the left-hand vector.
+  // Returns: the 3 x N matrix whose column j is v x column j.
+  // Example: auto lever = force_map.CrossColumns(offset.AsMatrix());
+  constexpr Matrix CrossColumns(const Matrix<T, 3, 1>& v) const {
+    static_assert(M == 3, "CrossColumns is only defined for 3-row matrices");
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t j = 0; j < N; ++j) {
+      const T x = (*this)(0, j);
+      const T y = (*this)(1, j);
+      const T z = (*this)(2, j);
+      result(0, j) = v[1] * z - v[2] * y;
+      result(1, j) = v[2] * x - v[0] * z;
+      result(2, j) = v[0] * y - v[1] * x;
+    }
+    return result;
+  }
+  // `v` crossed with each row: this * (v^)^T, where v^ is v's skew matrix, for
+  // two thirds of the product's multiplies.
+  //
+  // v: the left-hand vector.
+  // Returns: the M x 3 matrix whose row i is v x row i.
+  // Example: auto lever = force_map.CrossRows(offset.AsMatrix());
+  constexpr Matrix CrossRows(const Matrix<T, 3, 1>& v) const {
+    static_assert(N == 3, "CrossRows is only defined for 3-column matrices");
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t i = 0; i < M; ++i) {
+      const T x = (*this)(i, 0);
+      const T y = (*this)(i, 1);
+      const T z = (*this)(i, 2);
+      result(i, 0) = v[1] * z - v[2] * y;
+      result(i, 1) = v[2] * x - v[0] * z;
+      result(i, 2) = v[0] * y - v[1] * x;
+    }
+    return result;
+  }
+
   // Inverts a 2x2 matrix in place, by its adjugate.
   //
   // Returns: this matrix.

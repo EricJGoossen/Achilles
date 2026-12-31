@@ -5,8 +5,7 @@
 
 #pragma once
 
-#include <cstddef>
-
+#include "domain/math/matrix.hpp"
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "dual.hpp"
@@ -185,16 +184,19 @@ class Transform {
   constexpr math::Matrix6x6<T> Apply(const math::Matrix6x6<T>& m) const {
     const math::Matrix3x3<T> r = rotation_.ToRotationMatrix();
     const math::Matrix3x3<T> r_t = r.Transpose();
-    const math::Matrix3x3<T> rc = r * Block(m, 3, 0);
-    const math::Matrix3x3<T> rd = r * Block(m, 3, 3);
-    const math::Matrix3x3<T> p = r * Block(m, 0, 0) + CrossColumns(rc);
-    const math::Matrix3x3<T> q = r * Block(m, 0, 3) + CrossColumns(rd);
+    const math::Matrix<T, 3, 1>& t = translation_.AsMatrix();
+    const math::Matrix3x3<T> rc = r * m.template Submatrix<3, 3>(3, 0);
+    const math::Matrix3x3<T> rd = r * m.template Submatrix<3, 3>(3, 3);
+    const math::Matrix3x3<T> p =
+        r * m.template Submatrix<3, 3>(0, 0) + rc.CrossColumns(t);
+    const math::Matrix3x3<T> q =
+        r * m.template Submatrix<3, 3>(0, 3) + rd.CrossColumns(t);
     const math::Matrix3x3<T> top_right = q * r_t;
     const math::Matrix3x3<T> bottom_right = rd * r_t;
     math::Matrix6x6<T> result;
-    result.SetSubmatrix(0, 0, p * r_t + CrossRows(top_right));
+    result.SetSubmatrix(0, 0, p * r_t + top_right.CrossRows(t));
     result.SetSubmatrix(0, 3, top_right);
-    result.SetSubmatrix(3, 0, rc * r_t + CrossRows(bottom_right));
+    result.SetSubmatrix(3, 0, rc * r_t + bottom_right.CrossRows(t));
     result.SetSubmatrix(3, 3, bottom_right);
     return result;
   }
@@ -257,59 +259,6 @@ class Transform {
   }
 
  private:
-  // A 3x3 block of a 6x6 operator.
-  //
-  // m: the operator.
-  // row, col: the block's first row and column, each 0 or 3.
-  // Returns: a copy of the block.
-  // Example: auto c = Block(m, 3, 0);
-  static constexpr math::Matrix3x3<T> Block(
-      const math::Matrix6x6<T>& m, std::size_t row, std::size_t col
-  ) {
-    math::Matrix3x3<T> block;
-    for (std::size_t i = 0; i < 3; ++i) {
-      for (std::size_t j = 0; j < 3; ++j) {
-        block(i, j) = m(row + i, col + j);
-      }
-    }
-    return block;
-  }
-
-  // t^ y: this translation crossed with each column of y.
-  //
-  // y: the 3x3 matrix.
-  // Returns: t^ y.
-  // Example: auto p = r * Block(m, 0, 0) + CrossColumns(rc);
-  constexpr math::Matrix3x3<T> CrossColumns(const math::Matrix3x3<T>& y) const {
-    math::Matrix3x3<T> result;
-    for (std::size_t j = 0; j < 3; ++j) {
-      const Vector3 column =
-          translation_.Cross(Vector3(y(0, j), y(1, j), y(2, j)));
-      result(0, j) = column.X();
-      result(1, j) = column.Y();
-      result(2, j) = column.Z();
-    }
-    return result;
-  }
-
-  // y t^T: since t^T = -t^, row i is this translation crossed with row i
-  // of y.
-  //
-  // y: the 3x3 matrix.
-  // Returns: y t^T.
-  // Example: auto top_left = p * r_t + CrossRows(top_right);
-  constexpr math::Matrix3x3<T> CrossRows(const math::Matrix3x3<T>& y) const {
-    math::Matrix3x3<T> result;
-    for (std::size_t i = 0; i < 3; ++i) {
-      const Vector3 row =
-          translation_.Cross(Vector3(y(i, 0), y(i, 1), y(i, 2)));
-      result(i, 0) = row.X();
-      result(i, 1) = row.Y();
-      result(i, 2) = row.Z();
-    }
-    return result;
-  }
-
   Vector3 translation_;  // the source origin, in the destination, m
   Quaternion rotation_;  // the source frame's orientation
 };

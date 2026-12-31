@@ -437,6 +437,20 @@ TEST(MatrixVectorOperations, OuterProduct) {
   EXPECT_FLOAT_EQ(outer(1, 1), 8.0F);
 }
 
+// Crossing each column, or each row, must match multiplying by the vector's
+// skew matrix. Non-square shapes catch rows and columns mixed up.
+TEST(MatrixVectorOperations, CrossColumnsAndRowsMatchTheSkewProduct) {
+  const Matrix<float, 3, 1> v(1.0F, -2.0F, 3.0F);
+  const Matrix<float, 3, 3> skew(
+      0.0F, -3.0F, -2.0F, 3.0F, 0.0F, -1.0F, 2.0F, 1.0F, 0.0F
+  );
+  const Matrix<float, 3, 2> columns(1.0F, 4.0F, -2.0F, 5.0F, 3.0F, 7.0F);
+  const Matrix<float, 2, 3> rows(1.0F, 4.0F, -2.0F, 5.0F, 3.0F, 7.0F);
+
+  EXPECT_TRUE(columns.CrossColumns(v).IsApprox(skew * columns));
+  EXPECT_TRUE(rows.CrossRows(v).IsApprox(rows * skew.Transpose()));
+}
+
 // A hand-worked dot product, with a negative term to catch a lost sign.
 TEST(MatrixVectorOperations, Dot) {
   Matrix<float, 3, 1> a(1.0F, 2.0F, 3.0F);
