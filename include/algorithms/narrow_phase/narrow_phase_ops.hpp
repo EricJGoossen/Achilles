@@ -14,6 +14,35 @@
 
 namespace achilles::algorithms::narrow_phase {
 
+// Clears a lane group's contact bits: no contact in any slot of any lane. The
+// contact op runs only on groups with a candidate, so every group is cleared
+// first, rather than left at whatever an earlier tick wrote.
+// Example: Ops<OpWalk<ClearContactsOp, PairBatched>>{{}}
+struct ClearContactsOp {
+  using FieldEnum = NarrowPhaseField;
+  using ArgData = engine::spec::ArgData<FieldEnum>;
+  using ArgIndex = engine::spec::ArgIndex;
+
+  static constexpr std::array<ArgData, 0> kInputs = {};
+  static constexpr std::array<ArgData, 1> kOutputs = {
+      ArgData{FieldEnum::kContactActive, ArgIndex::kTarget},
+  };
+
+  // Clears the group's word.
+  // Example: op(&active);
+  void operator()(ContactActiveMask* active_out) const {
+    *active_out = ContactActiveMask{};
+  }
+};
+static_assert(
+    engine::spec::OpLike<ClearContactsOp>,
+    "ClearContactsOp must satisfy OpLike concept"
+);
+static_assert(
+    engine::spec::OpFitsViewLike<ClearContactsOp, NarrowPhaseView>,
+    "ClearContactsOp's operator() must line up with kInputs/kOutputs"
+);
+
 // Contacts between sphere-swept boxes: one source body against a lane group
 // of partners, in the world frame. MuJoCo's sphere-box, capsule-box and
 // box-box colliders merged: distances are between the inner boxes, less both

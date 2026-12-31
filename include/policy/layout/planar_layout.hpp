@@ -28,6 +28,10 @@ namespace achilles::policy::layout {
 // a sibling struct with this same surface; View has no notion of "the" layout.
 // Example: using Layout = PlanarLayout;
 struct PlanarLayout : BaseLayout {
+  // Whether a batched value can be handed out in place. Not here: its leaves
+  // sit a stride apart, never as the value object (see BlockedLayout).
+  static constexpr bool kInPlaceBatches = false;
+
   // How many lanes A's scalar batches at: not assumed equal across fields, so
   // the ordering pads to the widest over every hosted field.
   //

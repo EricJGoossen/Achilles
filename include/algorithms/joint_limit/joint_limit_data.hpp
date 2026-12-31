@@ -21,6 +21,7 @@
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
 #include "policy/layout/base_layout.hpp"
+#include "policy/layout/blocked_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 #include "policy/ordering/base_ordering.hpp"
@@ -86,6 +87,7 @@ template <>
 struct JointLimitFieldTraits<JointLimitField::kJointSubspace>
     : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
+  using Layout = policy::layout::BlockedLayout;
 };
 // q: ABA's kJointPosition block.
 // Example: auto q = view.Field<JointLimitField::kJointPosition>();
