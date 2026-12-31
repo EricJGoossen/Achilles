@@ -468,11 +468,11 @@ TEST(InverseInertiaOps, InvertApplyInertiaForAHingeOnAFixedBase) {
 
   Force u;
   Force p_parent = Force::Zero();
-  InverseInertiaBackwardOp{
+  InverseInertiaBackwardOp<>{
   }(s, Transform::Identity(), f.u, f.d_inv, m_x, Force::Zero(), &u, &p_parent);
   Acceleration m_inv_m_x;
   Acceleration a_out;
-  InverseInertiaForwardOp{
+  InverseInertiaForwardOp<>{
   }(s,
     Transform::Identity(),
     f.u,
@@ -495,7 +495,7 @@ TEST(InverseInertiaOps, BackwardSubtractsChildBiasAndAccumulatesIntoParent) {
   Force p_parent(V(0.0F, 0.0F, 100.0F), Vector3::Zero());
 
   Force u;
-  InverseInertiaBackwardOp{
+  InverseInertiaBackwardOp<>{
   }(s, Transform::Identity(), f.u, f.d_inv, grad, p, &u, &p_parent);
 
   // u_0 = 5 - p_z = 3; U D^-1 u = (Izz / Izz) * 3 about z, so the parent

@@ -94,6 +94,7 @@ struct ABAFieldTraits<ABAField::kJointSubspace> {
 template <>
 struct ABAFieldTraits<ABAField::kJointActivationMask> {
   using Assembler = ActivationMaskAssembler<6, ScalarOperationT>;
+  using SharedAs = JointActivationMaskSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "joint_activation_mask";

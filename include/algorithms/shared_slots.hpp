@@ -16,6 +16,9 @@ namespace achilles::algorithms {
 // S, ABA's, read by every integrator and the joint-limit detector.
 // Example: using SharedAs = JointSubspaceSlot;
 struct JointSubspaceSlot;
+// Which of a joint's six DOFs exist, ABA's, loaded once.
+// Example: using SharedAs = JointActivationMaskSlot;
+struct JointActivationMaskSlot;
 // q, ABA's, moved by every integrator.
 // Example: using SharedAs = JointPositionSlot;
 struct JointPositionSlot;

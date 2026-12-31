@@ -17,6 +17,7 @@
 #include "algorithms/attachment/attachment_step.hpp"
 #include "algorithms/broad_phase/broad_phase_step.hpp"
 #include "algorithms/clock/clock_step.hpp"
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/contact_solver/contact_solver_step.hpp"
 #include "algorithms/euler/euler_step.hpp"
 #include "algorithms/joint_limit/joint_limit_step.hpp"
@@ -24,6 +25,7 @@
 #include "algorithms/narrow_phase/narrow_phase_step.hpp"
 #include "algorithms/rk4/rk4_step.hpp"
 #include "algorithms/verlet/verlet_step.hpp"
+#include "engine/context/repeat_while_step.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms {
@@ -37,30 +39,75 @@ using Sensing = util::TypeList<attachment::ReadStep>;
 // Every attachment's setup, once at Init.
 using AttachmentSetup = util::TypeList<attachment::InitStep>;
 
-// CG iterations per solve: fixed, MJX-style, so nothing branches on data.
+// The most iterations a solve runs: the solve stops sooner once converged.
 inline constexpr std::size_t kContactSolverIterations = 20;
-// 1-D Newton steps per CG iteration, on the exact piecewise-quadratic cost.
+// 1-D Newton steps per iteration, on the exact piecewise-quadratic cost.
 inline constexpr std::size_t kLineSearchIterations = 4;
 
-// One CG iteration (mj_solPrimal's loop body): the direction, the line search
-// along it, and the step.
+// One iteration (mj_solPrimal's loop body): the direction, the line search
+// along it, and Update's step, ending in the convergence test.
+template <typename Update>
 using ContactSolverIteration = util::ConcatT<
     util::TypeList<contact_solver::DirectionStep>,
     util::RepeatListT<
         util::TypeList<contact_solver::LineSearchStep>,
         kLineSearchIterations>,
-    util::TypeList<contact_solver::UpdateStep>>;
+    util::TypeList<Update>>;
 
-// MuJoCo's soft-constraint solver, primal CG: qacc minimizes Gauss's
-// principle plus each active row's soft penalty, qacc_smooth being ABA's qdd.
-// Contacts are pyramidal, condim 3; joint limits are rows in the same cost. M
-// is never formed: M x, M^-1 y, J x and J^T f are tree passes over ABA's
-// factors. Set up, take the warmstart or not, iterate, hand qacc back; after
-// the collision pipeline and before the integrator, as in mj_step.
-using ContactSolve = util::ConcatT<
-    util::TypeList<contact_solver::SetupStep, contact_solver::UpdateStep>,
-    util::RepeatListT<ContactSolverIteration, kContactSolverIterations>,
-    util::TypeList<contact_solver::FinishStep>>;
+// Every iteration: the first always runs, as in mj_solPrimal, whose test
+// follows each iteration; the rest only until converged, a flag read between
+// iterations and never inside a pass.
+template <typename Update>
+using ContactSolverIterations = util::ConcatT<
+    ContactSolverIteration<Update>,
+    util::TypeList<engine::context::RepeatWhileStep<
+        ContactSolverIteration<Update>,
+        contact_solver::ContactSolverAlgorithm,
+        contact_solver::ContactSolverField::kContinue,
+        kContactSolverIterations - 1>>>;
+
+// MuJoCo's soft-constraint solver, primal: qacc minimizes Gauss's principle
+// plus each active row's soft penalty, qacc_smooth being ABA's qdd. Contacts
+// are pyramidal, condim 3; joint limits are rows in the same cost. M is never
+// formed: M x, M^-1 y, J x and J^T f are tree passes over ABA's factors. Set
+// up, take the warmstart or not, iterate, hand qacc back; after the collision
+// pipeline and before the integrator, as in mj_step.
+//
+// Newton never forms H = M + J^T D J either: H is M with each body's own
+// active rows' stiffness K_b = sum D w w^T added to its inertia, and each
+// active limit row's D added to its DOF, so H^-1 y is M^-1 y's tree passes
+// over factors of those inertias. That is exact when every contact is against
+// a body outside the tree, like the ground; between two moving bodies the
+// cross terms are dropped, which keeps H positive definite and the step a
+// descent direction. H is factored once a tick, after the warmstart.
+template <contact_solver::ContactSolver Solver>
+struct ContactSolveFor;
+
+// Newton's solve: its first update factors H.
+template <>
+struct ContactSolveFor<contact_solver::ContactSolver::kNewton> {
+  using Type = util::ConcatT<
+      util::
+          TypeList<contact_solver::SetupStep, contact_solver::NewtonFactorStep>,
+      ContactSolverIterations<contact_solver::NewtonUpdateStep>,
+      util::TypeList<contact_solver::FinishStep>>;
+};
+
+// CG's solve.
+template <>
+struct ContactSolveFor<contact_solver::ContactSolver::kCG> {
+  using Type = util::ConcatT<
+      util::TypeList<contact_solver::SetupStep, contact_solver::UpdateStep>,
+      ContactSolverIterations<contact_solver::UpdateStep>,
+      util::TypeList<contact_solver::FinishStep>>;
+};
+
+// Solver's whole solve (ContactSolveFor).
+template <contact_solver::ContactSolver Solver>
+using ContactSolveWith = typename ContactSolveFor<Solver>::Type;
+
+// The default solver's solve.
+using ContactSolve = ContactSolveWith<contact_solver::ContactSolver::kCG>;
 
 // Integrators are the Step lists one tick runs; ABA's fields are shared with
 // every integrator's, so each ABAStep reads what the Step before it wrote.
@@ -83,13 +130,17 @@ using Collision = util::TypeList<
 
 // mj_step's order: ABA at (q, qd), this pose's contacts, the contact solver's
 // constrained qacc, sensing, then Euler's kick and position update.
-using SemiImplicitEuler = util::ConcatT<
+template <contact_solver::ContactSolver Solver>
+using SemiImplicitEulerWith = util::ConcatT<
     Effort,
     util::TypeList<aba::ABAStep>,
     Collision,
-    ContactSolve,
+    ContactSolveWith<Solver>,
     Sensing,
     util::TypeList<euler::VelocityStep, euler::PositionStep, clock::TickStep>>;
+// Semi-implicit Euler with the default contact solver.
+using SemiImplicitEuler =
+    SemiImplicitEulerWith<contact_solver::ContactSolver::kCG>;
 
 // algorithms/verlet's tick. Sensing follows the first ABA, at (q_n, qd_n).
 using VelocityVerlet = util::ConcatT<
@@ -145,7 +196,10 @@ using RungeKutta4 = util::ConcatT<
 // (a DC motor's back-EMF and friction) are computed explicitly, inside the
 // actuator, from the tick's starting state. Nothing is left for D, so the
 // scheme is semi-implicit Euler.
-using ImplicitFast = SemiImplicitEuler;
+template <contact_solver::ContactSolver Solver>
+using ImplicitFastWith = SemiImplicitEulerWith<Solver>;
+// Implicit-fast with the default contact solver.
+using ImplicitFast = ImplicitFastWith<contact_solver::ContactSolver::kCG>;
 
 // What runs once at Simulation::Init, before the first tick (MuJoCo's
 // mj_setConst): ABA at the initial pose, the contact solver's

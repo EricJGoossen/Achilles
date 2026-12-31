@@ -59,6 +59,7 @@ using InvWeight = math::Matrix<MathematicalT, 2, 1>;
 enum class ContactSolverField : uint8_t {
   // --- ABA's factors and state (shared, read-only here) ---
   kJointSubspace,          // S
+  kJointActivationMask,    // which of the joint's DOFs exist
   kRigidBodyInertia,       // I
   kParentToBodyTransform,  // x_up
   kWorldTransform,         // x_world
@@ -92,9 +93,10 @@ enum class ContactSolverField : uint8_t {
   kJointLimitSolimp,  // (d0, dwidth, width, midpoint, power)
 
   // --- Set up once per sim (mj_setConst) ---
-  kInverseInertia,  // Omega: body acceleration per unit body wrench (body)
-  kInvWeight,       // body_invweight0 (translational, rotational)
-  kDofInvWeight,    // dof_invweight0, per DOF
+  kInverseInertia,    // Omega: body acceleration per unit body wrench (body)
+  kInvWeight,         // body_invweight0 (translational, rotational)
+  kDofInvWeight,      // dof_invweight0, per DOF
+  kCompositeInertia,  // I_c: the body's and its subtree's inertia (body)
 
   // --- Joint-space CG state ---
   kQaccSmooth,       // qacc_smooth
@@ -116,6 +118,13 @@ enum class ContactSolverField : uint8_t {
   kInverseBiasForce,   // M^-1's articulated bias p (body)
   kInverseJointForce,  // M^-1's u
 
+  // --- Newton's Hessian factors ---
+  kBodyStiffnessTarget,  // K_b of the rows a body is a pair's target in (world)
+  kBodyStiffnessSource,  // K_b of the rows a body is a pair's source in (world)
+  kHessianInertia,       // I_H: I + K_b, plus what the subtree passes up (body)
+  kHessianU,             // U_H = I_H S
+  kHessianDInv,          // D_H^-1, D_H = S^T U_H + active limit rows' D
+
   // --- Per-pair contact rows ---
   kEdgeDirections,  // pyramid edges (world)
   kRowPoint,        // contact points, zeroed where inactive (world)
@@ -130,23 +139,27 @@ enum class ContactSolverField : uint8_t {
   kLimitSearch,    // J search
 
   // --- Whole-sim scalars ---
-  kStep,           // line-search alpha
-  kStepLow,        // alpha bracket, cost decreasing below it
-  kStepHigh,       // alpha bracket, cost increasing above it
-  kRowSlope,       // rows' d cost / d alpha at alpha
-  kRowCurvature,   // rows' d^2 cost / d alpha^2 at alpha
-  kRowCostSmooth,  // rows' cost at qacc_smooth
-  kRowCostWarm,    // rows' cost at the warmstart
-  kSearchMSearch,  // search . M search
-  kSearchMa,       // search . Ma
-  kSearchDotDiff,  // d . y, d = search, y = grad - grad_prev (Hager-Zhang)
-  kDiffDotMDiff,   // y . My, My = Mgrad - Mgrad_prev
-  kDiffDotMgrad,   // y . Mgrad
-  kSearchDotGrad,  // d . grad
-  kSearchNormSq,   // |d|^2
-  kGradNormSq,     // |grad|^2
-  kBeta,           // CG beta
-  kRestart,        // 1 while the next direction must be steepest descent
+  kStep,              // line-search alpha
+  kStepLow,           // alpha bracket, cost decreasing below it
+  kStepHigh,          // alpha bracket, cost increasing above it
+  kRowSlope,          // rows' d cost / d alpha at alpha
+  kRowCurvature,      // rows' d^2 cost / d alpha^2 at alpha
+  kRowCostSmooth,     // rows' cost at qacc_smooth
+  kRowCostWarm,       // rows' cost at the warmstart
+  kSearchMSearch,     // search . M search
+  kSearchMa,          // search . Ma
+  kSearchDotDiff,     // d . y, d = search, y = grad - grad_prev (Hager-Zhang)
+  kDiffDotMDiff,      // y . My, My = Mgrad - Mgrad_prev
+  kDiffDotMgrad,      // y . Mgrad
+  kSearchDotGrad,     // d . grad
+  kSearchNormSq,      // |d|^2
+  kGradNormSq,        // |grad|^2
+  kBeta,              // CG beta
+  kRestart,           // 1 while the next direction must be steepest descent
+  kInertiaTrace,      // trace(M), at the initial pose
+  kImprovementScale,  // 1 / trace(M) (MuJoCo's scale)
+  kGradDotMgrad,      // grad . P grad, twice the expected improvement
+  kContinue,          // 1 while the solve hasn't converged
 
   kCount
 };
@@ -208,6 +221,15 @@ template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointSubspace>
     : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
+};
+// Which of the joint's DOFs exist: ABA's, read-only.
+// Example: auto m = view.Field<ContactSolverField::kJointActivationMask>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kJointActivationMask>
+    : SharedRowField<
+          ActivationMaskAssembler<6, ScalarOperationT>,
+          JointActivationMaskSlot> {
+  static constexpr std::string_view kName = "joint_activation_mask";
 };
 // I: ABA's, read-only.
 // Example: auto field = view.Field<ContactSolverField::kRigidBodyInertia>();
@@ -389,6 +411,39 @@ struct ContactSolverFieldTraits<ContactSolverField::kInvWeight>
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kDofInvWeight>
     : RowField<JointCoordinatesAssembler> {};
+// I_c: the body's and its subtree's inertia, in the body frame; set once per
+// sim.
+// Example: auto field = view.Field<ContactSolverField::kCompositeInertia>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kCompositeInertia>
+    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+
+// --- Newton's Hessian factors ---
+// K_b of the contact rows a body is a pair's target in, in world.
+// Example: auto field = view.Field<ContactSolverField::kBodyStiffnessTarget>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessTarget>
+    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+// K_b of the contact rows a body is a pair's source in, in world.
+// Example: auto field = view.Field<ContactSolverField::kBodyStiffnessSource>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessSource>
+    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+// I_H: I + K_b, plus what the subtree passes up, in the body frame.
+// Example: auto field = view.Field<ContactSolverField::kHessianInertia>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kHessianInertia>
+    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+// U_H = I_H S.
+// Example: auto field = view.Field<ContactSolverField::kHessianU>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kHessianU>
+    : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
+// D_H^-1, D_H = S^T U_H plus the active limit rows' D.
+// Example: auto field = view.Field<ContactSolverField::kHessianDInv>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kHessianDInv>
+    : RowField<InvertedInertiaOperatorAssembler<ScalarOperationT>> {};
 
 // --- Joint-space CG state ---
 // qacc_smooth: ABA's unconstrained qdd.
@@ -609,6 +664,26 @@ struct ContactSolverFieldTraits<ContactSolverField::kBeta>
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kRestart>
     : GlobalField<ScalarAssembler> {};
+// trace(M) at the initial pose; set once per sim.
+// Example: auto field = view.Field<ContactSolverField::kInertiaTrace>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kInertiaTrace>
+    : GlobalField<ScalarAssembler> {};
+// 1 / trace(M), MuJoCo's scale for its tolerance; set once per sim.
+// Example: auto field = view.Field<ContactSolverField::kImprovementScale>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kImprovementScale>
+    : GlobalField<ScalarAssembler> {};
+// grad . P grad, P = H^-1 or M^-1: twice the expected improvement.
+// Example: auto field = view.Field<ContactSolverField::kGradDotMgrad>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kGradDotMgrad>
+    : GlobalField<ScalarAssembler> {};
+// 1 while the solve hasn't converged: what the iterations repeat on.
+// Example: auto field = view.Field<ContactSolverField::kContinue>();
+template <>
+struct ContactSolverFieldTraits<ContactSolverField::kContinue>
+    : GlobalField<ScalarAssembler> {};
 static_assert(engine::spec::FieldTraitsLike<
               ContactSolverField,
               ContactSolverFieldTraits>);
@@ -626,5 +701,33 @@ static_assert(domain::topology::TopologyLike<ContactSolverTopology>);
 using ContactSolverAlgorithm =
     engine::Algorithm<ContactSolverField, ContactSolverFieldTraits>;
 static_assert(engine::AlgorithmLike<ContactSolverAlgorithm>);
+
+// Which of MuJoCo's primal constraint solvers runs (opt.solver). Both minimize
+// the same cost, so a converged answer doesn't depend on the choice; they
+// differ in how fast they get there.
+enum class ContactSolver : std::uint8_t {
+  kNewton,  // H^-1 grad steps, H = M + J^T D J (MuJoCo's default)
+  kCG,      // M^-1-preconditioned conjugate gradient
+
+  kCount
+};
+
+// Which solver runs, and when it stops early. MuJoCo's own tolerance, 1e-8, is
+// for doubles: in floats rounding keeps the improvement from getting that
+// small, so the solve would run to its iteration cap.
+// Example: config.contact_solver.solver = ContactSolver::kNewton;
+struct ContactSolverSettings {
+  ContactSolver solver = ContactSolver::kCG;  // which solver
+  // The solve stops once an iteration's expected improvement, scaled by
+  // 1 / trace(M) as MuJoCo scales it, is below this (opt.tolerance).
+  float tolerance = 1e-6F;
+};
+
+// What the contact solver reads from the sim's config. interface::SimConfig
+// derives from it.
+// Example: UpdateStep::Step(sim_state, ContactSolverConfig{}, dt);
+struct ContactSolverConfig {
+  ContactSolverSettings contact_solver;  // the solver and its tolerance
+};
 
 }  // namespace achilles::algorithms::contact_solver

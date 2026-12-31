@@ -78,17 +78,24 @@ struct SolverStep {
 using engine::op_invoker::OpWalk;
 
 // Once per sim, after ABA at the initial pose (mj_setConst's setInertia0):
-// every body's inverse inertia, body_invweight0 and dof_invweight0.
+// every body's inverse inertia, body_invweight0 and dof_invweight0, then
+// trace(M) and the tolerance's scale from it.
 // Example: InvWeightStep::Step(sim_state, config, dt);
 struct InvWeightStep : SolverStep<InvWeightStep> {
   // The stage's passes.
   //
-  // Returns: Ops holding ComputeInverseInertiaOp.
+  // Returns: Ops holding every setup-once pass.
   // Example: auto ops = InvWeightStep::MakeOps(config, dt);
   static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
     return engine::op_invoker::Ops<
-        OpWalk<ComputeInverseInertiaOp, ForwardBatched>>{
-        ComputeInverseInertiaOp{}
+        OpWalk<ComputeInverseInertiaOp, ForwardBatched>,
+        OpWalk<SeedCompositeInertiaOp, LinearBatched>,
+        OpWalk<CompositeInertiaOp, BackwardBatched>,
+        OpWalk<ImprovementScaleOp, Global>>{
+        ComputeInverseInertiaOp{},
+        SeedCompositeInertiaOp{},
+        CompositeInertiaOp{},
+        ImprovementScaleOp{},
     };
   }
 };
@@ -184,16 +191,20 @@ struct LineSearchStep : SolverStep<LineSearchStep> {
   }
 };
 
-// Steps qacc, and every body's acceleration, to alpha, then what the next
-// direction needs: each row's force and J^T f, the gradient, M^-1 of it, and
-// the conjugate direction (steepest descent right after SetupStep).
+// CG's update: steps qacc, and every body's acceleration, to alpha, then what
+// the next direction needs: each row's force and J^T f, the gradient, M^-1 of
+// it, and the conjugate direction (steepest descent right after SetupStep).
+// Last, whether another iteration would still improve enough.
 // Example: UpdateStep::Step(sim_state, config, dt);
 struct UpdateStep : SolverStep<UpdateStep> {
   // The stage's passes.
   //
+  // sim_config: the tolerance the solve stops below.
   // Returns: Ops holding every update pass.
   // Example: auto ops = UpdateStep::MakeOps(config, dt);
-  static auto MakeOps(const auto& /*sim_config*/, ScalarOperationT /*dt*/) {
+  static auto MakeOps(
+      const ContactSolverConfig& sim_config, ScalarOperationT /*dt*/
+  ) {
     return engine::op_invoker::Ops<
         OpWalk<StepJointOp, LinearBatched>,
         OpWalk<StepBodyAccelerationOp, LinearBatched>,
@@ -201,22 +212,118 @@ struct UpdateStep : SolverStep<UpdateStep> {
         OpWalk<ConstraintForceOp, BackwardBatched>,
         OpWalk<LimitForceOp, LinearBatched>,
         OpWalk<GradientOp, LinearBatched>,
-        OpWalk<InverseInertiaBackwardOp, BackwardBatched>,
-        OpWalk<InverseInertiaForwardOp, ForwardBatched>,
+        OpWalk<InverseInertiaBackwardOp<>, BackwardBatched>,
+        OpWalk<InverseInertiaForwardOp<>, ForwardBatched>,
         OpWalk<ConjugacyTermsOp, LinearBatched>,
         OpWalk<ConjugateOp, Global>,
-        OpWalk<UpdateSearchOp, LinearBatched>>{
+        OpWalk<UpdateSearchOp, LinearBatched>,
+        OpWalk<ConvergenceTermsOp, LinearBatched>,
+        OpWalk<ConvergedOp, Global>>{
         StepJointOp{},
         StepBodyAccelerationOp{},
         ContactForceOp{},
         ConstraintForceOp{},
         LimitForceOp{},
         GradientOp{},
-        InverseInertiaBackwardOp{},
-        InverseInertiaForwardOp{},
+        InverseInertiaBackwardOp<>{},
+        InverseInertiaForwardOp<>{},
         ConjugacyTermsOp{},
         ConjugateOp{},
         UpdateSearchOp{},
+        ConvergenceTermsOp{},
+        ConvergedOp(sim_config.contact_solver.tolerance),
+    };
+  }
+};
+
+// H^-1 grad's two passes: M^-1 grad's, over Newton's factors.
+using HessianBackwardOp = InverseInertiaBackwardOp<
+    ContactSolverField::kHessianU,
+    ContactSolverField::kHessianDInv>;
+using HessianForwardOp = InverseInertiaForwardOp<
+    ContactSolverField::kHessianU,
+    ContactSolverField::kHessianDInv>;
+
+// Newton's first update, right after the warmstart: UpdateStep's step to alpha
+// and its gradient, H factored at the qacc just reached (each body's active
+// contact stiffness, then FactorHessianOp's backward pass), search =
+// -H^-1 grad, and the same convergence test.
+// Example: NewtonFactorStep::Step(sim_state, config, dt);
+struct NewtonFactorStep : SolverStep<NewtonFactorStep> {
+  // The stage's passes.
+  //
+  // sim_config: the tolerance the solve stops below.
+  // Returns: Ops holding every update and factoring pass.
+  // Example: auto ops = NewtonFactorStep::MakeOps(config, dt);
+  static auto MakeOps(
+      const ContactSolverConfig& sim_config, ScalarOperationT /*dt*/
+  ) {
+    return engine::op_invoker::Ops<
+        OpWalk<StepJointOp, LinearBatched>,
+        OpWalk<StepBodyAccelerationOp, LinearBatched>,
+        OpWalk<ClearStiffnessOp, LinearBatched>,
+        OpWalk<ContactForceOp, PairBatched>,
+        OpWalk<ContactStiffnessOp, PairBatched>,
+        OpWalk<ConstraintForceOp, BackwardBatched>,
+        OpWalk<LimitForceOp, LinearBatched>,
+        OpWalk<GradientOp, LinearBatched>,
+        OpWalk<SeedHessianOp, LinearBatched>,
+        OpWalk<FactorHessianOp, BackwardBatched>,
+        OpWalk<HessianBackwardOp, BackwardBatched>,
+        OpWalk<HessianForwardOp, ForwardBatched>,
+        OpWalk<NewtonSearchOp, LinearBatched>,
+        OpWalk<ConvergedOp, Global>>{
+        StepJointOp{},
+        StepBodyAccelerationOp{},
+        ClearStiffnessOp{},
+        ContactForceOp{},
+        ContactStiffnessOp{},
+        ConstraintForceOp{},
+        LimitForceOp{},
+        GradientOp{},
+        SeedHessianOp{},
+        FactorHessianOp{},
+        HessianBackwardOp{},
+        HessianForwardOp{},
+        NewtonSearchOp{},
+        ConvergedOp(sim_config.contact_solver.tolerance),
+    };
+  }
+};
+
+// Newton's update in every later iteration: NewtonFactorStep's, reusing the
+// factors it left.
+// Example: NewtonUpdateStep::Step(sim_state, config, dt);
+struct NewtonUpdateStep : SolverStep<NewtonUpdateStep> {
+  // The stage's passes.
+  //
+  // sim_config: the tolerance the solve stops below.
+  // Returns: Ops holding every update pass.
+  // Example: auto ops = NewtonUpdateStep::MakeOps(config, dt);
+  static auto MakeOps(
+      const ContactSolverConfig& sim_config, ScalarOperationT /*dt*/
+  ) {
+    return engine::op_invoker::Ops<
+        OpWalk<StepJointOp, LinearBatched>,
+        OpWalk<StepBodyAccelerationOp, LinearBatched>,
+        OpWalk<ContactForceOp, PairBatched>,
+        OpWalk<ConstraintForceOp, BackwardBatched>,
+        OpWalk<LimitForceOp, LinearBatched>,
+        OpWalk<GradientOp, LinearBatched>,
+        OpWalk<HessianBackwardOp, BackwardBatched>,
+        OpWalk<HessianForwardOp, ForwardBatched>,
+        OpWalk<NewtonSearchOp, LinearBatched>,
+        OpWalk<ConvergedOp, Global>>{
+        StepJointOp{},
+        StepBodyAccelerationOp{},
+        ContactForceOp{},
+        ConstraintForceOp{},
+        LimitForceOp{},
+        GradientOp{},
+        HessianBackwardOp{},
+        HessianForwardOp{},
+        NewtonSearchOp{},
+        ConvergedOp(sim_config.contact_solver.tolerance),
     };
   }
 };
