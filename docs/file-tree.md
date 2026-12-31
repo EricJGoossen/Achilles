@@ -74,6 +74,7 @@ adding, moving or deleting a file updates this tree in the same commit.
 - `swept_box.hpp`: the sphere-swept box every body collides as.
 - `visual_shape.hpp`: the shape a body is drawn as.
 - `unit_meshes.hpp`: unit shapes as triangles, for drawing.
+- `mesh_library.hpp`: the loaded meshes bodies are drawn as.
 
 ### `error/`
 
@@ -106,7 +107,7 @@ adding, moving or deleting a file updates this tree in the same commit.
 
 - `sensor.hpp`: the base every sensor kind is written in.
 - `encoder.hpp`, `gyroscope.hpp`, `accelerometer.hpp`, `magnetometer.hpp`,
-  `lidar.hpp`, `camera.hpp`: the modelled sensor kinds.
+  `lidar.hpp`, `camera.hpp`, `attitude.hpp`, `limit_switch.hpp`: the modelled sensor kinds.
 - `truth_sensor.hpp`: exact sensors, one per sim quantity.
 
 ### `actuation/`
@@ -280,6 +281,7 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 - `integrator.hpp`: the integrator choices, their names, and the step
   function each resolves to.
 - `archetype_loader.hpp` `(.cpp)`: loads `.arow` files into archetypes.
+- `mesh_loader.hpp` `(.cpp)`: loads `.obj` files as meshes to draw.
 - `sim_config_loader.hpp` `(.cpp)`: loads `sim_config.yaml`.
 - `attachments.hpp`: configures every declared sensor and actuator at init.
 - `attachment_handle.hpp`: the handle for one sensor or actuator.

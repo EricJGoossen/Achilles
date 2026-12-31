@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include <algorithm>
 #include <array>
 #include <cassert>
+#include <concepts>
 #include <cstddef>
 #include <initializer_list>
 #include <tuple>
@@ -30,6 +30,13 @@ template <
     bool Transposed = false>
 class MatrixBlock;
 
+namespace detail {
+// Selects Matrix's constructor that leaves the entries unset, for a result
+// whose every entry is about to be written.
+// Example: Matrix<T, M, P> result(detail::Uninitialized{});
+struct Uninitialized {};
+}  // namespace detail
+
 // An M x N matrix of T, a scalar or a batch, stored row-major. Every
 // domain vector and spatial type is built on it. Comparisons give masks, so
 // they work per lane.
@@ -37,6 +44,19 @@ class MatrixBlock;
 template <util::ArithmeticLike T, std::size_t M, std::size_t N>
 class Matrix {
   using Mask = decltype(std::declval<T>() == std::declval<T>());
+
+  // Any shape's product writes straight into another shape's entries.
+  template <util::ArithmeticLike, std::size_t, std::size_t>
+  friend class Matrix;
+  // Its product fills a Matrix through Product.
+  template <util::ArithmeticLike, std::size_t, std::size_t, bool, bool>
+  friend class MatrixBlock;
+
+  // A matrix with its entries unset, only for a result about to be filled.
+  //
+  // tag: selects this constructor.
+  // Example: Matrix<T, M, P> result(detail::Uninitialized{});
+  constexpr explicit Matrix(detail::Uninitialized /*tag*/) {}
 
  public:
   using ScalarType = T;
@@ -49,7 +69,8 @@ class Matrix {
   // args: the entries, row by row.
   // Example: Matrix<float, 2, 2> m(1, 2, 3, 4);
   template <typename... Args>
-  constexpr explicit Matrix(Args... args) : data_{static_cast<T>(args)...} {
+  constexpr explicit Matrix(const Args&... args)
+      : data_{static_cast<T>(args)...} {
     static_assert(
         sizeof...(Args) == M * N, "Wrong number of elements for matrix size"
     );
@@ -65,7 +86,7 @@ class Matrix {
     return *this;
   }
   static constexpr Matrix Ones() {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     result.data_.fill(T{1});
     return result;
   }
@@ -121,11 +142,11 @@ class Matrix {
   constexpr Matrix<T, 1, N> Row(std::size_t i) const {
     assert(i < M && "Row index out of bounds");
 
-    std::array<T, N> result;
-    std::copy(
-        data_.begin() + i * N, data_.begin() + (i + 1) * N, result.begin()
-    );
-    return Matrix<T, 1, N>(result);
+    Matrix<T, 1, N> result(detail::Uninitialized{});
+    for (std::size_t j = 0; j < N; ++j) {
+      result.data_[j] = (*this)(i, j);
+    }
+    return result;
   }
   // Column j, as a copy.
   //
@@ -135,11 +156,11 @@ class Matrix {
   constexpr Matrix<T, M, 1> Column(std::size_t j) const {
     assert(j < N && "Column index out of bounds");
 
-    std::array<T, M> result{};
+    Matrix<T, M, 1> result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M; ++i) {
-      result[i] = (*this)(i, j);
+      result.data_[i] = (*this)(i, j);
     }
-    return Matrix<T, M, 1>(result);
+    return result;
   }
   // The R x C block at (row_start, col_start), as a copy.
   //
@@ -163,7 +184,7 @@ class Matrix {
         row_start + R <= M && col_start + C <= N &&
         "Submatrix indices out of bounds"
     );
-    Matrix<T, R, C> result;
+    Matrix<T, R, C> result(detail::Uninitialized{});
     for (std::size_t i = 0; i < R; ++i) {
       for (std::size_t j = 0; j < C; ++j) {
         result(i, j) = (*this)(row_start + i, col_start + j);
@@ -278,7 +299,7 @@ class Matrix {
   // Example: auto d = m.Cast<double>();
   template <typename U>
   constexpr Matrix<U, M, N> Cast() const {
-    Matrix<U, M, N> result;
+    Matrix<U, M, N> result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = static_cast<U>(data_[i]);
     }
@@ -287,22 +308,25 @@ class Matrix {
 
   // Elementwise Arithmetic
   constexpr Matrix operator+(const Matrix& other) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = data_[i] + other[i];
     }
     return result;
   }
   constexpr Matrix operator-(const Matrix& other) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = data_[i] - other[i];
     }
     return result;
   }
   constexpr Matrix operator-() const {
-    Matrix result = *this;
-    return result.NegateInPlace();
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t i = 0; i < M * N; ++i) {
+      result[i] = -data_[i];
+    }
+    return result;
   }
   constexpr Matrix& NegateInPlace() {
     for (std::size_t i = 0; i < M * N; ++i) {
@@ -311,8 +335,14 @@ class Matrix {
     return *this;
   }
   constexpr Matrix Abs() const {
-    Matrix result = *this;
-    return result.AbsInPlace();
+    using std::abs;
+    using xsimd::abs;
+
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t i = 0; i < M * N; ++i) {
+      result[i] = abs(data_[i]);
+    }
+    return result;
   }
   constexpr Matrix& AbsInPlace() {
     using std::abs;
@@ -324,14 +354,14 @@ class Matrix {
     return *this;
   }
   constexpr Matrix Min(const Matrix& other) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = xsimd::min(data_[i], other[i]);
     }
     return result;
   }
   constexpr Matrix Max(const Matrix& other) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = xsimd::max(data_[i], other[i]);
     }
@@ -350,7 +380,7 @@ class Matrix {
   static constexpr Matrix Select(
       const Mask& mask, const Matrix& if_true, const Matrix& if_false
   ) {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = util::Select(mask, if_true[i], if_false[i]);
     }
@@ -371,7 +401,7 @@ class Matrix {
 
   // Scalar Algebra
   constexpr Matrix operator*(T scalar) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = data_[i] * scalar;
     }
@@ -379,7 +409,7 @@ class Matrix {
   }
   friend Matrix operator*(T scalar, const Matrix& m) { return m * scalar; }
   constexpr Matrix operator/(T scalar) const {
-    Matrix result;
+    Matrix result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M * N; ++i) {
       result[i] = data_[i] / scalar;
     }
@@ -398,7 +428,7 @@ class Matrix {
     return *this;
   }
 
-  // The matrix product.
+  // The matrix product (Product).
   //
   // P: the right-hand side's columns.
   // other: the right-hand side.
@@ -406,24 +436,14 @@ class Matrix {
   // Example: auto v = s * qd;
   template <std::size_t P>
   constexpr Matrix<T, M, P> operator*(const Matrix<T, N, P>& other) const {
-    Matrix<T, M, P> result;
-    for (std::size_t i = 0; i < M; ++i) {
-      for (std::size_t j = 0; j < P; ++j) {
-        T sum = T{0};
-        for (std::size_t k = 0; k < N; ++k) {
-          sum += (*this)(i, k) * other(k, j);
-        }
-        result(i, j) = sum;
-      }
-    }
-    return result;
+    return Matrix<T, M, P>::Product(*this, other);
   }
   // The transpose, as a copy.
   //
   // Returns: an N x M matrix.
   // Example: auto st = s.Transpose();
   constexpr Matrix<T, N, M> Transpose() const {
-    Matrix<T, N, M> result;
+    Matrix<T, N, M> result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M; ++i) {
       for (std::size_t j = 0; j < N; ++j) {
         result(j, i) = (*this)(i, j);
@@ -455,8 +475,8 @@ class Matrix {
   // Returns: the sum.
   // Example: T length_squared = v.NormSquared();
   constexpr T NormSquared() const {
-    T sum = T{0};
-    for (std::size_t i = 0; i < M * N; ++i) {
+    T sum = data_[0] * data_[0];
+    for (std::size_t i = 1; i < M * N; ++i) {
       sum += data_[i] * data_[i];
     }
     return sum;
@@ -545,8 +565,8 @@ class Matrix {
   // Example: T tr = m.Trace();
   constexpr T Trace() const {
     static_assert(M == N, "Trace is only defined for square matrices");
-    T sum = T{0};
-    for (std::size_t i = 0; i < M; ++i) {
+    T sum = data_[0];
+    for (std::size_t i = 1; i < M; ++i) {
       sum += (*this)(i, i);
     }
     return sum;
@@ -591,7 +611,7 @@ class Matrix {
   template <std::size_t P>
   constexpr Matrix<T, M, P> OuterProduct(const Matrix<T, P, 1>& other) const {
     static_assert(N == 1, "Outer product is only defined for vectors");
-    Matrix<T, M, P> result;
+    Matrix<T, M, P> result(detail::Uninitialized{});
     for (std::size_t i = 0; i < M; ++i) {
       for (std::size_t j = 0; j < P; ++j) {
         result(i, j) = data_[i] * other[j];
@@ -607,11 +627,50 @@ class Matrix {
   // Example: T d = a.Dot(b);
   constexpr T Dot(const Matrix& other) const {
     static_assert(M == 1 || N == 1, "Dot product is only defined for vectors");
-    T sum = T{0};
-    for (std::size_t i = 0; i < M * N; ++i) {
+    T sum = data_[0] * other[0];
+    for (std::size_t i = 1; i < M * N; ++i) {
       sum += data_[i] * other[i];
     }
     return sum;
+  }
+
+  // `v` crossed with each column: v^ * this, where v^ is v's skew matrix, for
+  // two thirds of the product's multiplies.
+  //
+  // v: the left-hand vector.
+  // Returns: the 3 x N matrix whose column j is v x column j.
+  // Example: auto lever = force_map.CrossColumns(offset.AsMatrix());
+  constexpr Matrix CrossColumns(const Matrix<T, 3, 1>& v) const {
+    static_assert(M == 3, "CrossColumns is only defined for 3-row matrices");
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t j = 0; j < N; ++j) {
+      const T x = (*this)(0, j);
+      const T y = (*this)(1, j);
+      const T z = (*this)(2, j);
+      result(0, j) = v[1] * z - v[2] * y;
+      result(1, j) = v[2] * x - v[0] * z;
+      result(2, j) = v[0] * y - v[1] * x;
+    }
+    return result;
+  }
+  // `v` crossed with each row: this * (v^)^T, where v^ is v's skew matrix, for
+  // two thirds of the product's multiplies.
+  //
+  // v: the left-hand vector.
+  // Returns: the M x 3 matrix whose row i is v x row i.
+  // Example: auto lever = force_map.CrossRows(offset.AsMatrix());
+  constexpr Matrix CrossRows(const Matrix<T, 3, 1>& v) const {
+    static_assert(N == 3, "CrossRows is only defined for 3-column matrices");
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t i = 0; i < M; ++i) {
+      const T x = (*this)(i, 0);
+      const T y = (*this)(i, 1);
+      const T z = (*this)(i, 2);
+      result(i, 0) = v[1] * z - v[2] * y;
+      result(i, 1) = v[2] * x - v[0] * z;
+      result(i, 2) = v[0] * y - v[1] * x;
+    }
+    return result;
   }
 
   // Inverts a 2x2 matrix in place, by its adjugate.
@@ -709,8 +768,11 @@ class Matrix {
         "only defined for spatial-inertia-like matrices"
     );
 
+    // Each product the blocks share is worked out once: six 3x3 products.
     Matrix<T, 3, 3> p_inv = p.Inverse();
-    Matrix<T, 3, 3> sigma = s - r * p_inv * q;
+    Matrix<T, 3, 3> p_inv_q = p_inv * q;
+    Matrix<T, 3, 3> r_p_inv = r * p_inv;
+    Matrix<T, 3, 3> sigma = s - r_p_inv * q;
 
     assert(
         util::AllTrue(IsNonSingularDeterminant(sigma.Determinant())) &&
@@ -719,15 +781,13 @@ class Matrix {
     );
 
     Matrix<T, 3, 3> sigma_inv = sigma.Inverse();
-    Matrix<T, 3, 3> top_left = p_inv + p_inv * q * sigma_inv * r * p_inv;
-    Matrix<T, 3, 3> top_right = -p_inv * q * sigma_inv;
-    Matrix<T, 3, 3> bottom_left = -sigma_inv * r * p_inv;
-    Matrix<T, 3, 3> bottom_right = sigma_inv;
+    // P^-1 Q sigma^-1, the top-right block negated.
+    Matrix<T, 3, 3> p_inv_q_sigma_inv = p_inv_q * sigma_inv;
 
-    SetSubmatrix(0, 0, top_left);
-    SetSubmatrix(0, 3, top_right);
-    SetSubmatrix(3, 0, bottom_left);
-    SetSubmatrix(3, 3, bottom_right);
+    SetSubmatrix(0, 0, p_inv + p_inv_q_sigma_inv * r_p_inv);
+    SetSubmatrix(0, 3, -p_inv_q_sigma_inv);
+    SetSubmatrix(3, 0, -(sigma_inv * r_p_inv));
+    SetSubmatrix(3, 3, sigma_inv);
 
     return *this;
   }
@@ -740,7 +800,7 @@ class Matrix {
   // Example: s.ApplyMaskRowsInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M)
-  constexpr Matrix& ApplyMaskRowsInPlace(MaskT m) {
+  constexpr Matrix& ApplyMaskRowsInPlace(const MaskT& m) {
     for (std::size_t i = 0; i < M; ++i) {
       for (std::size_t j = 0; j < N; ++j) {
         (*this)(i, j) = util::Select(m[i], (*this)(i, j), T{0});
@@ -756,7 +816,7 @@ class Matrix {
   // Example: auto masked = s.ApplyMaskRows(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M)
-  constexpr Matrix ApplyMaskRows(MaskT m) const {
+  constexpr Matrix ApplyMaskRows(const MaskT& m) const {
     Matrix result = *this;
     return result.ApplyMaskRowsInPlace(m);
   }
@@ -768,7 +828,7 @@ class Matrix {
   // Example: s.ApplyMaskColsInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == N)
-  constexpr Matrix& ApplyMaskColsInPlace(MaskT m) {
+  constexpr Matrix& ApplyMaskColsInPlace(const MaskT& m) {
     for (std::size_t j = 0; j < N; ++j) {
       for (std::size_t i = 0; i < M; ++i) {
         (*this)(i, j) = util::Select(m[j], (*this)(i, j), T{0});
@@ -784,7 +844,7 @@ class Matrix {
   // Example: auto masked = s.ApplyMaskCols(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == N)
-  constexpr Matrix ApplyMaskCols(MaskT m) const {
+  constexpr Matrix ApplyMaskCols(const MaskT& m) const {
     Matrix result = *this;
     return result.ApplyMaskColsInPlace(m);
   }
@@ -800,7 +860,7 @@ class Matrix {
   // Example: d.MaskedInverseInPlace(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M && M == N)
-  constexpr Matrix& MaskedInverseInPlace(MaskT m) {
+  constexpr Matrix& MaskedInverseInPlace(const MaskT& m) {
     // Substitute the identity on the diagonal for inactive rows/columns
     // rather than zeroing them outright, which would leave the matrix
     // singular and unable to be inverted.
@@ -825,7 +885,7 @@ class Matrix {
   // Example: auto d_inv = d.MaskedInverse(active);
   template <MaskLike MaskT>
     requires(MaskT::Size() == M && M == N)
-  constexpr Matrix MaskedInverse(MaskT m) const {
+  constexpr Matrix MaskedInverse(const MaskT& m) const {
     Matrix result = *this;
     return result.MaskedInverseInPlace(m);
   }
@@ -853,6 +913,40 @@ class Matrix {
   }
 
  private:
+  // The product lhs * rhs. Row i is the sum over k of lhs(i, k) times row k
+  // of rhs, in N separate accumulators: each multiply-add depends only on its
+  // own column's previous one, so they overlap instead of waiting on one
+  // running sum.
+  //
+  // K: the columns of lhs, and the rows of rhs.
+  // Lhs: a Matrix or MatrixBlock.
+  // lhs: the left-hand side, M x K.
+  // rhs: the right-hand side.
+  // Returns: lhs * rhs.
+  // Example: return Matrix<T, M, P>::Product(*this, other);
+  template <std::size_t K, typename Lhs>
+    requires std::regular_invocable<const Lhs&, std::size_t, std::size_t>
+  static constexpr Matrix Product(const Lhs& lhs, const Matrix<T, K, N>& rhs) {
+    Matrix result(detail::Uninitialized{});
+    for (std::size_t i = 0; i < M; ++i) {
+      std::array<T, N> row{};
+      const T first = lhs(i, 0);
+      for (std::size_t j = 0; j < N; ++j) {
+        row[j] = first * rhs(0, j);
+      }
+      for (std::size_t k = 1; k < K; ++k) {
+        const T a = lhs(i, k);
+        for (std::size_t j = 0; j < N; ++j) {
+          row[j] = row[j] + (a * rhs(k, j));
+        }
+      }
+      for (std::size_t j = 0; j < N; ++j) {
+        result(i, j) = row[j];
+      }
+    }
+    return result;
+  }
+
   // Every entry as a tuple, row-major (ToTuple).
   //
   // Is: 0 .. M * N - 1.
@@ -875,7 +969,7 @@ class Matrix {
     return abs(det) >= T{1e-9};
   }
 
-  std::array<T, M * N> data_{};  // every entry, row-major
+  std::array<T, M * N> data_;  // every entry, row-major
 };
 
 // An R x C block of a Matrix, read and written in place: a pointer, the
@@ -935,7 +1029,7 @@ class MatrixBlock {
     );
   }
 
-  // The block times a matrix.
+  // The block times a matrix (Matrix::Product).
   //
   // P: the right-hand side's columns.
   // other: the right-hand side.
@@ -943,17 +1037,7 @@ class MatrixBlock {
   // Example: auto v = m.Block<3, 3>(0, 0) * w;
   template <std::size_t P>
   constexpr Matrix<T, R, P> operator*(const Matrix<T, C, P>& other) const {
-    Matrix<T, R, P> result;
-    for (std::size_t i = 0; i < R; ++i) {
-      for (std::size_t j = 0; j < P; ++j) {
-        T sum = T{0};
-        for (std::size_t k = 0; k < C; ++k) {
-          sum += (*this)(i, k) * other(k, j);
-        }
-        result(i, j) = sum;
-      }
-    }
-    return result;
+    return Matrix<T, R, P>::Product(*this, other);
   }
 
   // Overwrites the block's entries with `rhs`'s.
