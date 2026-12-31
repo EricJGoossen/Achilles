@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "domain/math/matrix.hpp"
 #include "domain/math/quaternion.hpp"
 #include "domain/math/vector3.hpp"
 #include "dual.hpp"
@@ -168,20 +169,36 @@ class Transform {
   }
 
   // A 6x6 spatial operator carried into this transform's destination frame:
-  // X m X^T.
+  // X m X^T, X = [R, t^ R; 0, R]. Worked block by block, with
+  // m = [A, B; C, D]:
+  //
+  //   X m X^T = [P R^T + (Q R^T) t^T,  Q R^T;
+  //              (R C) R^T + (R D R^T) t^T,  R D R^T],
+  //   P = R A + t^ (R C),  Q = R B + t^ (R D),
+  //
+  // eight 3x3 products and four cross-product passes, not two 6x6 products.
   //
   // m: the operator, in the source frame.
   // Returns: it in the destination frame.
   // Example: auto i_world = world_from_body.Apply(i_body);
   constexpr math::Matrix6x6<T> Apply(const math::Matrix6x6<T>& m) const {
-    math::Matrix3x3<T> r = rotation_.ToRotationMatrix();
-    math::Matrix3x3<T> t = translation_.Skew();
-    math::Matrix6x6<T> x;
-    x.SetSubmatrix(0, 0, r);
-    x.SetSubmatrix(0, 3, t * r);
-    x.SetSubmatrix(3, 0, math::Matrix3x3<T>::Zero());
-    x.SetSubmatrix(3, 3, r);
-    return x * m * x.Transpose();
+    const math::Matrix3x3<T> r = rotation_.ToRotationMatrix();
+    const math::Matrix3x3<T> r_t = r.Transpose();
+    const math::Matrix<T, 3, 1>& t = translation_.AsMatrix();
+    const math::Matrix3x3<T> rc = r * m.template Submatrix<3, 3>(3, 0);
+    const math::Matrix3x3<T> rd = r * m.template Submatrix<3, 3>(3, 3);
+    const math::Matrix3x3<T> p =
+        r * m.template Submatrix<3, 3>(0, 0) + rc.CrossColumns(t);
+    const math::Matrix3x3<T> q =
+        r * m.template Submatrix<3, 3>(0, 3) + rd.CrossColumns(t);
+    const math::Matrix3x3<T> top_right = q * r_t;
+    const math::Matrix3x3<T> bottom_right = rd * r_t;
+    math::Matrix6x6<T> result;
+    result.SetSubmatrix(0, 0, p * r_t + top_right.CrossRows(t));
+    result.SetSubmatrix(0, 3, top_right);
+    result.SetSubmatrix(3, 0, rc * r_t + bottom_right.CrossRows(t));
+    result.SetSubmatrix(3, 3, bottom_right);
+    return result;
   }
   // A velocity carried into the destination frame.
   //

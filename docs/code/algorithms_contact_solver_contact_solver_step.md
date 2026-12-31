@@ -11,7 +11,9 @@ loops.
 
 - Every stage derives from `SolverStep`, which runs one `engine::op_invoker::Step`
   over the solver's view with both the joint topology and the collision pair
-  topology (`algorithms/row_sets/collision_pairs.hpp`).
+  topology (`algorithms/row_sets/collision_pairs.hpp`), and a gate on
+  `kContactActive`: the pair passes (`PairBatched`) visit only lane groups
+  with a contact this tick.
 - Reads ABA's factors and body state, the narrow phase's contacts and the
   joint limit rows through shared slots.
 - `Solve` is part of the `SemiImplicitEuler` tick list; `InvWeightStep` is
@@ -26,12 +28,17 @@ loops.
 - `kContactSolverIterations` and `kLineSearchIterations` set how many times
   the iteration lists repeat.
 - `InvWeightStep` needs ABA to have run at the initial pose first.
+- Gating the pair passes changes no result: a row without a contact has
+  `D = 0` and a zero residual (`SetupRowsOp`), so it adds nothing to a sum,
+  and every pass that reads per-pair rows is gated the same way.
 
 ## Pitfalls
 
 - Each extra iteration adds a full direction, line search and update to
   every tick.
 - Contact only exists in integrators whose tick list includes `Solve`.
+- A new pair op must keep the gating invariant: zero contribution from a row
+  without a contact, and per-pair outputs read only by gated passes.
 
 ## When changing it
 
