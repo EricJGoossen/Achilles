@@ -43,3 +43,22 @@ TEST(ParentSource, InitRowIsTheRootsParent) {
   EXPECT_EQ((ParentSource::InitRow<1>(parents)), 8U);
   EXPECT_EQ((ParentSource::InitRow<4>(parents)), 2U);
 }
+
+// Copies attached to a single-copy joint share its one row, which their lanes
+// read splatted and sum into: only the real lanes, never the padding one.
+TEST(ParentSource, CopiesOfOneParentShareItsRow) {
+  const std::array<std::size_t, 8> parents = {8, 9, 10, 11, 9, 9, 9, 0};
+  const JointTopology topology(parents, 4);
+  EXPECT_FALSE((ParentSource::SharesParent<4>(topology, 0)));
+  ASSERT_TRUE((ParentSource::SharesParent<4>(topology, 1)));
+  const auto shared = ParentSource::SharedParent<4>(topology, 1);
+  EXPECT_EQ(shared.row, 9U);
+  EXPECT_EQ(shared.lanes, 0b0111U);
+}
+
+// One row at a time there is nothing to share.
+TEST(ParentSource, UnbatchedNeverSharesAParent) {
+  const std::array<std::size_t, 8> parents = {8, 8, 8, 8, 0, 0, 0, 0};
+  const JointTopology topology(parents, 4);
+  EXPECT_FALSE((ParentSource::SharesParent<1>(topology, 4)));
+}

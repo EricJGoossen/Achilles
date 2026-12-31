@@ -21,9 +21,10 @@
 #include "policy/ordering/list_ordering.hpp"
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
+#include "policy/scan/pair_scan.hpp"
 #include "policy/traversal/base_traversal.hpp"
+#include "policy/traversal/gated_pair_traversal.hpp"
 #include "policy/traversal/global_traversal.hpp"
-#include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
 #include "util/tmp.hpp"
 
@@ -38,16 +39,20 @@ using BackwardBatched = policy::traversal::
 // Every row, forward, kLanes at a time.
 using LinearBatched = policy::traversal::
     LinearTraversal<policy::traversal::Direction::kForward, kLanes>;
-// Every lane group of pairs, forward.
+// Every lane group of pairs with a contact this tick (kContactActive). Skipping
+// the rest changes nothing: a row with no contact has D = 0 and a zero residual
+// (SetupRowsOp), so it adds nothing to a sum, and a skipped group's per-pair
+// values are read only by these passes, which skip it too.
 using PairBatched = policy::traversal::
-    PairTraversal<policy::traversal::Direction::kForward, kLanes>;
+    GatedPairTraversal<policy::traversal::Direction::kForward, kLanes>;
 // Once, over the solver's sim-wide scalars.
 using Global = policy::traversal::GlobalTraversal;
 
 // Every solver Step: one op_invoker::Step over the ContactSolverView, the
 // TopologicalOrdering topology (body passes) and CollisionPairs' (pair
-// passes), running whatever Ops Derived::MakeOps returns. How often each
-// stage runs is the tick's list (step_lists.hpp), never a loop in here.
+// passes, gated on kContactActive), running whatever Ops Derived::MakeOps
+// returns. How often each stage runs is the tick's list (step_lists.hpp), never
+// a loop in here.
 // Example: struct FinishStep : SolverStep<FinishStep> { /* MakeOps */ };
 template <typename Derived>
 struct SolverStep {
@@ -70,7 +75,11 @@ struct SolverStep {
     const domain::topology::PairTopology& pairs =
         sim_state.template TopologyFor<row_sets::CollisionPairs>();
     engine::op_invoker::Step(
-        Derived::MakeOps(sim_config, dt), view, topology, pairs
+        Derived::MakeOps(sim_config, dt),
+        view,
+        topology,
+        pairs,
+        policy::scan::MakePairGate<ContactSolverField::kContactActive>(view)
     );
   }
 };

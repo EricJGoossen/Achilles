@@ -16,6 +16,7 @@
 #include "engine/spec/view_contract.hpp"
 #include "engine/view/view_factory.hpp"
 #include "policy/layout/base_layout.hpp"
+#include "policy/layout/blocked_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 #include "policy/ordering/base_ordering.hpp"
@@ -52,7 +53,7 @@ struct EulerFieldTraits<EulerField::kJointSubspace> {
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
-  using Layout = policy::layout::PlanarLayout;
+  using Layout = policy::layout::BlockedLayout;
   static constexpr std::string_view kName = "joint_subspace";
 };
 

@@ -249,6 +249,38 @@ class SimContext {
     }(StepList{});
   }
 
+  // Runs StepList while A's field Flag is nonzero, at most MaxRepeats times,
+  // for iterative solvers that stop once converged. The flag is read before
+  // each run, never inside a pass, so passes stay branch-free. StepList writes
+  // the next run's flag.
+  //
+  // StepList: a util::TypeList of StepLike types.
+  // A: the hosted Algorithm that owns Flag.
+  // Flag: a policy::indexing::GlobalIndexing field, one value for the sim.
+  // MaxRepeats: the most times StepList runs.
+  // Config: the whole-sim config type (interface::SimConfig).
+  // DtT: the timestep's type.
+  // dt: the tick's length, in s.
+  // config: the sim's config.
+  // Example: context.StepWhile<Iteration, Solver, kContinue, 20>(dt, config);
+  template <
+      typename StepList,
+      engine::AlgorithmLike A,
+      typename A::Enum Flag,
+      std::size_t MaxRepeats,
+      typename Config,
+      std::floating_point DtT>
+  void StepWhile(DtT dt, const Config& config) const {
+    const auto view = ViewFor<A>();
+    using FlagT = typename decltype(view)::template Scalar<Flag>;
+    for (std::size_t i = 0; i < MaxRepeats; ++i) {
+      if (view.template Load<Flag, FlagT>(0).Value() == FlagT{0}) {
+        return;
+      }
+      Step<StepList>(dt, config);
+    }
+  }
+
  private:
   TopologyTupleFor<Algorithms...> topologies_;      // one per ordering
   std::tuple<typename Algorithms::View...> views_;  // one per Algorithm

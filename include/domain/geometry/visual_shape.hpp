@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cassert>
+#include <cmath>
 #include <cstdint>
 
 #include "domain/math/quaternion.hpp"
@@ -21,10 +23,20 @@ enum class VisualShape : std::uint8_t {
   kBox = 0,       // the default
   kSphere = 1,    // radius extents.x
   kCylinder = 2,  // along its own y, radius x, half-length y
+  kMesh = 3,      // a MeshLibrary mesh, scaled by its extents
 };
 
-// The shape a `visual_shape` code names, rounding to the nearest; anything
-// unrecognized is a box.
+// The code of a MeshLibrary mesh: kMesh's own, plus the mesh's index.
+//
+// index: the mesh's index in the library.
+// Returns: the `visual_shape` code.
+// Example: values = {MeshCode(index)};
+inline float MeshCode(std::uint32_t index) {
+  return static_cast<float>(VisualShape::kMesh) + static_cast<float>(index);
+}
+
+// The shape a `visual_shape` code names, rounding to the nearest: every code
+// from kMesh up is a mesh, and anything unrecognized is a box.
 //
 // code: the .arow code, as the field stores it.
 // Returns: the shape.
@@ -36,7 +48,24 @@ inline VisualShape ShapeOf(float code) {
   if (code > 1.5F && code < 2.5F) {
     return VisualShape::kCylinder;
   }
+  if (code > 2.5F) {
+    return VisualShape::kMesh;
+  }
   return VisualShape::kBox;
+}
+
+// Which MeshLibrary mesh a code names.
+//
+// code: the .arow code, as the field stores it.
+// Returns: the mesh's index in the library.
+// Requires: ShapeOf(code) is kMesh.
+// Example: std::uint32_t index = MeshIndexOf(reading.shape);
+inline std::uint32_t MeshIndexOf(float code) {
+  assert(
+      ShapeOf(code) == VisualShape::kMesh && "MeshIndexOf: not a mesh's code."
+  );
+  return static_cast<std::uint32_t>(std::lround(code)) -
+         static_cast<std::uint32_t>(VisualShape::kMesh);
 }
 
 // A `visual_pose` as a transform: an unset (all-zero) rotation reads as

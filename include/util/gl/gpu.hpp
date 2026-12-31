@@ -36,19 +36,27 @@ namespace achilles::util::gl {
 // Example: if (auto why = gl::WhyUnavailable()) { throw ...; }
 std::optional<std::string> WhyUnavailable();
 
+// Lets go of the context if the calling thread holds it, so that whichever
+// thread renders next can take it: only one can hold it at a time.
+//
+// Example: gl::ReleaseContext();  // checked here, stepped on another thread
+void ReleaseContext();
+
 // One mesh to draw. Uploaded on first use and cached by its vertex data's
 // address, so it must stay alive and unchanged for the process.
 // Example: gl::MeshData cube{geometry::UnitCube().vertices, ...};
 struct MeshData {
   std::span<const float> vertices;         // interleaved position(3)/normal(3)
   std::span<const std::uint32_t> indices;  // 3 per triangle
+  // Per vertex, diffuse(3)/emission(3); empty for white, giving no light.
+  std::span<const float> colors;
 };
 
 // One copy of a mesh in the image.
 // Example: gl::Instance{.model = world_from_mesh, .rgb = {1, 0, 0}, .mesh = 0};
 struct Instance {
   std::array<float, 16> model{};  // mesh to world, column-major
-  std::array<float, 3> rgb{};     // its color, each in [0, 1]
+  std::array<float, 3> rgb{};     // its color, times its mesh's own
   std::uint32_t mesh = 0;         // which of Render()'s meshes
 };
 
