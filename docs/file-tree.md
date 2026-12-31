@@ -106,7 +106,7 @@ adding, moving or deleting a file updates this tree in the same commit.
 
 - `sensor.hpp`: the base every sensor kind is written in.
 - `encoder.hpp`, `gyroscope.hpp`, `accelerometer.hpp`, `magnetometer.hpp`,
-  `lidar.hpp`, `camera.hpp`: the modelled sensor kinds.
+  `lidar.hpp`, `camera.hpp`, `limit_switch.hpp`: the modelled sensor kinds.
 - `truth_sensor.hpp`: exact sensors, one per sim quantity.
 
 ### `actuation/`
