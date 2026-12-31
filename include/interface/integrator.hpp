@@ -15,7 +15,6 @@
 #include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/registry.hpp"
 #include "algorithms/sim_types.hpp"
-#include "algorithms/step_lists.hpp"
 #include "interface/sim_config.hpp"
 
 namespace achilles::interface {
@@ -62,22 +61,6 @@ using SolverSteps = std::array<
     static_cast<std::size_t>(algorithms::contact_solver::ContactSolver::kCount
     )>;
 
-// The ticks of an integrator whose list depends on the contact solve, in
-// ContactSolver's order.
-template <template <typename> class ListWith>
-inline constexpr SolverSteps kStepsWith = {
-    &StepIntegrator<ListWith<algorithms::NewtonSolve>>,
-    &StepIntegrator<ListWith<algorithms::CgSolve>>,
-};
-
-// The ticks of an integrator whose list has no contact solve: the same one for
-// every solver.
-template <typename StepList>
-inline constexpr SolverSteps kStepsWithout = {
-    &StepIntegrator<StepList>,
-    &StepIntegrator<StepList>,
-};
-
 // One Integrator's name and ticks. A caller resolves an Integrator and
 // ContactSolver to a step function once (StepFnFor) and calls that per tick,
 // so choosing either costs nothing on the step path.
@@ -88,54 +71,19 @@ struct IntegratorEntry {
   SolverSteps steps;      // its tick, per contact solver
 };
 
-// Every Integrator's entry, indexed by the enum.
-inline constexpr std::
+// Every Integrator's entry, indexed by the enum. Defined in integrator.cpp, the
+// one place every tick list is compiled: a file that only picks or names an
+// integrator doesn't compile them all again.
+extern const std::
     array<IntegratorEntry, static_cast<std::size_t>(Integrator::kCount)>
-        kIntegrators = {{
-            {Integrator::kSemiImplicitEuler,
-             "euler",
-             kStepsWith<algorithms::SemiImplicitEulerWith>},
-            {Integrator::kVelocityVerlet,
-             "verlet",
-             kStepsWithout<algorithms::VelocityVerlet>},
-            {Integrator::kImplicitMidpoint,
-             "midpoint",
-             kStepsWithout<algorithms::ImplicitMidpoint>},
-            {Integrator::kRungeKutta4,
-             "rk4",
-             kStepsWithout<algorithms::RungeKutta4>},
-            {Integrator::kImplicitFast,
-             "implicitfast",
-             kStepsWith<algorithms::ImplicitFastWith>},
-        }};
-
-namespace detail {
-// Whether kIntegrators lists every Integrator in enum order.
-//
-// Returns: true when it does.
-// Example: static_assert(detail::IntegratorsIndexedByEnum());
-consteval bool IntegratorsIndexedByEnum() {
-  for (std::size_t i = 0; i < kIntegrators.size(); ++i) {
-    if (static_cast<std::size_t>(kIntegrators[i].integrator) != i) {
-      return false;
-    }
-  }
-  return true;
-}
-}  // namespace detail
-static_assert(
-    detail::IntegratorsIndexedByEnum(),
-    "kIntegrators must list every Integrator, in enum order"
-);
+        kIntegrators;
 
 // An Integrator's entry.
 //
 // integrator: the integrator.
 // Returns: its entry in kIntegrators.
 // Example: const IntegratorEntry& entry = EntryFor(Integrator::kRungeKutta4);
-constexpr const IntegratorEntry& EntryFor(Integrator integrator) {
-  return kIntegrators[static_cast<std::size_t>(integrator)];
-}
+const IntegratorEntry& EntryFor(Integrator integrator);
 
 // An Integrator's tick, resolved once so the step path holds a plain pointer.
 //
@@ -143,35 +91,24 @@ constexpr const IntegratorEntry& EntryFor(Integrator integrator) {
 // solver: the contact solver its tick runs, if it runs one.
 // Returns: its step function.
 // Example: IntegratorStepFn step = StepFnFor(Integrator::kRungeKutta4);
-constexpr IntegratorStepFn StepFnFor(
+IntegratorStepFn StepFnFor(
     Integrator integrator,
     algorithms::contact_solver::ContactSolver solver =
         algorithms::contact_solver::ContactSolver::kCG
-) {
-  return EntryFor(integrator).steps[static_cast<std::size_t>(solver)];
-}
+);
 
 // An Integrator's name, as config files and logs spell it.
 //
 // integrator: the integrator.
 // Returns: its name, e.g. "rk4".
 // Example: std::cout << NameOf(integrator);
-constexpr std::string_view NameOf(Integrator integrator) {
-  return EntryFor(integrator).name;
-}
+std::string_view NameOf(Integrator integrator);
 
 // The Integrator a name spells.
 //
 // name: one of kIntegrators' names.
 // Returns: the Integrator, or std::nullopt for an unknown name.
 // Example: auto integrator = IntegratorFromName("verlet");
-constexpr std::optional<Integrator> IntegratorFromName(std::string_view name) {
-  for (const IntegratorEntry& entry : kIntegrators) {
-    if (entry.name == name) {
-      return entry.integrator;
-    }
-  }
-  return std::nullopt;
-}
+std::optional<Integrator> IntegratorFromName(std::string_view name);
 
 }  // namespace achilles::interface
