@@ -57,6 +57,9 @@ enum class NarrowPhaseField : uint8_t {
   kCollisionMargin,   // m: contact margin, m
   kBoundsOverlap,     // per lane group of pairs, candidate bits
 
+  // --- Model input ---
+  kCollisionCrown,  // R: side's arc radius, m; 0 for a straight side
+
   // --- Narrow-phase outputs ---
   kContactNormal,    // n: world unit vector, source -> target
   kContactDistance,  // d_k: signed surface distance per slot, m
@@ -112,6 +115,17 @@ struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionMargin> {
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName = "collision_margin";
+};
+// R: above 0, the shape is a barrel (domain/geometry/barrel.hpp): the capsule
+// its z half-extent and radius give, with its side bent to an arc of radius R.
+// The barrel lies inside that capsule, so the broad phase's bound holds it.
+// Example: auto crown = view.Field<NarrowPhaseField::kCollisionCrown>();
+template <>
+struct NarrowPhaseFieldTraits<NarrowPhaseField::kCollisionCrown> {
+  using Assembler = ScalarAssembler<ScalarOperationT>;
+  using Ordering = policy::ordering::TopologicalOrdering;
+  using Layout = policy::layout::PlanarLayout;
+  static constexpr std::string_view kName = "collision_crown";
 };
 // The broad phase's candidate bits, read-only here.
 // Example: auto candidate = view.Field<NarrowPhaseField::kBoundsOverlap>();

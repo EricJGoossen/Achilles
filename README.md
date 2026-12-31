@@ -163,7 +163,7 @@ include/
                  bounds -> filtered candidate-pair bitmask
     narrow_phase/ Collision narrow phase: candidate pairs -> up to 4 contacts
                  per pair (normal, per-slot distance/point/active bit),
-                 MuJoCo/MJX-style
+                 MuJoCo/MJX-style; barrels for omni wheels' rollers
     contact_solver/ MuJoCo's soft-constraint contact solver (primal CG,
                  pyramidal condim 3): contacts -> constrained joint
                  accelerations

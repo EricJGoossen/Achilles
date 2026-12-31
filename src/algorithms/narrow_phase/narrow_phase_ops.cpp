@@ -401,6 +401,32 @@ Manifold FaceManifold(
   };
 }
 
+// A shape as the contact math sees it: its inner box, and its radius.
+struct Swept {
+  Box box;
+  MathematicalT radius{};
+};
+
+// The shape, or, if it is a barrel, the one of its spheres nearest `other`.
+Swept Uncrown(
+    const Swept& shape, const MathematicalT& crown, const Box& other
+) {
+  Barrel barrel(
+      shape.box.Center(),
+      shape.box.Axis(2),
+      shape.box.HalfExtent(2),
+      shape.radius,
+      crown
+  );
+  MathematicalT t = barrel.Nearest(other);
+  Mask crowned = crown > MathematicalT(0);
+  Box sphere(barrel.CenterAt(t), shape.box.Rotation(), Vector3::Zero());
+  return Swept{
+      Box::Select(crowned, sphere, shape.box),
+      util::Select(crowned, barrel.RadiusAt(t), shape.radius)
+  };
+}
+
 }  // namespace
 
 void ComputeSweptBoxContactOp::operator()(
@@ -408,24 +434,38 @@ void ComputeSweptBoxContactOp::operator()(
     const Vector3& h_target,
     const Scalar& r_target,
     const Scalar& m_target,
+    const Scalar& crown_target,
     const Transform& x_source,
     const Vector3& h_source,
     const Scalar& r_source,
     const Scalar& m_source,
+    const Scalar& crown_source,
     const LaneMask& candidate,
     Vector3* normal_out,
     ContactDistances* distance_out,
     ContactPoints* point_out,
     ContactActiveMask* active_out
 ) const {
-  Box target(
-      x_target.Translation(), x_target.Rotation().ToRotationMatrix(), h_target
-  );
-  Box source(
-      x_source.Translation(), x_source.Rotation().ToRotationMatrix(), h_source
-  );
-  MathematicalT r_t = r_target.Value();
-  MathematicalT r_s = r_source.Value();
+  Swept swept_t{
+      Box(x_target.Translation(),
+          x_target.Rotation().ToRotationMatrix(),
+          h_target),
+      r_target.Value()
+  };
+  Swept swept_s{
+      Box(x_source.Translation(),
+          x_source.Rotation().ToRotationMatrix(),
+          h_source),
+      r_source.Value()
+  };
+  // Against another barrel, the source faces the target's whole axis, then
+  // the target faces the sphere that gave.
+  swept_s = Uncrown(swept_s, crown_source.Value(), swept_t.box);
+  swept_t = Uncrown(swept_t, crown_target.Value(), swept_s.box);
+  const Box& target = swept_t.box;
+  const Box& source = swept_s.box;
+  MathematicalT r_t = swept_t.radius;
+  MathematicalT r_s = swept_s.radius;
   MathematicalT margin = m_target.Value() + m_source.Value();
 
   // Three things, for every pair: the inner boxes' exact closest points when
