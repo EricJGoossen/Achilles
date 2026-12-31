@@ -33,7 +33,16 @@ joints:
 - A value is a flat list or nested lists and maps of numbers, flattened in
   order. Its leaves follow the field's assembler order. A transform is
   `translation [x, y, z]`, then `rotation [w, x, y, z]`.
-- Every copy shares the same field values.
+- Every copy shares a joint's field value, unless it's written
+  `{per_copy: [v_0, v_1, ...]}`: then copy `i` gets `v_i`, and the list has
+  exactly `copies` entries of one leaf count. Sibling bodies that differ
+  only in their values, like the rollers around a wheel, can then be one
+  archetype's copies and share SIMD lanes.
+- A joint can give `visual_mesh: part.obj`, next to `fields`, in place of a
+  `visual_shape` field: a Wavefront `.obj` in meters, relative to the `.arow`,
+  with its materials' `Kd` and `Ke` colors. It needs `visual_extents`, its
+  scale. As with a field, every joint of the archetype gives a `visual_mesh`
+  or a `visual_shape`, or none does.
 
 ### Sensor or actuator
 

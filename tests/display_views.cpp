@@ -29,6 +29,7 @@
 #include "domain/sensing/encoder.hpp"
 #include "domain/sensing/gyroscope.hpp"
 #include "domain/sensing/lidar.hpp"
+#include "domain/sensing/limit_switch.hpp"
 #include "domain/spatial/dual.hpp"
 #include "domain/spatial/transform.hpp"
 #include "interface/attachment_handle.hpp"
@@ -48,6 +49,7 @@ using achilles::display::MotorChannel;
 using achilles::display::PoseChannel;
 using achilles::display::ReadingChannels;
 using achilles::display::ReadingView;
+using achilles::display::SwitchChannel;
 using achilles::display::VectorChannel;
 using achilles::domain::sensing::Camera;
 using achilles::domain::sensing::Encoder;
@@ -450,6 +452,17 @@ TEST(ReadingChannels, AnActuatorsEffortAndAMotorsCurrent) {
       motor.labels, (std::vector<std::string>{"effort (N*m)", "current (A)"})
   );
   EXPECT_EQ(motor.values, (std::vector<float>{2, 3}));
+}
+
+// A switch plots 0 or 1, then the position it thresholded.
+TEST(ReadingChannels, ASwitchsPressThenItsPosition) {
+  const auto emitted = EmitOf(achilles::domain::sensing::SwitchReading{
+      .position = 0.4F, .pressed = true
+  });
+  ExpectEmitsEveryChannelInOrder(emitted);
+  EXPECT_EQ(emitted.channels.front(), SwitchChannel::kPressed);
+  EXPECT_EQ(emitted.labels, (std::vector<std::string>{"pressed", "position"}));
+  EXPECT_EQ(emitted.values, (std::vector<float>{1.0F, 0.4F}));
 }
 
 // A view plots every channel unless told which, and none if told none.

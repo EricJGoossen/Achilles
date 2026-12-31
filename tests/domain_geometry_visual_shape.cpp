@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 // Covers domain::geometry::VisualShape: the .arow's shape code read as a
-// shape, and a zero visual pose read as unrotated.
+// shape, a mesh's code, and a zero visual pose read as unrotated.
 #include <gtest/gtest.h>
 
 #include "domain/geometry/visual_shape.hpp"
 #include "domain/spatial/transform.hpp"
 
+using achilles::domain::geometry::MeshCode;
+using achilles::domain::geometry::MeshIndexOf;
 using achilles::domain::geometry::ShapeOf;
 using achilles::domain::geometry::ToVisualPose;
 using achilles::domain::geometry::VisualShape;
@@ -19,7 +21,21 @@ TEST(VisualShapeOf, ReadsEachCodeAndDefaultsToABox) {
   EXPECT_EQ(ShapeOf(0.0F), VisualShape::kBox);
   EXPECT_EQ(ShapeOf(1.0F), VisualShape::kSphere);
   EXPECT_EQ(ShapeOf(2.0F), VisualShape::kCylinder);
-  EXPECT_EQ(ShapeOf(7.0F), VisualShape::kBox);
+  EXPECT_EQ(ShapeOf(-1.0F), VisualShape::kBox);
+}
+
+// Every code from kMesh up is a mesh, and gives back the index it was made
+// from.
+TEST(VisualShapeMeshCode, RoundTripsAMeshIndex) {
+  EXPECT_EQ(ShapeOf(MeshCode(0)), VisualShape::kMesh);
+  EXPECT_EQ(MeshIndexOf(MeshCode(0)), 0U);
+  EXPECT_EQ(ShapeOf(MeshCode(255)), VisualShape::kMesh);
+  EXPECT_EQ(MeshIndexOf(MeshCode(255)), 255U);
+}
+
+// A unit shape has no mesh index.
+TEST(VisualShapeMeshCode, DiesForAUnitShape) {
+  EXPECT_DEATH(MeshIndexOf(2.0F), "not a mesh");
 }
 
 // An all-zero rotation (an absent visual_pose) reads as identity; a real one
