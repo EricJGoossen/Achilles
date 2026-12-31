@@ -131,7 +131,9 @@ joint subspace and activation mask, fixed joint transform, rigid-body
 inertia, position, velocity, torque, and optional `visual_extents` /
 `visual_color` / `visual_shape` (0 box, 1 sphere, 2 cylinder) /
 `visual_pose` (the drawn shape's offset from the joint, like
-`collision_pose`) for the cameras. The demo scene has a comment on every
+`collision_pose`) for the cameras. A joint can name a `visual_mesh`, a
+Wavefront `.obj`, in place of `visual_shape`: `visual_extents` is then its
+scale, and `visual_color` tints it (zero leaves its own colors). The demo scene has a comment on every
 field. The loader is in
 [include/interface/archetype_loader.hpp](include/interface/archetype_loader.hpp).
 

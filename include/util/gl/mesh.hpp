@@ -27,10 +27,14 @@ class SolidMesh {
   //
   // vertices: interleaved position (3) and normal (3) per vertex.
   // indices: 3 per triangle.
-  // Requires: a current GL context.
-  // Example: SolidMesh cube(geometry::UnitCube().vertices, indices);
+  // colors: diffuse (3) and emission (3) per vertex, or empty for white
+  //   that emits nothing.
+  // Requires: a current GL context, and colors for every vertex or none.
+  // Example: SolidMesh cube(geometry::UnitCube().vertices, indices, {});
   SolidMesh(
-      std::span<const float> vertices, std::span<const std::uint32_t> indices
+      std::span<const float> vertices,
+      std::span<const std::uint32_t> indices,
+      std::span<const float> colors
   );
   ~SolidMesh();
 
@@ -51,7 +55,7 @@ class SolidMesh {
 
  private:
   GLuint vao_ = 0;              // its vertex array
-  GLuint vbo_ = 0;              // its vertices
+  GLuint vbo_ = 0;              // its vertices and their colors
   GLuint ebo_ = 0;              // its indices
   GLuint instance_vbo_ = 0;     // its instances, kInstanceFloats each
   GLsizei index_count_ = 0;     // indices to draw
