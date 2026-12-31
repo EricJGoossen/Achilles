@@ -17,7 +17,9 @@ time, so each costs the same as a hand-written loop.
 - Walks a `domain::JointTopology` (`domain/topology/joint_topology.hpp`) or, for a
   linear pass, a bare row count.
 - A gated pair pass takes a `PairGate` (`policy/scan/pair_scan.hpp`,
-  built with `MakePairGate<F>(view)`) after the pair topology.
+  built with `MakePairGate<F>(view)`) after the pair topology. The narrow
+  phase gates on the broad phase's `kBoundsOverlap`, the contact solver on
+  the narrow phase's `kContactActive`.
 
 ## Invariants
 
@@ -42,7 +44,7 @@ time, so each costs the same as a hand-written loop.
   outputs are read only by passes gated on the same field.
 - A gate field is one word per pair lane group (`GroupIndexing`), written
   before the gated passes each tick. A group its writer skips must be cleared
-  first.
+  first (the narrow phase's `ClearContactsOp`).
 
 ## Pitfalls
 
