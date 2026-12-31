@@ -89,9 +89,11 @@
 // interface/attachments.hpp).
 //
 // A field must be given on either every joint of an archetype or none of
-// them (no partial coverage -- see BuildFields below), and every instance
-// of an archetype shares the exact same per-joint field values; `copies`
-// only repeats the shape, it never varies the data.
+// them (no partial coverage -- see BuildFields below). Every copy of an
+// archetype shares a joint's field value, unless the value is written
+// {per_copy: [v_0, v_1, ...]}: then copy i gets v_i. Sibling bodies that
+// differ only in their values (the rollers around a wheel) can so be one
+// archetype's copies, and share SIMD lanes.
 //
 // Every joint is non-static: Ordering has no notion of a static joint.
 
@@ -108,8 +110,9 @@ namespace {
 struct ParsedJoint {
   std::string name;         // unique within its archetype
   std::string parent_name;  // empty => this joint is its archetype's root
-  // Each field's name and flat values.
-  std::vector<std::pair<std::string, std::vector<double>>> fields;
+  // Each field's name and flat values: one list every copy shares, or one per
+  // copy ({per_copy: [...]}).
+  std::vector<std::pair<std::string, std::vector<std::vector<double>>>> fields;
 };
 
 // A sensor or an actuator, as its file declares it: the two are declared the
@@ -252,6 +255,45 @@ std::size_t ParseCopies(const YAML::Node& doc, const ParsedArchetype& parsed) {
   return count;
 }
 
+// A field's values: one list every copy shares, or, for a value written
+// {per_copy: [v_0, v_1, ...]}, one list per copy, in copy order.
+//
+// node: the field's value.
+// parsed: the archetype so far, for its copies and error messages.
+// where: the joint and field, for error messages.
+// Returns: one flat list, or one per copy.
+// Throws: ArchetypeLoadError for a per_copy list without exactly one value per
+//   copy, or a value that isn't numbers.
+// Example: ParseFieldValues(entry.second, parsed, "spin.joint_position")
+std::vector<std::vector<double>> ParseFieldValues(
+    const YAML::Node& node,
+    const ParsedArchetype& parsed,
+    const std::string& where
+) {
+  std::vector<std::vector<double>> result;
+  if (node.IsMap() && node.size() == 1 && node["per_copy"]) {
+    YAML::Node per_copy = node["per_copy"];
+    if (!per_copy.IsSequence() || per_copy.size() != parsed.copies) {
+      Fail(
+          parsed.source_file,
+          "archetype '" + parsed.name + "': '" + where +
+              "' per_copy must list one value for each of its " +
+              std::to_string(parsed.copies) + " copies."
+      );
+    }
+    for (const auto& copy : per_copy) {
+      std::vector<double> values;
+      FlattenNode(copy, parsed.source_file, values);
+      result.push_back(std::move(values));
+    }
+    return result;
+  }
+  std::vector<double> values;
+  FlattenNode(node, parsed.source_file, values);
+  result.push_back(std::move(values));
+  return result;
+}
+
 // Reads an archetype's `attach` target, if it has one.
 //
 // doc: the archetype's document.
@@ -301,10 +343,12 @@ ParsedJoint ParseJoint(
   }
   if (YAML::Node fields = joint_node["fields"]; fields && fields.IsMap()) {
     for (const auto& field_entry : fields) {
-      std::vector<double> values;
-      FlattenNode(field_entry.second, parsed.source_file, values);
+      const auto field_name = field_entry.first.as<std::string>();
       joint.fields.emplace_back(
-          field_entry.first.as<std::string>(), std::move(values)
+          field_name,
+          ParseFieldValues(
+              field_entry.second, parsed, joint.name + "." + field_name
+          )
       );
     }
   }
@@ -608,9 +652,54 @@ std::vector<std::size_t> BuildTreeStructure(const ParsedArchetype& archetype) {
   return parents;
 }
 
-// Every field of an archetype, each joint's values broadcast across its
-// copies. A field must be on every joint or none, with one leaf count, since
-// partial coverage would leave slots with no source.
+// A joint's value lists for one field, checked against the field's leaf count.
+//
+// archetype: the archetype.
+// joint: the joint.
+// field_name: the field.
+// scalars_per_leaf: (in/out) the field's leaf count, or 0 to set it from the
+//   first list.
+// Returns: one list every copy shares, or one per copy.
+// Throws: ArchetypeLoadError if the joint lacks the field, or a list has
+//   another leaf count.
+// Example: JointFieldValues(archetype, joint, "mass", scalars_per_leaf)
+const std::vector<std::vector<double>>& JointFieldValues(
+    const ParsedArchetype& archetype,
+    const ParsedJoint& joint,
+    const std::string& field_name,
+    std::size_t& scalars_per_leaf
+) {
+  auto it = std::find_if(
+      joint.fields.begin(),
+      joint.fields.end(),
+      [&](const auto& entry) { return entry.first == field_name; }
+  );
+  if (it == joint.fields.end()) {
+    Fail(
+        archetype.source_file,
+        "archetype '" + archetype.name + "': field '" + field_name +
+            "' is declared on some joints but not joint '" + joint.name + "'."
+    );
+  }
+  for (const std::vector<double>& copy_values : it->second) {
+    if (scalars_per_leaf == 0) {
+      scalars_per_leaf = copy_values.size();
+    } else if (copy_values.size() != scalars_per_leaf) {
+      Fail(
+          archetype.source_file,
+          "archetype '" + archetype.name + "': field '" + field_name +
+              "' has " + std::to_string(copy_values.size()) +
+              " values on joint '" + joint.name + "' but " +
+              std::to_string(scalars_per_leaf) + " elsewhere."
+      );
+    }
+  }
+  return it->second;
+}
+
+// Every field of an archetype, each joint's values repeated across its copies,
+// or each copy's own. A field must be on every joint or none, with one leaf
+// count, since partial coverage would leave slots with no source.
 //
 // archetype: the archetype.
 // Returns: the fields, in the order first declared.
@@ -634,42 +723,28 @@ std::vector<domain::layout::JointField> BuildFields(
 
   std::vector<domain::layout::JointField> result;
   for (const std::string& field_name : field_order) {
+    // Each joint's value lists for this field: one shared, or one per copy.
+    std::vector<const std::vector<std::vector<double>>*> joint_values;
+    joint_values.reserve(archetype.joints.size());
     std::size_t scalars_per_leaf = 0;
-    std::vector<double> per_instance;  // joint-major, leaf-minor
     for (const ParsedJoint& joint : archetype.joints) {
-      auto it = std::find_if(
-          joint.fields.begin(),
-          joint.fields.end(),
-          [&](const auto& entry) { return entry.first == field_name; }
-      );
-      if (it == joint.fields.end()) {
-        Fail(
-            archetype.source_file,
-            "archetype '" + archetype.name + "': field '" + field_name +
-                "' is declared on some joints but not joint '" + joint.name +
-                "'."
-        );
-      }
-      if (scalars_per_leaf == 0) {
-        scalars_per_leaf = it->second.size();
-      } else if (it->second.size() != scalars_per_leaf) {
-        Fail(
-            archetype.source_file,
-            "archetype '" + archetype.name + "': field '" + field_name +
-                "' has " + std::to_string(it->second.size()) +
-                " values on joint '" + joint.name + "' but " +
-                std::to_string(scalars_per_leaf) + " on an earlier joint."
-        );
-      }
-      per_instance.insert(
-          per_instance.end(), it->second.begin(), it->second.end()
+      joint_values.push_back(
+          &JointFieldValues(archetype, joint, field_name, scalars_per_leaf)
       );
     }
 
+    // Instance-major, then joint, then leaf: a shared list repeats for every
+    // copy, a per_copy list gives copy i its own.
     std::vector<double> values;
-    values.reserve(per_instance.size() * archetype.copies);
+    values.reserve(
+        scalars_per_leaf * archetype.joints.size() * archetype.copies
+    );
     for (std::size_t instance = 0; instance < archetype.copies; ++instance) {
-      values.insert(values.end(), per_instance.begin(), per_instance.end());
+      for (const auto* lists : joint_values) {
+        const std::vector<double>& copy_values =
+            lists->size() == 1 ? lists->front() : (*lists)[instance];
+        values.insert(values.end(), copy_values.begin(), copy_values.end());
+      }
     }
     result.push_back(domain::layout::JointField{
         field_name, scalars_per_leaf, std::move(values)
