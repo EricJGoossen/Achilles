@@ -147,12 +147,13 @@ class BasicCamera : public Sensor<
     // Radians across the image's width; square pixels set the height's.
     float horizontal_fov = std::numbers::pi_v<float> / 2.0F;
     // Pinhole intrinsics, as a calibration gives them (a RealSense's fx, fy,
-    // ppx, ppy). Left unset, they come from horizontal_fov and the image's
-    // center instead.
+    // ppx, ppy), in OpenCV's pixel coordinates: (0, 0) is the center of the
+    // top-left pixel, not its corner. Left unset, they come from
+    // horizontal_fov and the image's center instead.
     float fx = 0.0F;   // px; 0 is unset
     float fy = 0.0F;   // px; 0 is fx, for square pixels
-    float cx = -1.0F;  // px from the image's left; negative is unset
-    float cy = -1.0F;  // px from the image's top; negative is unset
+    float cx = -1.0F;  // px, right of pixel 0's center; negative is unset
+    float cy = -1.0F;  // px, below pixel 0's center; negative is unset
     // What it sees, in meters along the view axis.
     float near = 0.05F;  // m
     float far = 50.0F;   // m
@@ -221,13 +222,14 @@ class BasicCamera : public Sensor<
   const Params& GetParams() const { return params_; }
 
   // The pinhole it renders with, in pixels: what a calibration of it would
-  // report.
+  // report, (0, 0) the center of the top-left pixel. The pixel (col, row) sees
+  // along (1, (cx - col) / fx, (cy - row) / fy) in the camera's own axes.
   // Example: float focal = camera.GetIntrinsics().fx;
   struct Intrinsics {
     float fx = 0.0F;  // focal length across, px
     float fy = 0.0F;  // focal length down, px
-    float cx = 0.0F;  // principal point, px from the image's left
-    float cy = 0.0F;  // principal point, px from the image's top
+    float cx = 0.0F;  // principal point, px right of pixel 0's center
+    float cy = 0.0F;  // principal point, px below pixel 0's center
   };
   // Its pinhole, whether set in pixels or by its field of view.
   //
@@ -239,8 +241,8 @@ class BasicCamera : public Sensor<
     return {
         half_width * FocalX(),
         half_height * FocalY(),
-        half_width * (1.0F + CenterX()),
-        half_height * (1.0F + CenterY())
+        (half_width * (1.0F + CenterX())) - 0.5F,
+        (half_height * (1.0F + CenterY())) - 0.5F
     };
   }
 
@@ -507,19 +509,21 @@ class BasicCamera : public Sensor<
   }
 
   // The principal point's offset right of the image's center, in half image
-  // widths.
+  // widths. cx counts from the first pixel's center, half a pixel in from the
+  // image's edge.
   float CenterX() const {
     return params_.cx < 0.0F
                ? 0.0F
-               : (2.0F * params_.cx / static_cast<float>(params_.width)) - 1.0F;
+               : (2.0F * (params_.cx + 0.5F) / static_cast<float>(params_.width)
+                 ) - 1.0F;
   }
   // The principal point's offset below the image's center, in half image
   // heights.
   float CenterY() const {
-    return params_.cy < 0.0F
-               ? 0.0F
-               : (2.0F * params_.cy / static_cast<float>(params_.height)) -
-                     1.0F;
+    return params_.cy < 0.0F ? 0.0F
+                             : (2.0F * (params_.cy + 0.5F) /
+                                static_cast<float>(params_.height)) -
+                                   1.0F;
   }
 
   // The view (world to GL eye) and perspective projection, column-major.

@@ -320,8 +320,8 @@ TEST_F(BallBalanceSensors, CameraSeesTheBallWhereItIs) {
   const auto frame = camera.Read().value;
   ASSERT_GT(frame.width, 0U);
   const auto& image = camera.State().images[frame.image];
-  double sum_u = 0.0;
-  double sum_v = 0.0;
+  double sum_col = 0.0;
+  double sum_row = 0.0;
   double sum_depth = 0.0;
   std::size_t count = 0;
   for (std::uint32_t row = 0; row < frame.height; ++row) {
@@ -330,8 +330,8 @@ TEST_F(BallBalanceSensors, CameraSeesTheBallWhereItIs) {
       const int red = image.rgb[3 * pixel];
       const int blue = image.rgb[(3 * pixel) + 2];
       if (red - blue > 60 && std::isfinite(image.depth[pixel])) {
-        sum_u += (col + 0.5) / frame.width;
-        sum_v += (row + 0.5) / frame.height;
+        sum_col += col;
+        sum_row += row;
         sum_depth += image.depth[pixel];
         ++count;
       }
@@ -342,19 +342,14 @@ TEST_F(BallBalanceSensors, CameraSeesTheBallWhereItIs) {
   ASSERT_GT(count, 200U);
   EXPECT_LT(count, 20000U);
   const auto n = static_cast<double>(count);
-  const auto u = static_cast<float>(sum_u / n);
-  const auto v = static_cast<float>(sum_v / n);
+  const auto col = static_cast<float>(sum_col / n);
+  const auto row = static_cast<float>(sum_row / n);
   const auto depth = static_cast<float>(sum_depth / n);
-  const float fov = camera.Config().GetParams().horizontal_fov;
-  const float focal_x = 1.0F / std::tan(0.5F * fov);
-  const float focal_y = focal_x * static_cast<float>(frame.width) /
-                        static_cast<float>(frame.height);
+  const Camera::Intrinsics k = camera.Config().GetIntrinsics();
   using Vector3 = achilles::domain::math::Vector3<float>;
-  const Vector3 ray = frame.world_from_camera.Rotation().Rotate(Vector3(
-      depth,
-      (1.0F - (2.0F * u)) * depth / focal_x,
-      (1.0F - (2.0F * v)) * depth / focal_y
-  ));
+  const Vector3 ray = frame.world_from_camera.Rotation().Rotate(
+      Vector3(depth, (k.cx - col) * depth / k.fx, (k.cy - row) * depth / k.fy)
+  );
   const Vector3 seen = frame.world_from_camera.Translation() + ray +
                        (ray.Normalize() * (2.0F / 3.0F * kBallRadius));
 

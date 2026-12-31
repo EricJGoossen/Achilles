@@ -117,8 +117,9 @@ TEST(CameraImagePoint, MapsSensorPointsOntoTheImage) {
 }
 
 // A calibration's intrinsics go in and come back out, a point on the optical
-// axis lands on the principal point, and one 0.1 m right of it at 2 m lands
-// fx * 0.1 / 2 px further.
+// axis lands on the principal point -- counted from the first pixel's center,
+// half a pixel in from the edge ImagePoint counts from -- and one 0.1 m right
+// of it at 2 m lands fx * 0.1 / 2 px further.
 TEST(CameraIntrinsics, SetThePinholeInPixels) {
   SmallCamera::Params params = Small();
   params.fx = 40.0F;
@@ -132,20 +133,21 @@ TEST(CameraIntrinsics, SetThePinholeInPixels) {
   EXPECT_NEAR(k.cx, 30.0F, 1e-4F);
   EXPECT_NEAR(k.cy, 26.0F, 1e-4F);
   const auto center = camera.ImagePoint(Vector3(2.0F, 0.0F, 0.0F));
-  EXPECT_NEAR(center[0] * 64.0F, 30.0F, 1e-4F);
-  EXPECT_NEAR(center[1] * 48.0F, 26.0F, 1e-4F);
+  EXPECT_NEAR(center[0] * 64.0F, 30.5F, 1e-4F);
+  EXPECT_NEAR(center[1] * 48.0F, 26.5F, 1e-4F);
   const auto right = camera.ImagePoint(Vector3(2.0F, -0.1F, 0.0F));
-  EXPECT_NEAR(right[0] * 64.0F, 32.0F, 1e-4F);
+  EXPECT_NEAR(right[0] * 64.0F, 32.5F, 1e-4F);
 }
 
 // Without them the field of view sets the pinhole: 90 degrees across puts the
-// focal length at half the width, square pixels, centered.
+// focal length at half the width, square pixels, centered between the middle
+// two pixels.
 TEST(CameraIntrinsics, ComeFromTheFieldOfViewWhenUnset) {
   const auto k = SmallCamera(AttachmentOptions{}, Small()).GetIntrinsics();
   EXPECT_NEAR(k.fx, 32.0F, 1e-4F);
   EXPECT_NEAR(k.fy, 32.0F, 1e-4F);
-  EXPECT_NEAR(k.cx, 32.0F, 1e-4F);
-  EXPECT_NEAR(k.cy, 24.0F, 1e-4F);
+  EXPECT_NEAR(k.cx, 31.5F, 1e-4F);
+  EXPECT_NEAR(k.cy, 23.5F, 1e-4F);
 }
 
 // A body with no extents is unseen; a box is one mesh and a cylinder two
