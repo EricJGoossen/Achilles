@@ -27,6 +27,7 @@
 #include "policy/buffering/double_buffering.hpp"
 #include "policy/buffering/single_buffering.hpp"
 #include "policy/layout/base_layout.hpp"
+#include "policy/layout/blocked_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 #include "policy/ordering/base_ordering.hpp"
@@ -86,7 +87,7 @@ struct ABAFieldTraits<ABAField::kJointSubspace> {
   using Assembler = Matrix6x6Assembler<ScalarOperationT>;
   using SharedAs = JointSubspaceSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
-  using Layout = policy::layout::PlanarLayout;
+  using Layout = policy::layout::BlockedLayout;
   static constexpr std::string_view kName = "joint_subspace";
 };
 // Which of the six DOFs the joint has, loaded.
@@ -208,7 +209,7 @@ template <>
 struct ABAFieldTraits<ABAField::kArticulatedInertia> {
   using Assembler = InertiaOperatorAssembler<ScalarOperationT>;
   using Ordering = policy::ordering::TopologicalOrdering;
-  using Layout = policy::layout::PlanarLayout;
+  using Layout = policy::layout::BlockedLayout;
 };
 // p, private scratch.
 // Example: auto p = view.Field<ABAField::kArticulatedBiasForce>();
@@ -225,7 +226,7 @@ struct ABAFieldTraits<ABAField::kUTerm> {
   using Assembler = InertiaOperatorAssembler<ScalarOperationT>;
   using SharedAs = UTermSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
-  using Layout = policy::layout::PlanarLayout;
+  using Layout = policy::layout::BlockedLayout;
 };
 // D^-1, scratch shared with the contact solver.
 // Example: auto D_inv = view.Field<ABAField::kDInvTerm>();
@@ -234,7 +235,7 @@ struct ABAFieldTraits<ABAField::kDInvTerm> {
   using Assembler = InvertedInertiaOperatorAssembler<ScalarOperationT>;
   using SharedAs = DInvTermSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
-  using Layout = policy::layout::PlanarLayout;
+  using Layout = policy::layout::BlockedLayout;
 };
 // u, private scratch.
 // Example: auto u = view.Field<ABAField::kJointBiasForce>();
