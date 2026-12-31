@@ -468,11 +468,11 @@ TEST(InverseInertiaOps, InvertApplyInertiaForAHingeOnAFixedBase) {
 
   Force u;
   Force p_parent = Force::Zero();
-  InverseInertiaBackwardOp{
+  InverseInertiaBackwardOp<>{
   }(s, Transform::Identity(), f.u, f.d_inv, m_x, Force::Zero(), &u, &p_parent);
   Acceleration m_inv_m_x;
   Acceleration a_out;
-  InverseInertiaForwardOp{
+  InverseInertiaForwardOp<>{
   }(s,
     Transform::Identity(),
     f.u,
@@ -495,7 +495,7 @@ TEST(InverseInertiaOps, BackwardSubtractsChildBiasAndAccumulatesIntoParent) {
   Force p_parent(V(0.0F, 0.0F, 100.0F), Vector3::Zero());
 
   Force u;
-  InverseInertiaBackwardOp{
+  InverseInertiaBackwardOp<>{
   }(s, Transform::Identity(), f.u, f.d_inv, grad, p, &u, &p_parent);
 
   // u_0 = 5 - p_z = 3; U D^-1 u = (Izz / Izz) * 3 about z, so the parent
@@ -1262,6 +1262,7 @@ TEST(ConjugacyTermsOp, AddsTheHagerZhangDotProducts) {
   Scalar d_grad(B(0.0F));
   Scalar d_d(B(0.0F));
   Scalar grad_grad(B(1.0F));
+  Scalar g_mg(B(0.0F));
 
   ConjugacyTermsOp{
   }(d,
@@ -1274,7 +1275,8 @@ TEST(ConjugacyTermsOp, AddsTheHagerZhangDotProducts) {
     &y_mgrad,
     &d_grad,
     &d_d,
-    &grad_grad);
+    &grad_grad,
+    &g_mg);
 
   // y = (2, 0), My = (0, 1)
   EXPECT_NEAR(d_y.Value().get(0), 2.0, kTolerance);
@@ -1283,6 +1285,7 @@ TEST(ConjugacyTermsOp, AddsTheHagerZhangDotProducts) {
   EXPECT_NEAR(d_grad.Value().get(0), 5.0, kTolerance);
   EXPECT_NEAR(d_d.Value().get(0), 5.0, kTolerance);
   EXPECT_NEAR(grad_grad.Value().get(0), 1.0 + 10.0, kTolerance);
+  EXPECT_NEAR(g_mg.Value().get(0), 3.5, kTolerance);
 }
 
 // search = beta search - Mgrad.
@@ -1423,4 +1426,53 @@ TEST(NewtonStepOp, BisectsWhenTheNewtonStepLeavesTheBracket) {
   EXPECT_FLOAT_EQ(high.Value(), 1.0F);
   EXPECT_FLOAT_EQ(low.Value(), 0.0F);
   EXPECT_FLOAT_EQ(alpha.Value(), 0.5F);
+}
+
+// A hinge whose body, contacts, children and limit row each stiffen it: D_H
+// sums them all, and the parent gets what the hinge doesn't carry. A limit row
+// that isn't pushing adds nothing.
+TEST(FactorHessianOp, SumsInertiaStiffnessChildrenAndActiveLimits) {
+  using Operator = InertiaOperator<false>;
+  const Mat6Mask hinge(achilles::util::MaskStorageFor<B>(1));
+  JointCoordinates weight = JointCoordinates::Zero();
+  weight[0] = B(5.0F);
+  for (const float residual : {-1.0F, 1.0F}) {
+    JointCoordinates limit_residual = JointCoordinates::Zero();
+    limit_residual[0] = B(residual);
+    Operator parent = Operator::Zero();
+    Operator u;
+    InertiaOperator<true> d_inv;
+    FactorHessianOp{
+    }(RevoluteZ(),
+      hinge,
+      Transform::Identity(),
+      Inertia::Identity(),
+      Transform::Identity(),
+      Operator::Identity() * B(2.0F),
+      Operator::Identity() * B(3.0F),
+      Operator::Identity() * B(4.0F),
+      weight,
+      limit_residual,
+      &parent,
+      &u,
+      &d_inv);
+
+    // I_H = (1 + 2 + 3 + 4) identity, and the limit's 5 only while active.
+    const double d = residual < 0.0F ? 15.0 : 10.0;
+    EXPECT_NEAR(u.AsMatrix()(2, 0).get(0), 10.0, kTolerance);
+    EXPECT_NEAR(d_inv.AsMatrix()(0, 0).get(0), 1.0 / d, kTolerance);
+    EXPECT_NEAR(parent.AsMatrix()(2, 2).get(0), 10.0 - (100.0 / d), kTolerance);
+    EXPECT_NEAR(parent.AsMatrix()(3, 3).get(0), 10.0, kTolerance);
+  }
+}
+
+// The tolerance is relative to trace(M): half of grad . P grad on either side
+// of tolerance * trace.
+TEST(ConvergedOp, ContinuesWhileTheImprovementIsAboveTheScaledTolerance) {
+  const ConvergedOp op(0.5F);
+  GlobalScalar keep_going;
+  op(G(6.5F), G(6.0F), &keep_going);  // 3.25 > 0.5 * 6
+  EXPECT_FLOAT_EQ(keep_going.Value(), 1.0F);
+  op(G(5.5F), G(6.0F), &keep_going);  // 2.75 < 0.5 * 6
+  EXPECT_FLOAT_EQ(keep_going.Value(), 0.0F);
 }

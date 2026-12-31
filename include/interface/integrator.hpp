@@ -12,6 +12,7 @@
 #include <optional>
 #include <string_view>
 
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/registry.hpp"
 #include "algorithms/sim_types.hpp"
 #include "algorithms/step_lists.hpp"
@@ -55,14 +56,36 @@ void StepIntegrator(
   sim_context.template Step<StepList>(dt, sim_config);
 }
 
-// One Integrator's name and tick. A caller resolves an Integrator to its step
-// function once (StepFnFor) and calls that per tick, so choosing one costs
-// nothing on the step path.
-// Example: IntegratorStepFn step = EntryFor(Integrator::kRungeKutta4).step;
+// One tick per ContactSolver, indexed by it.
+using SolverSteps = std::array<
+    IntegratorStepFn,
+    static_cast<std::size_t>(algorithms::contact_solver::ContactSolver::kCount
+    )>;
+
+// The ticks of an integrator whose list depends on the contact solve, in
+// ContactSolver's order.
+template <template <typename> class ListWith>
+inline constexpr SolverSteps kStepsWith = {
+    &StepIntegrator<ListWith<algorithms::NewtonSolve>>,
+    &StepIntegrator<ListWith<algorithms::CgSolve>>,
+};
+
+// The ticks of an integrator whose list has no contact solve: the same one for
+// every solver.
+template <typename StepList>
+inline constexpr SolverSteps kStepsWithout = {
+    &StepIntegrator<StepList>,
+    &StepIntegrator<StepList>,
+};
+
+// One Integrator's name and ticks. A caller resolves an Integrator and
+// ContactSolver to a step function once (StepFnFor) and calls that per tick,
+// so choosing either costs nothing on the step path.
+// Example: std::string_view name = EntryFor(Integrator::kRungeKutta4).name;
 struct IntegratorEntry {
   Integrator integrator;  // which one
   std::string_view name;  // as config files spell it
-  IntegratorStepFn step;  // its tick
+  SolverSteps steps;      // its tick, per contact solver
 };
 
 // Every Integrator's entry, indexed by the enum.
@@ -71,19 +94,19 @@ inline constexpr std::
         kIntegrators = {{
             {Integrator::kSemiImplicitEuler,
              "euler",
-             &StepIntegrator<algorithms::SemiImplicitEuler>},
+             kStepsWith<algorithms::SemiImplicitEulerWith>},
             {Integrator::kVelocityVerlet,
              "verlet",
-             &StepIntegrator<algorithms::VelocityVerlet>},
+             kStepsWithout<algorithms::VelocityVerlet>},
             {Integrator::kImplicitMidpoint,
              "midpoint",
-             &StepIntegrator<algorithms::ImplicitMidpoint>},
+             kStepsWithout<algorithms::ImplicitMidpoint>},
             {Integrator::kRungeKutta4,
              "rk4",
-             &StepIntegrator<algorithms::RungeKutta4>},
+             kStepsWithout<algorithms::RungeKutta4>},
             {Integrator::kImplicitFast,
              "implicitfast",
-             &StepIntegrator<algorithms::ImplicitFast>},
+             kStepsWith<algorithms::ImplicitFastWith>},
         }};
 
 namespace detail {
@@ -117,10 +140,15 @@ constexpr const IntegratorEntry& EntryFor(Integrator integrator) {
 // An Integrator's tick, resolved once so the step path holds a plain pointer.
 //
 // integrator: the integrator.
+// solver: the contact solver its tick runs, if it runs one.
 // Returns: its step function.
 // Example: IntegratorStepFn step = StepFnFor(Integrator::kRungeKutta4);
-constexpr IntegratorStepFn StepFnFor(Integrator integrator) {
-  return EntryFor(integrator).step;
+constexpr IntegratorStepFn StepFnFor(
+    Integrator integrator,
+    algorithms::contact_solver::ContactSolver solver =
+        algorithms::contact_solver::ContactSolver::kCG
+) {
+  return EntryFor(integrator).steps[static_cast<std::size_t>(solver)];
 }
 
 // An Integrator's name, as config files and logs spell it.

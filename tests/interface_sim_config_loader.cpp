@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <string>
 
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/sim_types.hpp"
 #include "interface/sim_config.hpp"
 #include "interface/sim_config_loader.hpp"
@@ -19,6 +20,7 @@ using achilles::algorithms::Quaternion;
 using achilles::algorithms::Transform;
 using achilles::algorithms::Vector3;
 using achilles::algorithms::Velocity;
+using achilles::algorithms::contact_solver::ContactSolver;
 using achilles::interface::LoadSimConfig;
 using achilles::interface::SimConfig;
 using achilles::test_support::TempDir;
@@ -163,4 +165,33 @@ base_velocity:
   );
 
   EXPECT_TRUE(ConfigApprox(config, expected));
+}
+
+// contact_solver's keys: the solver by name and the tolerance.
+TEST(SimConfigLoader, ParsesTheContactSolver) {
+  TempDir dir;
+  std::filesystem::path file = dir.Write("solver.yaml", R"(
+contact_solver:
+  solver: newton
+  tolerance: 1e-5
+)");
+
+  SimConfig config = LoadSimConfig(file);
+
+  EXPECT_EQ(config.contact_solver.solver, ContactSolver::kNewton);
+  EXPECT_FLOAT_EQ(config.contact_solver.tolerance, 1e-5F);
+}
+
+// An unknown solver name keeps the default, CG.
+TEST(SimConfigLoader, UnknownContactSolverKeepsTheDefault) {
+  TempDir dir;
+  std::filesystem::path file =
+      dir.Write("solver.yaml", "contact_solver: {solver: pgs}\n");
+
+  SimConfig config = LoadSimConfig(file);
+
+  EXPECT_EQ(config.contact_solver.solver, ContactSolver::kCG);
+  EXPECT_FLOAT_EQ(
+      config.contact_solver.tolerance, SimConfig{}.contact_solver.tolerance
+  );
 }

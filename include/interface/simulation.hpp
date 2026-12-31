@@ -86,17 +86,20 @@ class Simulation {
   // integrator: the integrator.
   // Example: sim.SetIntegrator(Integrator::kRungeKutta4);
   void SetIntegrator(Integrator integrator) {
-    integrator_step_ = StepFnFor(integrator);
+    integrator_ = integrator;
+    integrator_step_ = StepFnFor(integrator_, config_.contact_solver.solver);
   }
 
-  // Loads the sim config at `path`. Never fails: a missing or unreadable file,
-  // or a malformed setting, falls back to its default with a warning
+  // Loads the sim config at `path`, and resolves the tick again for the
+  // contact solver it names. Never fails: a missing or unreadable file, or a
+  // malformed setting, falls back to its default with a warning
   // (LoadSimConfig).
   //
   // path: the sim_config.yaml file.
   // Example: sim.LoadConfigFile("examples/maze/sim_config.yaml");
   void LoadConfigFile(const std::string& path) {
     config_ = LoadSimConfig(path);
+    SetIntegrator(integrator_);
   }
 
   // Loads the scene at `path` and every file it includes, replacing any scene
@@ -441,7 +444,9 @@ class Simulation {
   std::optional<Allocator::State> state_;       // the built sim, after Init()
   domain::archetype::ArchetypeSet archetypes_;  // the loaded scene
   std::uint64_t seed_ = 0;                      // the last Init()'s seed
-  // The selected integrator's tick.
+  // The selected integrator.
+  Integrator integrator_ = Integrator::kSemiImplicitEuler;
+  // Its tick, for the config's contact solver.
   IntegratorStepFn integrator_step_ = StepFnFor(Integrator::kSemiImplicitEuler);
 };
 

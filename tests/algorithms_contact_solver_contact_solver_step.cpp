@@ -746,3 +746,89 @@ TEST(Solve, WarmstartedResolveLandsOnTheSameAnswer) {
 
   EXPECT_NEAR(Qdd(sim, 0) / first, 1.0F, 1e-4F);
 }
+
+// The Setup list's trace(M), what the tolerance is relative to: the coaxial
+// hinges' M = [[5, 1], [1, 1]], so trace(M) = 6 -- the axle's diagonal
+// includes the wheel's inertia, through the real composite-inertia pass.
+TEST(InvWeightStep, InertiaTraceIsTheMassMatrixs) {
+  TempDir dir;
+  RegisteredSim sim = MakeCoaxialHinges(dir);
+  RunSteps<SetupList>(sim, SimConfig{}, 0.0F);
+
+  auto view = sim.ViewFor<ContactSolverAlgorithm>();
+  EXPECT_NEAR(
+      (view.Load<ContactSolverField::kInertiaTrace, F>(0).Value()), 6.0F, 1e-5F
+  );
+}
+
+namespace {
+
+// Forward, with `Solve` as its contact solve.
+template <typename Solve>
+using ForwardWith =
+    achilles::util::ConcatT<TypeList<aba::ABAStep>, Collision, Solve>;
+
+// The ball's qdd after one forward with `Solve`, from a fresh sim.
+template <typename Solve>
+F BallQddWith(const SimConfig& config) {
+  TempDir dir;
+  RegisteredSim sim = MakeBallOnGround(dir, 0.09F);
+  RunSteps<SetupList>(sim, config, 0.0F);
+  RunSteps<ForwardWith<Solve>>(sim, config);
+  return Qdd(sim, 2);
+}
+
+}  // namespace
+
+// Newton and CG minimize the same cost, so converged they agree.
+TEST(Solve, NewtonAndCgLandOnTheSameAnswer) {
+  SimConfig config = DownwardGravity();
+
+  F newton = BallQddWith<NewtonSolve>(config);
+  F cg = BallQddWith<CgSolve>(config);
+
+  EXPECT_NEAR(newton / cg, 1.0F, 1e-4F);
+}
+
+// Against the ground, H is exact, so Newton's first step after factoring
+// lands on the minimum: the solve stops there, with the flag clear, after
+// at most one iteration past the warmstart.
+TEST(Solve, NewtonConvergesAndClearsTheFlag) {
+  TempDir dir;
+  RegisteredSim sim = MakeBallOnGround(dir, 0.09F);
+  SimConfig config = DownwardGravity();
+  RunSteps<SetupList>(sim, config, 0.0F);
+
+  using OneIteration = achilles::util::ConcatT<
+      TypeList<aba::ABAStep>,
+      Collision,
+      TypeList<contact_solver::SetupStep, contact_solver::NewtonFactorStep>,
+      ContactSolverIteration<contact_solver::NewtonUpdateStep>,
+      TypeList<contact_solver::FinishStep>>;
+  RunSteps<OneIteration>(sim, config);
+  F one = Qdd(sim, 2);
+  RunSteps<ForwardWith<NewtonSolve>>(sim, config);
+
+  EXPECT_NEAR(Qdd(sim, 2) / one, 1.0F, 1e-4F);
+  EXPECT_EQ(
+      (sim.ViewFor<ContactSolverAlgorithm>()
+           .Load<ContactSolverField::kContinue, F>(0)
+           .Value()),
+      0.0F
+  );
+}
+
+// A tolerance no step can meet runs every iteration and still lands on the
+// same answer; one any step meets stops after the first iteration, which
+// always runs -- against the ground, already the answer.
+TEST(Solve, ToleranceOnlyChangesWhenTheSolveStops) {
+  SimConfig strict = DownwardGravity();
+  strict.contact_solver.tolerance = 0.0F;
+  SimConfig loose = DownwardGravity();
+  loose.contact_solver.tolerance = 1e30F;
+
+  F strict_qdd = BallQddWith<NewtonSolve>(strict);
+  F loose_qdd = BallQddWith<NewtonSolve>(loose);
+
+  EXPECT_NEAR(strict_qdd / loose_qdd, 1.0F, 1e-3F);
+}

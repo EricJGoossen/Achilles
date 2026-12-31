@@ -83,6 +83,84 @@ static_assert(engine::spec::
                   OpFitsViewLike<ComputeInverseInertiaOp, ContactSolverView>);
 static_assert(engine::spec::OpHasInit<ComputeInverseInertiaOp>);
 
+// trace(M), the scale MuJoCo's tolerance is relative to (meaninertia, from
+// mj_setConst): M's diagonal block for joint i is S^T I_c S, I_c the
+// composite inertia of i's subtree. This seeds I_c = I on every row and
+// zeroes the trace the CompositeInertiaOp pass after it sums into.
+// Example: Ops<OpWalk<SeedCompositeInertiaOp, LinearBatched>>{{}}
+struct SeedCompositeInertiaOp : SolverOp {
+  static constexpr std::array<ArgData, 0> kInitInputs = {};
+  static constexpr std::array<ArgData, 1> kInitOutputs = {
+      ArgData{FieldEnum::kInertiaTrace, ArgIndex::kTarget},
+  };
+  // Zeroes the trace.
+  //
+  // trace_out: (out) the sum's starting value.
+  // Example: op.Initialize(&trace);
+  void Initialize(GlobalScalar* trace_out) const {
+    *trace_out = GlobalScalar(0.0F);
+  }
+
+  static constexpr std::array<ArgData, 1> kInputs = {
+      ArgData{FieldEnum::kRigidBodyInertia, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 1> kOutputs = {
+      ArgData{FieldEnum::kCompositeInertia, ArgIndex::kTarget},
+  };
+  // Writes one body's own inertia.
+  // Example: op(I, &I_c);
+  void operator()(const Inertia& I, InertiaOperator<false>* I_c_out) const {
+    *I_c_out = I.AsArticulated();
+  }
+};
+static_assert(engine::spec::OpLike<SeedCompositeInertiaOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<SeedCompositeInertiaOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<SeedCompositeInertiaOp>);
+
+// The composite inertias, backward (CRBA's): I_c of the parent += x_up I_c,
+// and trace(M) += the diagonal of S^T I_c S. A DOF the joint doesn't have
+// has a zero column of S, so it adds nothing.
+// Example: Ops<OpWalk<CompositeInertiaOp, BackwardBatched>>{{}}
+struct CompositeInertiaOp : SolverOp {
+  // The base row is every root's parent: zeroed, so what the roots pass
+  // up into it stays bounded (nothing reads it).
+  static constexpr std::array<ArgData, 0> kInitInputs = {};
+  static constexpr std::array<ArgData, 1> kInitOutputs = {
+      ArgData{FieldEnum::kCompositeInertia, ArgIndex::kTarget},
+  };
+  // Zeroes the base row's inertia.
+  //
+  // base_out: (out) the base row's inertia.
+  // Example: op.Initialize(&base);
+  void Initialize(InertiaOperator<false>* base_out) const {
+    *base_out = InertiaOperator<false>::Zero();
+  }
+
+  static constexpr std::array<ArgData, 3> kInputs = {
+      ArgData{FieldEnum::kJointSubspace, ArgIndex::kTarget},
+      ArgData{FieldEnum::kParentToBodyTransform, ArgIndex::kTarget},
+      ArgData{FieldEnum::kCompositeInertia, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 2> kOutputs = {
+      ArgData{FieldEnum::kInertiaTrace, ArgIndex::kTarget},
+      ArgData{FieldEnum::kCompositeInertia, ArgIndex::kParent},
+  };
+  // Adds one body's share of trace(M), and passes its composite inertia up.
+  // Example: op(S, x_up, I_c, &trace, &I_c_parent);
+  void operator()(
+      const MotionSubspace& S,
+      const Transform& x_up,
+      const InertiaOperator<false>& I_c,
+      Scalar* trace_out,
+      InertiaOperator<false>* I_c_parent_out
+  ) const;
+};
+static_assert(engine::spec::OpLike<CompositeInertiaOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<CompositeInertiaOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<CompositeInertiaOp>);
+
 // ---------------------------------------------------------------------------
 // Mass-matrix operators (zero velocity, no gravity: the base doesn't move)
 // ---------------------------------------------------------------------------
@@ -187,8 +265,12 @@ static_assert(engine::spec::OpHasInit<ApplyInertiaBackwardOp>);
 
 // M^-1 grad, backward half (ABA's PropagateInertiaOp at zero velocity):
 // u = grad - S^T p, and the parent's bias p += x_up (p + U D^-1 u), p
-// starting from zero (StepJointOp clears it).
-// Example: Ops<OpWalk<InverseInertiaBackwardOp, BackwardBatched>>{{}}
+// starting from zero (StepJointOp clears it). Over ABA's factors (kUTerm,
+// kDInvTerm) it's M^-1; over Newton's (kHessianU, kHessianDInv), H^-1.
+// Example: Ops<OpWalk<InverseInertiaBackwardOp<>, BackwardBatched>>{{}}
+template <
+    ContactSolverField UField = ContactSolverField::kUTerm,
+    ContactSolverField DInvField = ContactSolverField::kDInvTerm>
 struct InverseInertiaBackwardOp : SolverOp {
   // The base row is every root's parent: zeroed, so what the roots pass
   // up into it stays bounded (nothing reads it).
@@ -205,8 +287,8 @@ struct InverseInertiaBackwardOp : SolverOp {
   static constexpr std::array<ArgData, 6> kInputs = {
       ArgData{FieldEnum::kJointSubspace, ArgIndex::kTarget},
       ArgData{FieldEnum::kParentToBodyTransform, ArgIndex::kTarget},
-      ArgData{FieldEnum::kUTerm, ArgIndex::kTarget},
-      ArgData{FieldEnum::kDInvTerm, ArgIndex::kTarget},
+      ArgData{UField, ArgIndex::kTarget},
+      ArgData{DInvField, ArgIndex::kTarget},
       ArgData{FieldEnum::kGrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kInverseBiasForce, ArgIndex::kTarget},
   };
@@ -231,14 +313,19 @@ struct InverseInertiaBackwardOp : SolverOp {
     *p_parent_out += x_up.Apply(p + (U.AsMatrix() * D_inv.AsMatrix()) * u);
   }
 };
-static_assert(engine::spec::OpLike<InverseInertiaBackwardOp>);
-static_assert(engine::spec::
-                  OpFitsViewLike<InverseInertiaBackwardOp, ContactSolverView>);
-static_assert(engine::spec::OpHasInit<InverseInertiaBackwardOp>);
+static_assert(engine::spec::OpLike<InverseInertiaBackwardOp<>>);
+static_assert(engine::spec::OpFitsViewLike<
+              InverseInertiaBackwardOp<>,
+              ContactSolverView>);
+static_assert(engine::spec::OpHasInit<InverseInertiaBackwardOp<>>);
 
 // M^-1 grad, forward half (ABA's PropagateAccelerationOp at zero
-// velocity): Mgrad = D^-1 (u - U^T a_pre), a = a_pre + S Mgrad.
-// Example: Ops<OpWalk<InverseInertiaForwardOp, ForwardBatched>>{{}}
+// velocity): Mgrad = D^-1 (u - U^T a_pre), a = a_pre + S Mgrad. Over the same
+// factors as the InverseInertiaBackwardOp before it.
+// Example: Ops<OpWalk<InverseInertiaForwardOp<>, ForwardBatched>>{{}}
+template <
+    ContactSolverField UField = ContactSolverField::kUTerm,
+    ContactSolverField DInvField = ContactSolverField::kDInvTerm>
 struct InverseInertiaForwardOp : SolverOp {
   static constexpr std::array<ArgData, 0> kInitInputs = {};
   static constexpr std::array<ArgData, 1> kInitOutputs = {
@@ -255,8 +342,8 @@ struct InverseInertiaForwardOp : SolverOp {
   static constexpr std::array<ArgData, 6> kInputs = {
       ArgData{FieldEnum::kJointSubspace, ArgIndex::kTarget},
       ArgData{FieldEnum::kParentToBodyTransform, ArgIndex::kTarget},
-      ArgData{FieldEnum::kUTerm, ArgIndex::kTarget},
-      ArgData{FieldEnum::kDInvTerm, ArgIndex::kTarget},
+      ArgData{UField, ArgIndex::kTarget},
+      ArgData{DInvField, ArgIndex::kTarget},
       ArgData{FieldEnum::kInverseJointForce, ArgIndex::kTarget},
       ArgData{FieldEnum::kBodyAcceleration, ArgIndex::kParent},
   };
@@ -282,10 +369,10 @@ struct InverseInertiaForwardOp : SolverOp {
     *a_out = a_pre + S * m_grad;
   }
 };
-static_assert(engine::spec::OpLike<InverseInertiaForwardOp>);
+static_assert(engine::spec::OpLike<InverseInertiaForwardOp<>>);
 static_assert(engine::spec::
-                  OpFitsViewLike<InverseInertiaForwardOp, ContactSolverView>);
-static_assert(engine::spec::OpHasInit<InverseInertiaForwardOp>);
+                  OpFitsViewLike<InverseInertiaForwardOp<>, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<InverseInertiaForwardOp<>>);
 
 // J^T f, backward: each body's own contact wrench (both sides of every
 // pair it's in, summed in world by ContactForceOp) moved into its own
@@ -339,6 +426,139 @@ static_assert(engine::spec::OpLike<ConstraintForceOp>);
 static_assert(engine::spec::
                   OpFitsViewLike<ConstraintForceOp, ContactSolverView>);
 static_assert(engine::spec::OpHasInit<ConstraintForceOp>);
+
+// ---------------------------------------------------------------------------
+// Newton's Hessian, H = M + J^T D J, factored like M
+// ---------------------------------------------------------------------------
+//
+// H is never formed: it's M with each body's own active rows' stiffness
+// K_b = sum D w w^T added to its inertia, and each active limit row's D added
+// to its DOF, so H^-1 y is M^-1 y's tree passes over factors of those
+// inertias. That is exact when every contact is against a body outside the
+// tree, like the ground; between two moving bodies the cross terms are
+// dropped, which keeps H positive definite and the step a descent direction.
+// H is factored once a tick, after the warmstart.
+
+// Zeroes what the factoring sums into: the stiffnesses ContactStiffnessOp adds
+// up, and the inertia FactorHessianOp's children pass up.
+// Example: Ops<OpWalk<ClearHessianOp, LinearBatched>>{{}}
+struct ClearHessianOp : SolverOp {
+  static constexpr std::array<ArgData, 0> kInputs = {};
+  static constexpr std::array<ArgData, 3> kOutputs = {
+      ArgData{FieldEnum::kBodyStiffnessTarget, ArgIndex::kTarget},
+      ArgData{FieldEnum::kBodyStiffnessSource, ArgIndex::kTarget},
+      ArgData{FieldEnum::kHessianInertia, ArgIndex::kTarget},
+  };
+  // Zeroes one body's three sums.
+  // Example: op(&target, &source, &children);
+  void operator()(
+      InertiaOperator<false>* target_out,
+      InertiaOperator<false>* source_out,
+      InertiaOperator<false>* children_out
+  ) const {
+    *target_out = InertiaOperator<false>::Zero();
+    *source_out = InertiaOperator<false>::Zero();
+    *children_out = InertiaOperator<false>::Zero();
+  }
+};
+static_assert(engine::spec::OpLike<ClearHessianOp>);
+static_assert(engine::spec::OpFitsViewLike<ClearHessianOp, ContactSolverView>);
+
+// Each active contact row's D w w^T, added onto both of its pair's bodies
+// (world): w = (p x e, e) is the row's world wrench direction at its point
+// p along edge e, so the row's J on either body is w^T of that body's
+// world motion, and its J^T D J block on that body is D w w^T. A row is
+// active while its residual is negative (mj_constraintUpdate's QUADRATIC
+// state); inactive rows have D = 0 or a non-negative residual and add
+// nothing. The cross terms between the two bodies are dropped.
+// Example: Ops<OpWalk<ContactStiffnessOp, PairBatched>>{{}}
+struct ContactStiffnessOp : SolverOp {
+  static constexpr std::array<ArgData, 4> kInputs = {
+      ArgData{FieldEnum::kRowResidual, ArgIndex::kTarget},
+      ArgData{FieldEnum::kRowWeight, ArgIndex::kTarget},
+      ArgData{FieldEnum::kEdgeDirections, ArgIndex::kTarget},
+      ArgData{FieldEnum::kRowPoint, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 2> kOutputs = {
+      ArgData{FieldEnum::kBodyStiffnessTarget, ArgIndex::kPartner},
+      ArgData{FieldEnum::kBodyStiffnessSource, ArgIndex::kSource},
+  };
+  // Adds one lane group of pairs' stiffness onto both bodies.
+  // Example: op(residual, weight, edges, point, &target, &source);
+  void operator()(
+      const ContactRows& residual,
+      const ContactRows& weight,
+      const EdgeDirections& edges,
+      const math::Matrix<MathematicalT, 3, kSweptBoxContactSlots>& point,
+      InertiaOperator<false>* stiffness_target_out,
+      InertiaOperator<false>* stiffness_source_out
+  ) const;
+};
+static_assert(engine::spec::OpLike<ContactStiffnessOp>);
+static_assert(engine::spec::
+                  OpFitsViewLike<ContactStiffnessOp, ContactSolverView>);
+
+// H's factors, backward (ABA's PropagateInertiaOp at zero velocity, over
+// I_H = I + K_b + what the children passed up, K_b the body's contact
+// stiffness moved from world into its own frame): U_H = I_H S, D_H = S^T U_H
+// plus each active limit row's D on its own DOF (J = side e_k, so
+// J^T D J = D e_k e_k^T), D_H^-1 over the joint's DOFs, and
+// x_up (I_H - U_H D_H^-1 U_H^T) added to the parent's sum.
+// Example: Ops<OpWalk<FactorHessianOp, BackwardBatched>>{{}}
+struct FactorHessianOp : SolverOp {
+  // The base row is every root's parent: zeroed, so what the roots pass
+  // up into it stays bounded (nothing reads it).
+  static constexpr std::array<ArgData, 0> kInitInputs = {};
+  static constexpr std::array<ArgData, 1> kInitOutputs = {
+      ArgData{FieldEnum::kHessianInertia, ArgIndex::kTarget},
+  };
+  // Zeroes the base row's inertia.
+  //
+  // base_out: (out) the base row's inertia.
+  // Example: op.Initialize(&base);
+  void Initialize(InertiaOperator<false>* base_out) const {
+    *base_out = InertiaOperator<false>::Zero();
+  }
+
+  static constexpr std::array<ArgData, 10> kInputs = {
+      ArgData{FieldEnum::kJointSubspace, ArgIndex::kTarget},
+      ArgData{FieldEnum::kJointActivationMask, ArgIndex::kTarget},
+      ArgData{FieldEnum::kParentToBodyTransform, ArgIndex::kTarget},
+      ArgData{FieldEnum::kRigidBodyInertia, ArgIndex::kTarget},
+      ArgData{FieldEnum::kWorldTransform, ArgIndex::kTarget},
+      ArgData{FieldEnum::kBodyStiffnessTarget, ArgIndex::kTarget},
+      ArgData{FieldEnum::kBodyStiffnessSource, ArgIndex::kTarget},
+      ArgData{FieldEnum::kHessianInertia, ArgIndex::kTarget},
+      ArgData{FieldEnum::kLimitWeight, ArgIndex::kTarget},
+      ArgData{FieldEnum::kLimitResidual, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 3> kOutputs = {
+      ArgData{FieldEnum::kHessianInertia, ArgIndex::kParent},
+      ArgData{FieldEnum::kHessianU, ArgIndex::kTarget},
+      ArgData{FieldEnum::kHessianDInv, ArgIndex::kTarget},
+  };
+  // Factors one joint and passes the rest of its I_H up.
+  // Example: op(S, mask, x_up, I, x_world, target, source, children, weight,
+  //             residual, &parent, &U, &D_inv);
+  void operator()(
+      const MotionSubspace& S,
+      const Mat6Mask& mask,
+      const Transform& x_up,
+      const Inertia& I,
+      const Transform& x_world,
+      const InertiaOperator<false>& stiffness_target,
+      const InertiaOperator<false>& stiffness_source,
+      const InertiaOperator<false>& children,
+      const JointCoordinates& limit_weight,
+      const JointCoordinates& limit_residual,
+      InertiaOperator<false>* parent_out,
+      InertiaOperator<false>* U_out,
+      InertiaOperator<true>* D_inv_out
+  ) const;
+};
+static_assert(engine::spec::OpLike<FactorHessianOp>);
+static_assert(engine::spec::OpFitsViewLike<FactorHessianOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<FactorHessianOp>);
 
 // ---------------------------------------------------------------------------
 // Contact rows
@@ -937,17 +1157,19 @@ static_assert(engine::spec::OpFitsViewLike<GaussTermsOp, ContactSolverView>);
 static_assert(engine::spec::OpHasInit<GaussTermsOp>);
 
 // The dot products Hager-Zhang's beta is built from (mj_solPrimal's CG
-// update), d being the search direction about to be replaced.
+// update), d being the search direction about to be replaced, and
+// grad . M^-1 grad for the convergence test.
 // Example: Ops<OpWalk<ConjugacyTermsOp, LinearBatched>>{{}}
 struct ConjugacyTermsOp : SolverOp {
   static constexpr std::array<ArgData, 0> kInitInputs = {};
-  static constexpr std::array<ArgData, 6> kInitOutputs = {
+  static constexpr std::array<ArgData, 7> kInitOutputs = {
       ArgData{FieldEnum::kSearchDotDiff, ArgIndex::kTarget},
       ArgData{FieldEnum::kDiffDotMDiff, ArgIndex::kTarget},
       ArgData{FieldEnum::kDiffDotMgrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kSearchDotGrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kSearchNormSq, ArgIndex::kTarget},
       ArgData{FieldEnum::kGradNormSq, ArgIndex::kTarget},
+      ArgData{FieldEnum::kGradDotMgrad, ArgIndex::kTarget},
   };
   // Zeroes every dot-product sum.
   //
@@ -957,14 +1179,16 @@ struct ConjugacyTermsOp : SolverOp {
   // d_grad_out: (out) d . grad, zeroed.
   // d_d_out: (out) |d|^2, zeroed.
   // grad_grad_out: (out) |grad|^2, zeroed.
-  // Example: op.Initialize(&d_y, &y_my, &y_mgrad, &d_grad, &d_d, &grad_grad);
+  // g_mg_out: (out) grad . Mgrad, zeroed.
+  // Example: op.Initialize(&d_y, &y_my, &y_mgrad, &d_grad, &d_d, &g_g, &g_mg);
   void Initialize(
       GlobalScalar* d_y_out,
       GlobalScalar* y_my_out,
       GlobalScalar* y_mgrad_out,
       GlobalScalar* d_grad_out,
       GlobalScalar* d_d_out,
-      GlobalScalar* grad_grad_out
+      GlobalScalar* grad_grad_out,
+      GlobalScalar* g_mg_out
   ) const {
     *d_y_out = GlobalScalar(0.0F);
     *y_my_out = GlobalScalar(0.0F);
@@ -972,6 +1196,7 @@ struct ConjugacyTermsOp : SolverOp {
     *d_grad_out = GlobalScalar(0.0F);
     *d_d_out = GlobalScalar(0.0F);
     *grad_grad_out = GlobalScalar(0.0F);
+    *g_mg_out = GlobalScalar(0.0F);
   }
 
   static constexpr std::array<ArgData, 5> kInputs = {
@@ -981,15 +1206,16 @@ struct ConjugacyTermsOp : SolverOp {
       ArgData{FieldEnum::kMgrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kMgradPrev, ArgIndex::kTarget},
   };
-  static constexpr std::array<ArgData, 6> kOutputs = {
+  static constexpr std::array<ArgData, 7> kOutputs = {
       ArgData{FieldEnum::kSearchDotDiff, ArgIndex::kTarget},
       ArgData{FieldEnum::kDiffDotMDiff, ArgIndex::kTarget},
       ArgData{FieldEnum::kDiffDotMgrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kSearchDotGrad, ArgIndex::kTarget},
       ArgData{FieldEnum::kSearchNormSq, ArgIndex::kTarget},
       ArgData{FieldEnum::kGradNormSq, ArgIndex::kTarget},
+      ArgData{FieldEnum::kGradDotMgrad, ArgIndex::kTarget},
   };
-  // Adds the joint's six dot products into the sums.
+  // Adds the joint's seven dot products into the sums.
   // Example: op(search, grad, grad_prev, m_grad, m_grad_prev, &d_y, ...);
   void operator()(
       const Acceleration& search,
@@ -1002,7 +1228,8 @@ struct ConjugacyTermsOp : SolverOp {
       Scalar* y_mgrad_out,
       Scalar* d_grad_out,
       Scalar* d_d_out,
-      Scalar* grad_grad_out
+      Scalar* grad_grad_out,
+      Scalar* g_mg_out
   ) const;
 };
 static_assert(engine::spec::OpLike<ConjugacyTermsOp>);
@@ -1030,6 +1257,46 @@ struct UpdateSearchOp : SolverOp {
 };
 static_assert(engine::spec::OpLike<UpdateSearchOp>);
 static_assert(engine::spec::OpFitsViewLike<UpdateSearchOp, ContactSolverView>);
+
+// Newton's direction, search = -H^-1 grad (the Mgrad the H^-1 passes just
+// left), and grad . H^-1 grad for the convergence test.
+// Example: Ops<OpWalk<NewtonSearchOp, LinearBatched>>{{}}
+struct NewtonSearchOp : SolverOp {
+  static constexpr std::array<ArgData, 0> kInitInputs = {};
+  static constexpr std::array<ArgData, 1> kInitOutputs = {
+      ArgData{FieldEnum::kGradDotMgrad, ArgIndex::kTarget},
+  };
+  // Zeroes grad . P grad.
+  //
+  // g_mg_out: (out) the reduction's starting value.
+  // Example: op.Initialize(&g_mg);
+  void Initialize(GlobalScalar* g_mg_out) const {
+    *g_mg_out = GlobalScalar(0.0F);
+  }
+
+  static constexpr std::array<ArgData, 2> kInputs = {
+      ArgData{FieldEnum::kGrad, ArgIndex::kTarget},
+      ArgData{FieldEnum::kMgrad, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 2> kOutputs = {
+      ArgData{FieldEnum::kSearch, ArgIndex::kTarget},
+      ArgData{FieldEnum::kGradDotMgrad, ArgIndex::kTarget},
+  };
+  // Writes one joint's direction and its share of grad . H^-1 grad.
+  // Example: op(grad, m_grad, &search, &g_mg);
+  void operator()(
+      const Force& grad,
+      const Acceleration& m_grad,
+      Acceleration* search_out,
+      Scalar* g_mg_out
+  ) const {
+    *search_out = Acceleration::Zero() - m_grad;
+    *g_mg_out += Scalar(grad.AsVector6().Dot(m_grad.AsVector6()));
+  }
+};
+static_assert(engine::spec::OpLike<NewtonSearchOp>);
+static_assert(engine::spec::OpFitsViewLike<NewtonSearchOp, ContactSolverView>);
+static_assert(engine::spec::OpHasInit<NewtonSearchOp>);
 
 // The constrained qacc, handed back to ABA's qdd for Euler to integrate.
 // Example: Ops<OpWalk<FinishSolveOp, LinearBatched>>{{}}
@@ -1115,6 +1382,40 @@ struct ConjugateOp : SolverOp {
 };
 static_assert(engine::spec::OpLike<ConjugateOp>);
 static_assert(engine::spec::OpFitsViewLike<ConjugateOp, ContactSolverView>);
+
+// Whether to keep iterating: the expected improvement of the next step,
+// 1/2 grad . P grad (P = H^-1 or M^-1, the cost's decrease along
+// -P grad to second order), against the tolerance times trace(M) -- MuJoCo's
+// improvement test, predicted rather than measured. kContinue is 1 while it's
+// above.
+// Example: Ops<OpWalk<ConvergedOp, Global>>{ConvergedOp(tolerance)}
+struct ConvergedOp : SolverOp {
+  // An op stopping at `tolerance`.
+  //
+  // tolerance: the expected improvement to stop below, over trace(M).
+  // Example: ConvergedOp op(1e-6F);
+  explicit ConvergedOp(float tolerance) : tolerance_(tolerance) {}
+
+  static constexpr std::array<ArgData, 2> kInputs = {
+      ArgData{FieldEnum::kGradDotMgrad, ArgIndex::kTarget},
+      ArgData{FieldEnum::kInertiaTrace, ArgIndex::kTarget},
+  };
+  static constexpr std::array<ArgData, 1> kOutputs = {
+      ArgData{FieldEnum::kContinue, ArgIndex::kTarget},
+  };
+  // Compares the expected improvement with the tolerance.
+  // Example: op(g_mg, trace, &keep_going);
+  void operator()(
+      const GlobalScalar& g_mg,
+      const GlobalScalar& trace,
+      GlobalScalar* continue_out
+  ) const;
+
+ private:
+  float tolerance_;  // the improvement to stop below, per unit of trace(M)
+};
+static_assert(engine::spec::OpLike<ConvergedOp>);
+static_assert(engine::spec::OpFitsViewLike<ConvergedOp, ContactSolverView>);
 
 // alpha = 0 with an unbounded bracket, before the line search's Newton
 // steps.

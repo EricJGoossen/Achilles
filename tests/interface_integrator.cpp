@@ -5,12 +5,15 @@
 // looked up by enum or by name.
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <set>
 #include <string_view>
 
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 #include "algorithms/step_lists.hpp"
 #include "interface/integrator.hpp"
 
+using achilles::algorithms::contact_solver::ContactSolver;
 using achilles::interface::EntryFor;
 using achilles::interface::Integrator;
 using achilles::interface::IntegratorEntry;
@@ -49,8 +52,31 @@ TEST(IntegratorTable, LookupsByEnumReachTheIntegratorsOwnEntry) {
   for (const IntegratorEntry& entry : kIntegrators) {
     EXPECT_EQ(EntryFor(entry.integrator).integrator, entry.integrator);
     EXPECT_EQ(NameOf(entry.integrator), entry.name);
-    EXPECT_EQ(StepFnFor(entry.integrator), entry.step);
+    for (const ContactSolver solver :
+         {ContactSolver::kNewton, ContactSolver::kCG}) {
+      EXPECT_EQ(
+          StepFnFor(entry.integrator, solver),
+          entry.steps[static_cast<std::size_t>(solver)]
+      );
+    }
   }
   EXPECT_EQ(StepFnFor(Integrator::kRungeKutta4), &StepIntegrator<achilles::algorithms::RungeKutta4>);
   EXPECT_EQ(NameOf(Integrator::kSemiImplicitEuler), "euler");
+}
+
+// Only a tick that solves contacts depends on the solver, and the default is
+// CG.
+TEST(IntegratorTable, TheContactSolverPicksOnlyASolvingTick) {
+  EXPECT_NE(
+      StepFnFor(Integrator::kSemiImplicitEuler, ContactSolver::kNewton),
+      StepFnFor(Integrator::kSemiImplicitEuler, ContactSolver::kCG)
+  );
+  EXPECT_EQ(
+      StepFnFor(Integrator::kSemiImplicitEuler),
+      StepFnFor(Integrator::kSemiImplicitEuler, ContactSolver::kCG)
+  );
+  EXPECT_EQ(
+      StepFnFor(Integrator::kRungeKutta4, ContactSolver::kNewton),
+      StepFnFor(Integrator::kRungeKutta4, ContactSolver::kCG)
+  );
 }
