@@ -130,6 +130,7 @@ class Simulation {
       ConfigureAttachments(state_->context, archetypes_, seed_);
       if (HasCamera()) {
         ThrowIfInvalid(util::gl::WhyUnavailable());
+        util::gl::ReleaseContext();  // Step() may run on another thread
         ThrowIfInvalid(WhyTooManyMeshes());
       }
       // Model constants derived from the initial state, and every sensor's
