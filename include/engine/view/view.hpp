@@ -405,9 +405,9 @@ class View {
       );
     }
 
-    // row += the sum of value's lanes: a reduction, read-modify-write at store
-    // time, so it lands on top of anything stored there earlier in the same
-    // call.
+    // row += the sum of value's lanes that index.lanes names: a reduction,
+    // read-modify-write at store time, so it lands on top of anything stored
+    // there earlier in the same call.
     //
     // T: a scalar or batch.
     // index: the one row.
@@ -417,7 +417,7 @@ class View {
     void Store(policy::indexing::BroadcastIndex index, const Value<F, T>& value)
         const {
       Assembler<F>::template Accumulate<T, FieldLayout<F>>(
-          ElementAt<T>(index.row), stride_, value
+          ElementAt<T>(index.row), stride_, value, index.lanes
       );
     }
 

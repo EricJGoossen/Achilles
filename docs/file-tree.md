@@ -223,7 +223,8 @@ policies share. A base class exists only where they share logic.
 
 ### `context/`
 
-- `sim_context.hpp`: holds every view and topology, and runs step lists.
+- `sim_context.hpp`: holds every view and topology, and runs step lists,
+  once or while a whole-sim flag is set.
 
 ### `allocation/`
 
