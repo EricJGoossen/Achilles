@@ -30,6 +30,7 @@
 #include "policy/indexing/group_indexing.hpp"
 #include "policy/indexing/row_indexing.hpp"
 #include "policy/layout/base_layout.hpp"
+#include "policy/layout/blocked_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
 #include "policy/layout/segmented_layout.hpp"
 #include "policy/ordering/base_ordering.hpp"
@@ -182,9 +183,22 @@ struct GlobalField : RowField<A> {
 };
 
 // A RowField shared through Slot.
-// Example: struct Traits<kUTerm> : SharedRowField<Assembler, UTermSlot> {};
+// Example: struct Traits<kJointVelocity> : SharedRowField<A, Slot> {};
 template <typename A, typename Slot>
 struct SharedRowField : RowField<A> {
+  using SharedAs = Slot;
+};
+// A row field of large batched values (6x6 matrices, inertia operators),
+// stored a lane group at a time so passes read them in place.
+// Example: struct Traits<kInverseInertia> : BlockedRowField<Assembler> {};
+template <typename A>
+struct BlockedRowField : RowField<A> {
+  using Layout = policy::layout::BlockedLayout;
+};
+// A BlockedRowField shared through Slot.
+// Example: struct Traits<kUTerm> : SharedBlockedRowField<A, UTermSlot> {};
+template <typename A, typename Slot>
+struct SharedBlockedRowField : BlockedRowField<A> {
   using SharedAs = Slot;
 };
 // A PairField shared through Slot.
@@ -206,7 +220,9 @@ using RowsAssembler =
 // Example: auto field = view.Field<ContactSolverField::kJointSubspace>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kJointSubspace>
-    : SharedRowField<Matrix6x6Assembler<ScalarOperationT>, JointSubspaceSlot> {
+    : SharedBlockedRowField<
+          Matrix6x6Assembler<ScalarOperationT>,
+          JointSubspaceSlot> {
   static constexpr std::string_view kName = "joint_subspace";
 };
 // I: ABA's, read-only.
@@ -240,12 +256,14 @@ struct ContactSolverFieldTraits<ContactSolverField::kSpatialVelocity>
 // Example: auto field = view.Field<ContactSolverField::kUTerm>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kUTerm>
-    : SharedRowField<InertiaOperatorAssembler<ScalarOperationT>, UTermSlot> {};
+    : SharedBlockedRowField<
+          InertiaOperatorAssembler<ScalarOperationT>,
+          UTermSlot> {};
 // D^-1: ABA's, read-only.
 // Example: auto field = view.Field<ContactSolverField::kDInvTerm>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kDInvTerm>
-    : SharedRowField<
+    : SharedBlockedRowField<
           InvertedInertiaOperatorAssembler<ScalarOperationT>,
           DInvTermSlot> {};
 // qd: ABA's, read-only.
@@ -378,7 +396,7 @@ struct ContactSolverFieldTraits<ContactSolverField::kJointLimitSolimp>
 // Example: auto field = view.Field<ContactSolverField::kInverseInertia>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kInverseInertia>
-    : RowField<Matrix6x6Assembler<ScalarOperationT>> {};
+    : BlockedRowField<Matrix6x6Assembler<ScalarOperationT>> {};
 // MuJoCo's body_invweight0 (translational, rotational); set once per sim.
 // Example: auto field = view.Field<ContactSolverField::kInvWeight>();
 template <>

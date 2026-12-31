@@ -20,17 +20,22 @@
 #include "policy/ordering/list_ordering.hpp"
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
+#include "policy/scan/pair_scan.hpp"
 #include "policy/traversal/base_traversal.hpp"
+#include "policy/traversal/gated_pair_traversal.hpp"
 #include "policy/traversal/global_traversal.hpp"
 #include "policy/traversal/pair_traversal.hpp"
 #include "policy/traversal/row_traversal.hpp"
 
 namespace achilles::algorithms::narrow_phase {
 
-// Runs ComputeSweptBoxContactOp over the same PairTraversal the broad phase's
-// pair test ran, so each call lines up with the kBoundsOverlap word written
-// for it. Another shape-type pair would add its own Op here, writing the same
-// contact fields. A pure function of this tick's pose.
+// Runs ComputeSweptBoxContactOp over the same pairs and stride the broad
+// phase's pair test ran, so each call lines up with the kBoundsOverlap word
+// written for it, but only on lane groups with a candidate in that word. The
+// rest have no contact to find, so ClearContactsOp, over every group, clears
+// their bits instead: a wall pairs with every body, so most groups have no
+// candidate on most ticks. Another shape-type pair would add its own Op here,
+// writing the same contact fields. A pure function of this tick's pose.
 // Example: NarrowPhaseStep::Step(sim_state, config, dt);
 struct NarrowPhaseStep {
   using FieldEnum = NarrowPhaseField;
@@ -38,6 +43,9 @@ struct NarrowPhaseStep {
   // Every lane group of pairs, forward.
   using PairBatched = policy::traversal::
       PairTraversal<policy::traversal::Direction::kForward, kLanes>;
+  // Every lane group of pairs with a candidate, forward.
+  using GatedPairBatched = policy::traversal::
+      GatedPairTraversal<policy::traversal::Direction::kForward, kLanes>;
 
   // Computes every candidate pair's contacts.
   //
@@ -61,12 +69,15 @@ struct NarrowPhaseStep {
         sim_state.template TopologyFor<row_sets::CollisionPairs>();
 
     engine::op_invoker::Step(
-        engine::op_invoker::Ops<OpWalk<ComputeSweptBoxContactOp, PairBatched>>{
-            ComputeSweptBoxContactOp{}
+        engine::op_invoker::Ops<
+            OpWalk<ClearContactsOp, PairBatched>,
+            OpWalk<ComputeSweptBoxContactOp, GatedPairBatched>>{
+            ClearContactsOp{}, ComputeSweptBoxContactOp{}
         },
         view,
         topology,
-        pairs
+        pairs,
+        policy::scan::MakePairGate<NarrowPhaseField::kBoundsOverlap>(view)
     );
   }
 };

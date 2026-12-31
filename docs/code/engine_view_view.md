@@ -26,7 +26,10 @@ buffering and ordering, so fields with different policies sit side by side.
 - A broadcast input splats one row to every lane; a broadcast output starts
   from zero and stores as `row += sum of the lanes BroadcastIndex::lanes
   names` (all of them by default), read at store time.
-- A field holding whole records hands them to ops in place, not copied.
+- A field holding whole records hands them to ops in place, not copied. So
+  does a `policy::layout::BlockedLayout` field whose batched value is its
+  leaves in order (`kHoldsBlock`): a 6x6 of batches is one lane group's
+  memory.
 
 ## Pitfalls
 

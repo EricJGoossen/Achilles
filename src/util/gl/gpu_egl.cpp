@@ -40,22 +40,27 @@ namespace {
 static_assert(SolidMesh::kInstanceFloats == 16 + 3);
 
 // Places each instance's mesh by its model matrix, passing its world normal,
-// its color and its depth along the view axis to the fragment stage.
+// its colors, lit and given off, and its depth along the view axis to the
+// fragment stage.
 constexpr std::string_view kVertexSource = R"(#version 330 core
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in mat4 a_model;
 layout(location = 6) in vec3 a_color;
+layout(location = 7) in vec3 a_diffuse;
+layout(location = 8) in vec3 a_emission;
 uniform mat4 u_view;
 uniform mat4 u_proj;
 out vec3 v_world_normal;
 out vec3 v_color;
+out vec3 v_emission;
 out float v_depth;
 void main() {
   vec4 world = a_model * vec4(a_pos, 1.0);
   vec4 eye = u_view * world;
   v_world_normal = mat3(a_model) * a_normal;
-  v_color = a_color;
+  v_color = a_color * a_diffuse;
+  v_emission = a_color * a_emission;
   v_depth = -eye.z;
   gl_Position = u_proj * eye;
 }
@@ -66,6 +71,7 @@ void main() {
 constexpr std::string_view kFragmentSource = R"(#version 330 core
 in vec3 v_world_normal;
 in vec3 v_color;
+in vec3 v_emission;
 in float v_depth;
 layout(location = 0) out vec4 frag_color;
 layout(location = 1) out float frag_depth;
@@ -73,7 +79,7 @@ void main() {
   vec3 n = normalize(v_world_normal);
   vec3 light_dir = normalize(vec3(0.5, 1.0, 0.35));
   float diffuse = max(dot(n, light_dir), 0.0);
-  frag_color = vec4(v_color * (0.35 + 0.65 * diffuse), 1.0);
+  frag_color = vec4(v_color * (0.35 + 0.65 * diffuse) + v_emission, 1.0);
   frag_depth = v_depth;
 }
 )";
@@ -332,6 +338,9 @@ class Gpu {
     shader_.SetMat4("u_view", view.view);
     shader_.SetMat4("u_proj", view.projection);
     for (std::size_t i = 0; i < meshes.size(); ++i) {
+      if (batches_[i].empty()) {
+        continue;
+      }
       SolidMesh& mesh = MeshFor(meshes[i]);
       mesh.SetInstances(batches_[i]);
       mesh.Draw();
@@ -417,12 +426,12 @@ class Gpu {
   SolidMesh& MeshFor(const MeshData& data) {
     auto found = meshes_.find(data.vertices.data());
     if (found == meshes_.end()) {
-      found =
-          meshes_
-              .emplace(
-                  data.vertices.data(), SolidMesh(data.vertices, data.indices)
-              )
-              .first;
+      found = meshes_
+                  .emplace(
+                      data.vertices.data(),
+                      SolidMesh(data.vertices, data.indices, data.colors)
+                  )
+                  .first;
     }
     return found->second;
   }
