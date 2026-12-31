@@ -8,6 +8,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <tuple>
 #include <type_traits>
 
@@ -37,9 +38,12 @@ struct BaseIndexing {
 // so which load an argument gets is settled at compile time. Read, it
 // broadcasts; written, it's a reduction: the Op's output starts zeroed and is
 // stored as row += the sum of its lanes (FieldCursor's accumulating Store).
+// `lanes` limits that sum: a tree pass whose lane group shares one parent row
+// sums only its real rows into it, never its padding.
 // Example: invoker(target_group, BroadcastIndex{source_row});
 struct BroadcastIndex {
-  std::size_t row;  // the one raw row
+  std::size_t row;                          // the one raw row
+  std::uint64_t lanes = ~std::uint64_t{0};  // bit i: lane i is summed
 };
 
 // Guarantees P is an index space: an empty type whose Count(rows) says how

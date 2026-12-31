@@ -9,6 +9,7 @@
 #include <bit>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -248,9 +249,9 @@ class Assembler {
     return ZeroImpl<TargetScalar>(ChildIndices{});
   }
 
-  // Write's reducing counterpart: adds the sum of every lane of `value` into
-  // the one instance at field0, leaf by leaf -- what a View does with an output
-  // stored through a BroadcastIndex.
+  // Write's reducing counterpart: adds the sum of the lanes of `value` named
+  // in `lanes` into the one instance at field0, leaf by leaf -- what a View
+  // does with an output stored through a BroadcastIndex.
   //
   // TargetScalar: T, or a batch of T.
   // Layout: the field's layout.
@@ -258,10 +259,14 @@ class Assembler {
   // field0: (out) the instance's address in leaf 0.
   // field_stride_bytes: the distance between leaves.
   // value: what's added.
+  // lanes: which lanes are summed, bit i for lane i.
   // Example: Vector3Assembler<float>::Accumulate<Batch, PlanarLayout>(p, s, v);
   template <typename TargetScalar, typename Layout, typename ValueT>
   static void Accumulate(
-      std::byte* field0, size_t field_stride_bytes, const ValueT& value
+      std::byte* field0,
+      size_t field_stride_bytes,
+      const ValueT& value,
+      std::uint64_t lanes = ~std::uint64_t{0}
   ) {
     static_assert(
         std::is_same_v<TargetScalar, ScalarType> ||
@@ -270,7 +275,7 @@ class Assembler {
         "Assembler's ScalarType or an xsimd::batch of it."
     );
     AccumulateImpl<TargetScalar, Layout>(
-        field0, field_stride_bytes, value.ToTuple(), ChildIndices{}
+        field0, field_stride_bytes, value.ToTuple(), lanes, ChildIndices{}
     );
   }
 
@@ -396,19 +401,21 @@ class Assembler {
   // field0: (out) the instance's address in leaf 0.
   // field_stride_bytes: the distance between leaves.
   // parts: the value's parts.
-  // Example: AccumulateImpl<T, Layout>(p, s, value.ToTuple(), ChildIndices{});
+  // lanes: which lanes are summed.
+  // Example: AccumulateImpl<T, Layout>(p, s, parts, lanes, ChildIndices{});
   template <
       typename TargetScalar,
       typename Layout,
       typename Tuple,
       size_t... Is>
   static void
-  AccumulateImpl(std::byte* field0, size_t field_stride_bytes, const Tuple& parts, std::index_sequence<Is...>) {
+  AccumulateImpl(std::byte* field0, size_t field_stride_bytes, const Tuple& parts, std::uint64_t lanes, std::index_sequence<Is...>) {
     (std::tuple_element_t<Is, ChildTuple>::
          template Accumulate<TargetScalar, Layout>(
              Layout::LeafAt(field0, FieldOffset<Is>(), field_stride_bytes),
              field_stride_bytes,
-             std::get<Is>(parts)
+             std::get<Is>(parts),
+             lanes
          ),
      ...);
   }
