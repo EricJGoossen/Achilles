@@ -20,6 +20,9 @@ integrator.
   (`attachment_handle.hpp`, `state_handle.hpp`) from names, through
   `domain::archetype::ArchetypeSet`.
 - Examples and the display use only this object and its handles.
+- `simulation.cpp` defines what runs once, outside the tick: loading, `Init`,
+  `Joints`, `Up`, `Attachments` and the private lookups. `Step` and the handle
+  templates stay in the header.
 
 ## Invariants
 
@@ -38,6 +41,9 @@ integrator.
   throws: a bad config falls back to defaults with a warning.
 - `Context()` and `Archetypes()` bypass the handles; nothing keeps a raw
   write consistent.
+
+- Defining `Init` or `Attachments` in the header makes every file that includes
+  it compile the whole setup again.
 
 ## When changing it
 

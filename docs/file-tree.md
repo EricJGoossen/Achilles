@@ -276,11 +276,11 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 
 ## `include/interface/`
 
-- `simulation.hpp`: the `Simulation` object: load, init, step, and handle
-  lookups.
+- `simulation.hpp` `(.cpp)`: the `Simulation` object: load, init, step, and
+  handle lookups.
 - `sim_config.hpp`: the whole sim's config, deriving from each algorithm's.
-- `integrator.hpp`: the integrator choices, their names, and the step
-  function each resolves to.
+- `integrator.hpp` `(.cpp)`: the integrator choices, their names, and the
+  step function each resolves to.
 - `archetype_loader.hpp` `(.cpp)`: loads `.arow` files into archetypes.
 - `mesh_loader.hpp` `(.cpp)`: loads `.obj` files as meshes to draw.
 - `sim_config_loader.hpp` `(.cpp)`: loads `sim_config.yaml`.
