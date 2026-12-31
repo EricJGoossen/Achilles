@@ -16,7 +16,7 @@ time, so each costs the same as a hand-written loop.
   everything the `Step` call got after the view.
 - Walks a `domain::JointTopology` (`domain/topology/joint_topology.hpp`) or, for a
   linear pass, a bare row count.
-- A gated pair pass takes a `PairGate` (`policy/scan/gated_pair_scan.hpp`,
+- A gated pair pass takes a `PairGate` (`policy/scan/pair_scan.hpp`,
   built with `MakePairGate<F>(view)`) after the pair topology.
 
 ## Invariants
@@ -46,6 +46,9 @@ time, so each costs the same as a hand-written loop.
 
 ## Pitfalls
 
+- Every pass in a `Step` call is handed the gate, but only a
+  `GatedPairTraversal` obeys it: a `PairTraversal` drops it, so a pass that
+  clears every group can share the call.
 - A wrong `Stride` compiles and silently reads the wrong rows.
 - Callables of a batched tree pass take either source type: a group index
   or a `BroadcastIndex`.

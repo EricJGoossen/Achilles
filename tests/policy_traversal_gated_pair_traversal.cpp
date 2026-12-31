@@ -13,7 +13,7 @@
 #include "domain/topology/pair_topology.hpp"
 #include "policy/indexing/base_indexing.hpp"
 #include "policy/scan/base_scan.hpp"
-#include "policy/scan/gated_pair_scan.hpp"
+#include "policy/scan/pair_scan.hpp"
 #include "policy/traversal/base_traversal.hpp"
 #include "policy/traversal/gated_pair_traversal.hpp"
 #include "policy/traversal/pair_traversal.hpp"

@@ -170,8 +170,8 @@ policies share. A base class exists only where they share logic.
 
 - `base_scan.hpp`: `ScanLike`, `BaseScan` with the default `HasWork`, and
   `PairStructure`, what a pair pass knows about one lane group.
-- `no_scan.hpp`, `row_scan.hpp`, `pair_scan.hpp`: the scans.
-- `gated_pair_scan.hpp`: `pair_scan.hpp` over the groups a `PairGate` opens.
+- `no_scan.hpp`, `row_scan.hpp`, `pair_scan.hpp`: the scans. The last also
+  holds `PairGate`, which picks the pair groups a gated pass visits.
 
 ### `traversal/`
 

@@ -9,7 +9,7 @@
 
 #include "domain/topology/pair_topology.hpp"
 #include "policy/range/all_range.hpp"
-#include "policy/scan/gated_pair_scan.hpp"
+#include "policy/scan/pair_scan.hpp"
 #include "policy/source/pair_source.hpp"
 #include "policy/traversal/base_traversal.hpp"
 #include "policy/traversal/pair_traversal.hpp"
@@ -17,7 +17,7 @@
 
 namespace achilles::policy::traversal {
 
-// PairTraversal over only the lane groups a gate opens (scan::GatedPairScan): a
+// PairTraversal over only the lane groups a gate opens (scan::PairScan): a
 // Step over pairs hands the gate right after the pair topology, e.g. one on the
 // narrow phase's contact bits, so a solver's pair passes cost what its contacts
 // do. Passes gated on the same field skip the same groups, so a skipped group's
@@ -31,7 +31,7 @@ struct GatedPairTraversal : BaseTraversal<Dir, Stride> {
       Stride,
       source::PairSource,
       range::AllRange,
-      scan::GatedPairScan>;
+      scan::PairScan>;
 
   // Walks every pair group the gate opens.
   //
