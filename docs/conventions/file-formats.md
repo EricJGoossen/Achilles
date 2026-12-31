@@ -38,6 +38,11 @@ joints:
   exactly `copies` entries of one leaf count. Sibling bodies that differ
   only in their values, like the rollers around a wheel, can then be one
   archetype's copies and share SIMD lanes.
+- A joint can give `visual_mesh: part.obj`, next to `fields`, in place of a
+  `visual_shape` field: a Wavefront `.obj` in meters, relative to the `.arow`,
+  with its materials' `Kd` and `Ke` colors. It needs `visual_extents`, its
+  scale. As with a field, every joint of the archetype gives a `visual_mesh`
+  or a `visual_shape`, or none does.
 
 ### Sensor or actuator
 

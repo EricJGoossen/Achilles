@@ -6,17 +6,24 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "domain/archetype/archetype.hpp"
 #include "domain/archetype/archetype_set.hpp"
+#include "domain/geometry/mesh_library.hpp"
+#include "domain/geometry/visual_shape.hpp"
 #include "domain/layout/joint_records.hpp"
 #include "interface/archetype_loader.hpp"
 #include "support/temp_dir.hpp"
 
 using achilles::domain::archetype::Archetype;
 using achilles::domain::archetype::ArchetypeSet;
+using achilles::domain::geometry::MeshIndexOf;
+using achilles::domain::geometry::MeshLibrary;
+using achilles::domain::geometry::ShapeOf;
+using achilles::domain::geometry::VisualShape;
 using achilles::interface::ArchetypeLoadError;
 using achilles::interface::LoadArchetypes;
 using achilles::test_support::TempDir;
@@ -571,4 +578,48 @@ TEST(LoadArchetypes, ThrowsOnMissingFile) {
       LoadArchetypes(std::filesystem::path("/nonexistent/path/root.arow")),
       ArchetypeLoadError
   );
+}
+
+// A visual_mesh becomes the visual_shape code of the mesh it names, found
+// next to the .arow.
+TEST(LoadArchetypes, LoadsAVisualMeshAsItsShapeCode) {
+  TempDir dir;
+  dir.Write("part.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+  const auto file = dir.Write("root.arow", R"(
+archetype: base
+joints:
+  - name: mount
+    visual_mesh: part.obj
+    fields:
+      visual_extents: [1, 1, 1]
+)");
+  const std::vector<Archetype> archetypes = LoadArchetypes(file);
+  const auto* shape =
+      ArchetypeSet::FindField(archetypes.front(), "visual_shape");
+  ASSERT_NE(shape, nullptr);
+  const auto code = static_cast<float>(shape->At(0, 0, 0, 1));
+  ASSERT_EQ(ShapeOf(code), VisualShape::kMesh);
+  EXPECT_EQ(MeshLibrary::Get().At(MeshIndexOf(code)).indices.size(), 3U);
+}
+
+// A mesh that can't load, that fights a visual_shape, or that has no scale
+// is an error, not an invisible body.
+TEST(LoadArchetypes, ThrowsForAVisualMeshItCantDraw) {
+  TempDir dir;
+  dir.Write("part.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+  const auto load = [&dir](const std::string& mesh, const std::string& fields) {
+    return LoadArchetypes(dir.Write(
+        "root.arow",
+        "archetype: base\njoints:\n  - name: mount\n    visual_mesh: " + mesh +
+            "\n    fields: {" + fields + "}\n"
+    ));
+  };
+  EXPECT_THROW(
+      load("missing.obj", "visual_extents: [1, 1, 1]"), ArchetypeLoadError
+  );
+  EXPECT_THROW(
+      load("part.obj", "visual_extents: [1, 1, 1], visual_shape: [1]"),
+      ArchetypeLoadError
+  );
+  EXPECT_THROW(load("part.obj", "position: [0]"), ArchetypeLoadError);
 }

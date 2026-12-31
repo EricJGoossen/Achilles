@@ -12,13 +12,17 @@
 #include <filesystem>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "domain/archetype/archetype.hpp"
+#include "domain/geometry/mesh_library.hpp"
+#include "domain/geometry/visual_shape.hpp"
 #include "domain/layout/joint_records.hpp"
+#include "interface/mesh_loader.hpp"
 #include "util/yaml.hpp"
 
 // -- .arow format --
@@ -44,6 +48,8 @@
 //         fixed_joint_transform: {translation: [0, 0, 0], rotation: [0, 0, 0,
 //         1]}
 //         ...
+//       visual_mesh: hub.obj  # optional -- the mesh it's drawn as, given in
+//                              # place of a `visual_shape` field
 //
 // A field's value can be a flat sequence or an arbitrarily nested
 // sequence/mapping of scalars (mappings flattened in key order, the same
@@ -319,12 +325,64 @@ void ParseAttach(const YAML::Node& doc, ParsedArchetype& parsed) {
   parsed.attach_joint = attach_joint.as<std::string>();
 }
 
+// The visual_shape code of a joint's `visual_mesh`, loading the mesh.
+//
+// node: the `visual_mesh` value, a path relative to the archetype's file.
+// joint: the joint, with its fields.
+// parsed: the archetype, for its file and the message.
+// Returns: the code.
+// Throws: ArchetypeLoadError for a bad mesh file, a `visual_shape` as well,
+// no `visual_extents`, or more meshes than the library holds.
+// Example: float code = ParseVisualMesh(mesh_node, joint, parsed);
+float ParseVisualMesh(
+    const YAML::Node& node,
+    const ParsedJoint& joint,
+    const ParsedArchetype& parsed
+) {
+  const std::string where =
+      "archetype '" + parsed.name + "': joint '" + joint.name + "': ";
+  const auto has_field = [&joint](std::string_view name) {
+    return std::any_of(
+        joint.fields.begin(),
+        joint.fields.end(),
+        [name](const auto& entry) { return entry.first == name; }
+    );
+  };
+  if (has_field("visual_shape")) {
+    Fail(
+        parsed.source_file,
+        where + "give 'visual_mesh' or a 'visual_shape' field, not both."
+    );
+  }
+  if (!has_field("visual_extents")) {
+    Fail(
+        parsed.source_file,
+        where + "'visual_mesh' needs a 'visual_extents' field, its scale."
+    );
+  }
+  const std::filesystem::path path =
+      ResolveInclude(parsed.source_file, node.as<std::string>());
+  auto& library = domain::geometry::MeshLibrary::Get();
+  try {
+    domain::geometry::TriangleMesh mesh = LoadMesh(path);
+    if (library.IsFull()) {
+      Fail(parsed.source_file, where + "too many meshes loaded.");
+    }
+    return domain::geometry::MeshCode(
+        library.Add(path.string(), std::move(mesh))
+    );
+  } catch (const MeshLoadError& e) {
+    Fail(parsed.source_file, where + e.what());
+  }
+}
+
 // One entry of an archetype's `joints`.
 //
 // joint_node: the entry.
 // parsed: the archetype, for the message.
 // Returns: the joint.
-// Throws: ArchetypeLoadError for a joint with no name or a bad field value.
+// Throws: ArchetypeLoadError for a joint with no name, a bad field value or a
+// bad mesh.
 // Example: result.push_back(ParseJoint(joint_node, parsed));
 ParsedJoint ParseJoint(
     const YAML::Node& joint_node, const ParsedArchetype& parsed
@@ -351,6 +409,13 @@ ParsedJoint ParseJoint(
           )
       );
     }
+  }
+  if (YAML::Node mesh = joint_node["visual_mesh"]) {
+    const float code = ParseVisualMesh(mesh, joint, parsed);
+    joint.fields.emplace_back(
+        "visual_shape",
+        std::vector<std::vector<double>>{std::vector<double>{code}}
+    );
   }
   return joint;
 }
