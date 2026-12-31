@@ -7,6 +7,7 @@
 #pragma once
 
 #include "algorithms/aba/aba_data.hpp"
+#include "algorithms/contact_solver/contact_solver_data.hpp"
 
 namespace achilles::interface {
 
@@ -14,7 +15,8 @@ namespace achilles::interface {
 // and this derives from all of them, so a Step takes the base it declared
 // (const ABAConfig&) without naming this type.
 // Example: SimConfig config = LoadSimConfig("config.yaml");
-struct SimConfig : algorithms::aba::ABAConfig {
+struct SimConfig : algorithms::aba::ABAConfig,
+                   algorithms::contact_solver::ContactSolverConfig {
   // A default-constructed SimConfig, named so LoadSimConfig has an explicit
   // fallback.
   //
