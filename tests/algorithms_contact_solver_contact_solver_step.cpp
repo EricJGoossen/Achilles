@@ -807,7 +807,7 @@ TEST(Solve, NewtonConvergesAndClearsTheFlag) {
       TypeList<contact_solver::FinishStep>>;
   RunSteps<OneIteration>(sim, config);
   F one = Qdd(sim, 2);
-  RunSteps<Forward>(sim, config);
+  RunSteps<ForwardWith<NewtonSolve>>(sim, config);
 
   EXPECT_NEAR(Qdd(sim, 2) / one, 1.0F, 1e-4F);
   EXPECT_EQ(

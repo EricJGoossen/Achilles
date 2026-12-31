@@ -228,8 +228,6 @@ policies share. A base class exists only where they share logic.
 
 - `sim_context.hpp`: holds every view and topology, and runs step lists,
   once or while a whole-sim flag is set.
-- `repeat_while_step.hpp`: repeats a step list while a whole-sim flag is
-  set, up to a cap.
 
 ### `allocation/`
 

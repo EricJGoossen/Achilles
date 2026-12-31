@@ -6,8 +6,7 @@ The stages of the soft-constraint contact solver, MuJoCo's primal Newton
 or CG: set up rows, then iterate direction, line search and update, then
 hand the constrained acceleration back to ABA. `CgSolve` and `NewtonSolve`
 (`algorithms/step_lists.hpp`) are each solver's whole solve. Iterations past
-the first stop once converged (`engine::context::RepeatWhileStep` on
-`kContinue`).
+the first stop once converged (`IterateUntilConvergedStep`, on `kContinue`).
 
 ## Connections
 

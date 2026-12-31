@@ -75,9 +75,9 @@ The math that operates on the data. Each algorithm has its own folder with
   because the first to name a slot owns it. Hosting says what memory exists,
   not what runs.
 - `step_lists.hpp`: every step list, built only from `TypeList`, `ConcatT`,
-  `RepeatListT` and, for a stage that stops on a flag, `RepeatWhileStep`,
-  plus their repeat counts. Each tick advances the clock exactly once, at the
-  end.
+  `RepeatListT` and, for a stage that stops on a flag, a step that only calls
+  `SimContext::StepWhile`, plus their repeat counts. Each tick advances the
+  clock exactly once, at the end.
 - `attachment_kinds/`: the glue between the attachment algorithm and the
   rest: the registered kinds, and which field holds each sim quantity
   (`attachment_bindings.hpp`). It names other algorithms' fields, so only

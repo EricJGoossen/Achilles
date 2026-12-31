@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,7 +26,7 @@
 #include "algorithms/narrow_phase/narrow_phase_step.hpp"
 #include "algorithms/rk4/rk4_step.hpp"
 #include "algorithms/verlet/verlet_step.hpp"
-#include "engine/context/repeat_while_step.hpp"
+#include "engine/context/sim_context.hpp"
 #include "util/tmp.hpp"
 
 namespace achilles::algorithms {
@@ -54,17 +55,40 @@ using ContactSolverIteration = util::ConcatT<
         kLineSearchIterations>,
     util::TypeList<Update>>;
 
+// Every iteration after the first, stopping once converged: the flag is read
+// between iterations, never inside a pass.
+template <typename Update>
+struct IterateUntilConvergedStep {
+  using FieldEnum = contact_solver::ContactSolverField;
+
+  // Iterates until kContinue reads zero or the cap is reached.
+  //
+  // SimStateT: the SimContext type.
+  // Config: the whole-sim config type.
+  // DtT: the timestep's type.
+  // sim_state: the context every iteration runs over.
+  // config: the sim's config, passed through to each iteration.
+  // dt: the tick's length, in s, passed through to each iteration.
+  // Example: IterateUntilConvergedStep<Update>::Step(sim_state, config, dt);
+  template <
+      engine::context::SimContextLike SimStateT,
+      typename Config,
+      std::floating_point DtT>
+  static void Step(const SimStateT& sim_state, const Config& config, DtT dt) {
+    sim_state.template StepWhile<
+        ContactSolverIteration<Update>,
+        contact_solver::ContactSolverAlgorithm,
+        FieldEnum::kContinue,
+        kContactSolverIterations - 1>(dt, config);
+  }
+};
+
 // Every iteration: the first always runs, as in mj_solPrimal, whose test
-// follows each iteration; the rest only until converged, a flag read between
-// iterations and never inside a pass.
+// follows each iteration; the rest only until converged.
 template <typename Update>
 using ContactSolverIterations = util::ConcatT<
     ContactSolverIteration<Update>,
-    util::TypeList<engine::context::RepeatWhileStep<
-        ContactSolverIteration<Update>,
-        contact_solver::ContactSolverAlgorithm,
-        contact_solver::ContactSolverField::kContinue,
-        kContactSolverIterations - 1>>>;
+    util::TypeList<IterateUntilConvergedStep<Update>>>;
 
 // MuJoCo's soft-constraint solver, primal: qacc minimizes Gauss's principle
 // plus each active row's soft penalty, qacc_smooth being ABA's qdd. Contacts

@@ -39,8 +39,8 @@ solve), with their repeat counts.
 - Each extra line search iteration adds its stages to every contact solver
   iteration. Raising `kContactSolverIterations` only costs ticks that
   haven't converged by then.
-- Contact solver iterations stop on data (`RepeatWhileStep`), so ticks don't
-  all run the same passes.
+- Contact solver iterations stop on data (`IterateUntilConvergedStep`, which
+  calls `SimContext::StepWhile`), so ticks don't all run the same passes.
 
 ## When changing it
 
