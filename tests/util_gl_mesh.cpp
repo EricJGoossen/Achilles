@@ -22,14 +22,23 @@ TEST(SolidMesh, UploadsDrawsAndMoves) {
     GTEST_SKIP() << "no GPU";
   }
   const auto cube = achilles::domain::geometry::UnitCube();
-  SolidMesh mesh(cube.vertices, cube.indices);
+  SolidMesh mesh(cube.vertices, cube.indices, {});
   std::vector<float> instances(2 * SolidMesh::kInstanceFloats, 0.0F);
   mesh.SetInstances(instances);
   mesh.Draw();
   SolidMesh moved(std::move(mesh));
   moved.Draw();
-  SolidMesh assigned(cube.vertices, cube.indices);
+  SolidMesh assigned(cube.vertices, cube.indices, cube.vertices);
   assigned = std::move(moved);
   assigned.SetInstances({});
   assigned.Draw();  // no instances: draws nothing
+}
+
+// Colors for only some vertices would have the GPU read past them.
+TEST(SolidMesh, DiesGivenColorsForSomeVertices) {
+  const auto cube = achilles::domain::geometry::UnitCube();
+  EXPECT_DEATH(
+      SolidMesh(cube.vertices, cube.indices, cube.vertices.subspan(6)),
+      "every vertex"
+  );
 }
