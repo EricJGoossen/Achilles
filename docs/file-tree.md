@@ -357,6 +357,11 @@ Mirrors `include/`; see the `(.cpp)` marks above.
 - `validate-long-horizon.sh`: long ABA validation against the closed-form
   double pendulum.
 
+## `tools/`
+
+- `urdf_to_arow.py`: converts a URDF into a scene's `.arow`, plus a file
+  mapping its links onto the scene's joints.
+
 ## Other
 
 - `.devcontainer/`: the dev container.
