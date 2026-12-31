@@ -206,8 +206,8 @@ class BallTracker {
     }
     last_capture_ = frame.capture_time;
     const auto& image = camera_.State().images[frame.image];
-    double sum_u = 0.0;
-    double sum_v = 0.0;
+    double sum_col = 0.0;
+    double sum_row = 0.0;
     double sum_depth = 0.0;
     std::size_t count = 0;
     for (std::uint32_t row = 0; row < frame.height; ++row) {
@@ -217,8 +217,8 @@ class BallTracker {
         const int blue = image.rgb[(3 * pixel) + 2];
         const float depth = image.depth[pixel];
         if (red - blue > kBallRedOverBlue && std::isfinite(depth)) {
-          sum_u += (col + 0.5) / frame.width;
-          sum_v += (row + 0.5) / frame.height;
+          sum_col += col;
+          sum_row += row;
           sum_depth += depth;
           ++count;
         }
@@ -228,19 +228,14 @@ class BallTracker {
       return false;
     }
     const auto n = static_cast<double>(count);
-    const auto u = static_cast<float>(sum_u / n);
-    const auto v = static_cast<float>(sum_v / n);
+    const auto col = static_cast<float>(sum_col / n);
+    const auto row = static_cast<float>(sum_row / n);
     const auto depth = static_cast<float>(sum_depth / n);
     // The pinhole's inverse (Camera::ImagePoint): sensor x forward, y left,
-    // z up, u and v from the image's top-left corner.
-    const auto& params = camera_.Config().GetParams();
-    const float focal_x = 1.0F / std::tan(0.5F * params.horizontal_fov);
-    const float focal_y = focal_x * static_cast<float>(frame.width) /
-                          static_cast<float>(frame.height);
+    // z up, pixels counted as the intrinsics count them.
+    const Camera::Intrinsics k = camera_.Config().GetIntrinsics();
     const Vector3 in_camera(
-        depth,
-        (1.0F - (2.0F * u)) * depth / focal_x,
-        (1.0F - (2.0F * v)) * depth / focal_y
+        depth, (k.cx - col) * depth / k.fx, (k.cy - row) * depth / k.fy
     );
     const auto& world_from_camera = frame.world_from_camera;
     const Vector3 ray = world_from_camera.Rotation().Rotate(in_camera);
