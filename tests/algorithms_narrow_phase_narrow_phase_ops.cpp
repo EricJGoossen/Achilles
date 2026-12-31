@@ -7,6 +7,7 @@
 // apart along y, every lane the same pair.
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -40,6 +41,7 @@ SpherePair Collide(float gap, float m_target, float m_source) {
     Vector3::Zero(),
     Scalar(B(kRadius)),
     Scalar(B(m_target)),
+    Scalar(B(0.0F)),
     Transform(
         Vector3(B(0.0F), B((2.0F * kRadius) + gap), B(0.0F)),
         Quaternion::Identity()
@@ -47,11 +49,74 @@ SpherePair Collide(float gap, float m_target, float m_source) {
     Vector3::Zero(),
     Scalar(B(kRadius)),
     Scalar(B(m_source)),
+    Scalar(B(0.0F)),
     candidate,
     &out.normal,
     &out.distance,
     &out.point,
     &out.active);
+  return out;
+}
+
+// An omni wheel's roller on a floor whose top is y = 0: its middle, spin axis
+// tilted by `angle` in the xy plane, where a wheel of radius kWheel whose hub
+// is `hub` up carries it. The roller is the target, or else the source.
+constexpr float kWheel = 0.0759F;
+constexpr float kRoller = 0.0091F;
+SpherePair RollerOnFloor(float hub, float angle, bool roller_is_target) {
+  const float arm = kWheel - kRoller;
+  const Transform x_roller(
+      Vector3(
+          B(arm * std::sin(angle)), B(hub - (arm * std::cos(angle))), B(0.0F)
+      ),
+      Quaternion::Exp(Vector3(B(0.0F), B(0.0F), B(angle))) *
+          Quaternion::Exp(Vector3(B(0.0F), B(1.57079633F), B(0.0F)))
+  );
+  const Transform x_floor(
+      Vector3(B(0.0F), B(-1.0F), B(0.0F)), Quaternion::Identity()
+  );
+  const Vector3 h_roller(B(0.0F), B(0.0F), B(0.0108F));
+  const Vector3 h_floor(B(1.0F), B(1.0F), B(1.0F));
+  const Scalar zero(B(0.0F));
+  const Scalar r_roller(B{kRoller});
+  const Scalar crown(B{kWheel});
+  LaneMask candidate(static_cast<std::int32_t>((std::uint32_t{1} << kLanes) - 1)
+  );
+  SpherePair out;
+  const ComputeSweptBoxContactOp op;
+  if (roller_is_target) {
+    op(x_roller,
+       h_roller,
+       r_roller,
+       zero,
+       crown,
+       x_floor,
+       h_floor,
+       zero,
+       zero,
+       zero,
+       candidate,
+       &out.normal,
+       &out.distance,
+       &out.point,
+       &out.active);
+  } else {
+    op(x_floor,
+       h_floor,
+       zero,
+       zero,
+       zero,
+       x_roller,
+       h_roller,
+       r_roller,
+       zero,
+       crown,
+       candidate,
+       &out.normal,
+       &out.distance,
+       &out.point,
+       &out.active);
+  }
   return out;
 }
 
@@ -86,4 +151,23 @@ TEST(SweptBoxContactMargin, GapBeyondTheSumIsInactive) {
 // margins doesn't change the answer.
 TEST(SweptBoxContactMargin, EitherBodysMarginCounts) {
   EXPECT_TRUE(AnySlotActiveInLaneZero(Collide(0.004F, 0.002F, 0.003F).active));
+}
+
+// A roller pressed 0.5 mm into the floor touches at one point, right under
+// the hub and 0.5 mm deep at every angle: an omni wheel of barrels is round.
+// Both sides, since each has its own crown.
+TEST(BarrelContact, WheelOfRollersIsRound) {
+  constexpr float kSink = 0.0005F;
+  for (bool roller_is_target : {true, false}) {
+    for (float angle : {-0.15F, -0.05F, 0.0F, 0.1F, 0.15F}) {
+      SpherePair out = RollerOnFloor(kWheel - kSink, angle, roller_is_target);
+      EXPECT_EQ(static_cast<std::uint32_t>(out.active.AsStorage()) & 1U, 1U);
+      EXPECT_NEAR(out.distance(0, 0).get(0), -kSink, 2e-6F) << angle;
+      EXPECT_NEAR(out.point(0, 0).get(0), 0.0F, 2e-5F) << angle;
+      EXPECT_NEAR(out.point(1, 0).get(0), -kSink / 2.0F, 2e-6F) << angle;
+      EXPECT_NEAR(
+          out.normal.Y().get(0), roller_is_target ? 1.0F : -1.0F, 1e-5F
+      );
+    }
+  }
 }

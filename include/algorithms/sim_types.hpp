@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <xsimd/xsimd.hpp>
 
+#include "domain/geometry/barrel.hpp"
 #include "domain/geometry/box.hpp"
 #include "domain/geometry/rectangle.hpp"
 #include "domain/geometry/segment.hpp"
@@ -72,6 +73,7 @@ template <bool Inverted>
 using InertiaOperator = spatial::InertiaOperator<MathematicalT, Inverted>;
 
 // --- Geometry ---
+using Barrel = geometry::Barrel<MathematicalT>;
 using Box = geometry::Box<MathematicalT>;
 using Rectangle = geometry::Rectangle<MathematicalT>;
 using Segment = geometry::Segment<MathematicalT>;

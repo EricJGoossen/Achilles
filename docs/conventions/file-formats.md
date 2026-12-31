@@ -30,6 +30,11 @@ joints:
 - The attach graph is a tree, and each archetype's joints form one tree.
 - Field names match a field's `kName`.
 - A field is given on every joint of an archetype or on none.
+- `collision_crown: [R]` makes a joint's capsule (`collision_extents`
+  `[0, 0, h]` and `collision_radius` `[r]`) a barrel: its side is an arc of
+  radius `R`, at least `r`, instead of straight. An omni wheel's rollers have
+  `R` equal to the wheel's radius. 0 keeps the side straight. Only contacts
+  see the arc; a lidar sees the capsule.
 - A value is a flat list or nested lists and maps of numbers, flattened in
   order. Its leaves follow the field's assembler order. A transform is
   `translation [x, y, z]`, then `rotation [w, x, y, z]`.
