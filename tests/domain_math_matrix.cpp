@@ -400,6 +400,22 @@ TEST(MatrixSquareOperations, Inverse6x6RoundTrips) {
   );
 }
 
+// A full, non-symmetric matrix, whose four blocks all matter: a diagonal one
+// can't show an off-diagonal block swapped, transposed or negated.
+TEST(MatrixSquareOperations, Inverse6x6OfANonSymmetricMatrixRoundTrips) {
+  Matrix<float, 6, 6> m;
+  for (std::size_t i = 0; i < 6; ++i) {
+    for (std::size_t j = 0; j < 6; ++j) {
+      m(i, j) = 0.1F * static_cast<float>(((i * 7) + (j * 3)) % 5);
+    }
+    m(i, i) += 4.0F;
+  }
+  const Matrix<float, 6, 6> inverse = m.Inverse();
+  const auto identity = Matrix<float, 6, 6>::Identity();
+  EXPECT_TRUE((m * inverse).IsApprox(identity, 1e-5F));
+  EXPECT_TRUE((inverse * m).IsApprox(identity, 1e-5F));
+}
+
 // Inverting in place must give what the by-value inverse does.
 TEST(MatrixSquareOperations, InverseInPlaceMatchesByValue) {
   Matrix<float, 2, 2> m(4.0F, 7.0F, 2.0F, 6.0F);
