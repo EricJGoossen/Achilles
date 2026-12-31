@@ -448,6 +448,14 @@ static_assert(engine::spec::OpHasInit<ConstraintForceOp>);
 // ---------------------------------------------------------------------------
 // Newton's Hessian, H = M + J^T D J, factored like M
 // ---------------------------------------------------------------------------
+//
+// H is never formed: it's M with each body's own active rows' stiffness
+// K_b = sum D w w^T added to its inertia, and each active limit row's D added
+// to its DOF, so H^-1 y is M^-1 y's tree passes over factors of those
+// inertias. That is exact when every contact is against a body outside the
+// tree, like the ground; between two moving bodies the cross terms are
+// dropped, which keeps H positive definite and the step a descent direction.
+// H is factored once a tick, after the warmstart.
 
 // Zeroes the stiffness sums ContactStiffnessOp adds into.
 // Example: Ops<OpWalk<ClearStiffnessOp, LinearBatched>>{{}}

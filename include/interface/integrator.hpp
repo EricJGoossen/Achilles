@@ -62,12 +62,12 @@ using SolverSteps = std::array<
     static_cast<std::size_t>(algorithms::contact_solver::ContactSolver::kCount
     )>;
 
-// The ticks of an integrator whose list depends on the contact solver.
-template <template <algorithms::contact_solver::ContactSolver> class ListWith>
+// The ticks of an integrator whose list depends on the contact solve, in
+// ContactSolver's order.
+template <template <typename> class ListWith>
 inline constexpr SolverSteps kStepsWith = {
-    &StepIntegrator<
-        ListWith<algorithms::contact_solver::ContactSolver::kNewton>>,
-    &StepIntegrator<ListWith<algorithms::contact_solver::ContactSolver::kCG>>,
+    &StepIntegrator<ListWith<algorithms::NewtonSolve>>,
+    &StepIntegrator<ListWith<algorithms::CgSolve>>,
 };
 
 // The ticks of an integrator whose list has no contact solve: the same one for

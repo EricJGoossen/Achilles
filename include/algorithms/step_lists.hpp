@@ -73,41 +73,24 @@ using ContactSolverIterations = util::ConcatT<
 // up, take the warmstart or not, iterate, hand qacc back; after the collision
 // pipeline and before the integrator, as in mj_step.
 //
-// Newton never forms H = M + J^T D J either: H is M with each body's own
-// active rows' stiffness K_b = sum D w w^T added to its inertia, and each
-// active limit row's D added to its DOF, so H^-1 y is M^-1 y's tree passes
-// over factors of those inertias. That is exact when every contact is against
-// a body outside the tree, like the ground; between two moving bodies the
-// cross terms are dropped, which keeps H positive definite and the step a
-// descent direction. H is factored once a tick, after the warmstart.
-template <contact_solver::ContactSolver Solver>
-struct ContactSolveFor;
-
-// Newton's solve: its first update factors H.
-template <>
-struct ContactSolveFor<contact_solver::ContactSolver::kNewton> {
-  using Type = util::ConcatT<
-      util::
-          TypeList<contact_solver::SetupStep, contact_solver::NewtonFactorStep>,
-      ContactSolverIterations<contact_solver::NewtonUpdateStep>,
-      util::TypeList<contact_solver::FinishStep>>;
-};
+// The solvers differ only in their updates: FirstUpdate runs once, right after
+// the warmstart, and Update ends every iteration.
+template <typename FirstUpdate, typename Update>
+using ContactSolveOf = util::ConcatT<
+    util::TypeList<contact_solver::SetupStep, FirstUpdate>,
+    ContactSolverIterations<Update>,
+    util::TypeList<contact_solver::FinishStep>>;
 
 // CG's solve.
-template <>
-struct ContactSolveFor<contact_solver::ContactSolver::kCG> {
-  using Type = util::ConcatT<
-      util::TypeList<contact_solver::SetupStep, contact_solver::UpdateStep>,
-      ContactSolverIterations<contact_solver::UpdateStep>,
-      util::TypeList<contact_solver::FinishStep>>;
-};
-
-// Solver's whole solve (ContactSolveFor).
-template <contact_solver::ContactSolver Solver>
-using ContactSolveWith = typename ContactSolveFor<Solver>::Type;
+using CgSolve =
+    ContactSolveOf<contact_solver::UpdateStep, contact_solver::UpdateStep>;
+// Newton's solve: its first update factors H, and the rest reuse the factors.
+using NewtonSolve = ContactSolveOf<
+    contact_solver::NewtonFactorStep,
+    contact_solver::NewtonUpdateStep>;
 
 // The default solver's solve.
-using ContactSolve = ContactSolveWith<contact_solver::ContactSolver::kCG>;
+using ContactSolve = CgSolve;
 
 // Integrators are the Step lists one tick runs; ABA's fields are shared with
 // every integrator's, so each ABAStep reads what the Step before it wrote.
@@ -129,18 +112,18 @@ using Collision = util::TypeList<
 // between Step() calls.
 
 // mj_step's order: ABA at (q, qd), this pose's contacts, the contact solver's
-// constrained qacc, sensing, then Euler's kick and position update.
-template <contact_solver::ContactSolver Solver>
+// constrained qacc, sensing, then Euler's kick and position update. Solve is
+// the contact solve's list (CgSolve or NewtonSolve).
+template <typename Solve>
 using SemiImplicitEulerWith = util::ConcatT<
     Effort,
     util::TypeList<aba::ABAStep>,
     Collision,
-    ContactSolveWith<Solver>,
+    Solve,
     Sensing,
     util::TypeList<euler::VelocityStep, euler::PositionStep, clock::TickStep>>;
 // Semi-implicit Euler with the default contact solver.
-using SemiImplicitEuler =
-    SemiImplicitEulerWith<contact_solver::ContactSolver::kCG>;
+using SemiImplicitEuler = SemiImplicitEulerWith<ContactSolve>;
 
 // algorithms/verlet's tick. Sensing follows the first ABA, at (q_n, qd_n).
 using VelocityVerlet = util::ConcatT<
@@ -196,10 +179,10 @@ using RungeKutta4 = util::ConcatT<
 // (a DC motor's back-EMF and friction) are computed explicitly, inside the
 // actuator, from the tick's starting state. Nothing is left for D, so the
 // scheme is semi-implicit Euler.
-template <contact_solver::ContactSolver Solver>
-using ImplicitFastWith = SemiImplicitEulerWith<Solver>;
+template <typename Solve>
+using ImplicitFastWith = SemiImplicitEulerWith<Solve>;
 // Implicit-fast with the default contact solver.
-using ImplicitFast = ImplicitFastWith<contact_solver::ContactSolver::kCG>;
+using ImplicitFast = ImplicitFastWith<ContactSolve>;
 
 // What runs once at Simulation::Init, before the first tick (MuJoCo's
 // mj_setConst): ABA at the initial pose, the contact solver's

@@ -22,9 +22,10 @@ solve), with their repeat counts.
   time it started from.
 - Sensing runs once per tick, at the tick's starting state, after any solve
   and before anything integrates.
-- A tick list that solves contacts is a template on the `ContactSolver`,
-  and `kIntegrators` holds one tick per solver. Lists without a contact
-  solve hold the same tick for each (`kStepsWithout`).
+- A tick list that solves contacts is a template on its solve (`CgSolve` or
+  `NewtonSolve`, both a `ContactSolveOf`), and `kIntegrators` holds one tick
+  per `ContactSolver`. Lists without a contact solve hold the same tick for
+  each (`kStepsWithout`).
 - `Setup` runs ABA at the initial pose before the contact solver's
   `InvWeightStep` and before the attachments start.
 

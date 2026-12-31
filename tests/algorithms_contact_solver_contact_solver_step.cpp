@@ -57,7 +57,6 @@ using achilles::test_support::RevoluteZJointArow;
 using achilles::test_support::TempDir;
 using achilles::test_support::WeldedJoint;
 using achilles::util::TypeList;
-using contact_solver::ContactSolver;
 using contact_solver::ContactSolverAlgorithm;
 using contact_solver::ContactSolverField;
 
@@ -684,18 +683,18 @@ TEST(InvWeightStep, ImprovementScaleIsOneOverTheMassMatrixsTrace) {
 
 namespace {
 
-// Forward, with the solve of `Solver`.
-template <ContactSolver Solver>
-using ForwardWith = achilles::util::
-    ConcatT<TypeList<aba::ABAStep>, Collision, ContactSolveWith<Solver>>;
+// Forward, with `Solve` as its contact solve.
+template <typename Solve>
+using ForwardWith =
+    achilles::util::ConcatT<TypeList<aba::ABAStep>, Collision, Solve>;
 
-// The ball's qdd after one forward with `Solver`, from a fresh sim.
-template <ContactSolver Solver>
+// The ball's qdd after one forward with `Solve`, from a fresh sim.
+template <typename Solve>
 F BallQddWith(const SimConfig& config) {
   TempDir dir;
   RegisteredSim sim = MakeBallOnGround(dir, 0.09F);
   RunSteps<SetupList>(sim, config, 0.0F);
-  RunSteps<ForwardWith<Solver>>(sim, config);
+  RunSteps<ForwardWith<Solve>>(sim, config);
   return Qdd(sim, 2);
 }
 
@@ -705,8 +704,8 @@ F BallQddWith(const SimConfig& config) {
 TEST(Solve, NewtonAndCgLandOnTheSameAnswer) {
   SimConfig config = DownwardGravity();
 
-  F newton = BallQddWith<ContactSolver::kNewton>(config);
-  F cg = BallQddWith<ContactSolver::kCG>(config);
+  F newton = BallQddWith<NewtonSolve>(config);
+  F cg = BallQddWith<CgSolve>(config);
 
   EXPECT_NEAR(newton / cg, 1.0F, 1e-4F);
 }
@@ -748,8 +747,8 @@ TEST(Solve, ToleranceOnlyChangesWhenTheSolveStops) {
   SimConfig loose = DownwardGravity();
   loose.contact_solver.tolerance = 1e30F;
 
-  F strict_qdd = BallQddWith<ContactSolver::kNewton>(strict);
-  F loose_qdd = BallQddWith<ContactSolver::kNewton>(loose);
+  F strict_qdd = BallQddWith<NewtonSolve>(strict);
+  F loose_qdd = BallQddWith<NewtonSolve>(loose);
 
   EXPECT_NEAR(strict_qdd / loose_qdd, 1.0F, 1e-3F);
 }

@@ -4,8 +4,8 @@
 
 The stages of the soft-constraint contact solver, MuJoCo's primal Newton
 or CG: set up rows, then iterate direction, line search and update, then
-hand the constrained acceleration back to ABA. `ContactSolveWith<Solver>`
-(`algorithms/step_lists.hpp`) is each solver's whole solve. Iterations past
+hand the constrained acceleration back to ABA. `CgSolve` and `NewtonSolve`
+(`algorithms/step_lists.hpp`) are each solver's whole solve. Iterations past
 the first stop once converged (`engine::context::RepeatWhileStep` on
 `kContinue`).
 
@@ -16,9 +16,8 @@ the first stop once converged (`engine::context::RepeatWhileStep` on
   topology (`algorithms/row_sets/collision_pairs.hpp`).
 - Reads ABA's factors and body state, the narrow phase's contacts and the
   joint limit rows through shared slots.
-- `ContactSolveWith<Solver>` is part of the `SemiImplicitEulerWith<Solver>`
-  tick list; `InvWeightStep` is part of `Setup`
-  (`algorithms/step_lists.hpp`).
+- Either solve is the `Solve` in the `SemiImplicitEulerWith<Solve>` tick
+  list; `InvWeightStep` is part of `Setup` (`algorithms/step_lists.hpp`).
 - `NewtonFactorStep` factors H once per tick, after the warmstart; the
   `NewtonUpdateStep`s after it reuse the factors.
 - `FinishStep` writes the constrained `qacc` into ABA's `qdd`, which the
@@ -26,7 +25,7 @@ the first stop once converged (`engine::context::RepeatWhileStep` on
 
 ## Invariants
 
-- `ContactSolve` runs after ABA and the collision pipeline in the same tick, and
+- The solve runs after ABA and the collision pipeline in the same tick, and
   before sensing and integration.
 - At most `kContactSolverIterations` iterations, the first always; each runs
   `kLineSearchIterations` line-search steps.
@@ -45,8 +44,8 @@ the first stop once converged (`engine::context::RepeatWhileStep` on
 - Newton keeps one tick's first factors, so where contacts change state
   during the solve it can reach the iteration cap short of converged:
   `waypoint_robot`'s wheels slip more with it than with CG.
-- Contact only exists in integrators whose tick list includes
-  `ContactSolve`.
+- Contact only exists in integrators whose tick list includes a contact
+  solve.
 
 ## When changing it
 
