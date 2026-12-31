@@ -181,6 +181,38 @@ TEST(Motor, RejectsParamsItCantRunOn) {
   rejected([](DcMotor::Params& p) { p.back_emf_constant = -1.0F; });
   rejected([](DcMotor::Params& p) { p.losses.viscous.coefficient = -1.0F; });
   rejected([](DcMotor::Params& p) { p.losses.coulomb.level = -1.0F; });
+  rejected([](DcMotor::Params& p) { p.thermal_resistance = -1.0F; });
+  rejected([](DcMotor::Params& p) { p.thermal_time_constant = 0.0F; });
+}
+
+// 10 A through 0.2 ohm is 20 W; at 2 K/W the winding settles 40 K over
+// ambient, rising as 1 - exp(-t / tau).
+TEST(Motor, WindingHeatsWithItsLoss) {
+  DcMotor::Params params = TestMotor();
+  params.thermal_resistance = 2.0F;
+  params.thermal_time_constant = 1.0F;
+  const DcMotor motor(AttachmentOptions{}, kAxis, params);
+  DcMotor::Subspace subspace{};
+  subspace(2, 0) = 1.0F;
+  const DcMotor::Velocity qd(0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+  DcMotorState state;
+  DcMotorOutput out;
+  DcMotorCommand command = DcMotorCommand::Current(10.0F);
+  const auto run = [&](int ticks) {
+    for (int i = 0; i < ticks; ++i) {
+      motor.Drive(AttachmentTick{0.001F}, qd, subspace, &command, &state, &out);
+    }
+    return out.temperature;
+  };
+  EXPECT_NEAR(run(1000), 25.0F + (40.0F * (1.0F - std::exp(-1.0F))), 0.1F);
+  EXPECT_NEAR(run(9000), 65.0F, 0.1F);
+}
+
+// With no thermal resistance, the default, it reads ambient from the first
+// update whatever current flows.
+TEST(Motor, WithoutAThermalResistanceItStaysAtAmbient) {
+  const auto out = Spin(TestMotor(), DcMotorCommand::Current(10.0F), 0.0F);
+  EXPECT_FLOAT_EQ(out.temperature, 25.0F);
 }
 
 // Building one from params WhyInvalid rejects is a developer bug.

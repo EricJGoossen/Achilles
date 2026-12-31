@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -57,14 +58,17 @@ struct DcMotorState {
   domain::error::Saturate<float>::State current_limit;  // the driver's
   domain::error::LossModel::State losses;               // the mechanism's
   domain::error::ErrorModel<float>::State error;        // the torque's
+  float temperature = 0.0F;      // the winding's, degC, ambient at first
+  bool thermal_started = false;  // whether `temperature` is set yet
 };
 
-// One update: the torque the joint got, and what a controller's current
-// feedback reports.
+// One update: the torque the joint got, and what a controller's current and
+// temperature feedback report.
 // Example: float amps = motor.Read().value.current;
 struct DcMotorOutput {
-  float effort = 0.0F;   // N*m, at the joint
-  float current = 0.0F;  // A, in the winding
+  float effort = 0.0F;       // N*m, at the joint
+  float current = 0.0F;      // A, in the winding
+  float temperature = 0.0F;  // degC, of the winding
 };
 
 // A DC motor driving its joint through a gearbox: brushed, or brushless behind
@@ -72,7 +76,9 @@ struct DcMotorOutput {
 // tracked instantly; a voltage sets the current through the resistance, less
 // back-EMF. Kt and the gear ratio carry it to the joint; the speed curve,
 // current limit, losses and error are effects. Constants are at the rotor, as
-// datasheets give them; `gear_ratio` 1/19 is 19:1.
+// datasheets give them; `gear_ratio` 1/19 is 19:1. The winding heats with its
+// I^2 R loss through a first-order thermal model, as a datasheet's thermal
+// section gives it, and only reports it: resistance doesn't change with it.
 // Example:
 // sim.Actuator<DcMotor>("left_motor").Write(DcMotorCommand::Current(1));
 class DcMotor : public Actuator<
@@ -92,12 +98,15 @@ class DcMotor : public Actuator<
   // Its settings, at the rotor.
   // Example: DcMotor::Params{.torque_constant = 0.03F, .gear_ratio = 0.1F, ...}
   struct Params {
-    float torque_constant = 0.0F;             // Kt, N*m per A
-    float back_emf_constant = 0.0F;           // Ke, V per rad/s
-    float resistance = 1.0F;                  // ohm, phase to phase
-    float bus_voltage = 0.0F;                 // V
-    float max_current = 0.0F;                 // A, the driver's limit
-    float gear_ratio = 1.0F;                  // output turns per rotor turn
+    float torque_constant = 0.0F;       // Kt, N*m per A
+    float back_emf_constant = 0.0F;     // Ke, V per rad/s
+    float resistance = 1.0F;            // ohm, phase to phase
+    float bus_voltage = 0.0F;           // V
+    float max_current = 0.0F;           // A, the driver's limit
+    float gear_ratio = 1.0F;            // output turns per rotor turn
+    float ambient_temperature = 25.0F;  // degC
+    float thermal_resistance = 0.0F;  // K/W, winding to ambient; 0: no heating
+    float thermal_time_constant = 60.0F;      // s
     domain::error::LossModel::Params losses;  // friction and gearbox loss
     ErrorModel::Params error;                 // on the joint's torque, N*m
   };
@@ -110,6 +119,9 @@ class DcMotor : public Actuator<
       setting::Setting{"bus_voltage", &Params::bus_voltage},
       setting::Setting{"max_current", &Params::max_current},
       setting::Setting{"gear_ratio", &Params::gear_ratio},
+      setting::Setting{"ambient_temperature", &Params::ambient_temperature},
+      setting::Setting{"thermal_resistance", &Params::thermal_resistance},
+      setting::Setting{"thermal_time_constant", &Params::thermal_time_constant},
       setting::Setting{
           "gearbox_efficiency",
           &Params::losses,
@@ -138,8 +150,8 @@ class DcMotor : public Actuator<
   };
 
   // What's wrong with `params` -- a motor constant that must be positive and
-  // isn't, a gearbox efficiency outside (0, 1], or a negative loss -- or
-  // nothing.
+  // isn't, a gearbox efficiency outside (0, 1], or a negative loss or thermal
+  // resistance -- or nothing.
   //
   // params: its settings.
   // Returns: what's wrong, or nothing.
@@ -148,19 +160,20 @@ class DcMotor : public Actuator<
     const auto& losses = params.losses;
     if (params.torque_constant <= 0.0F || params.bus_voltage <= 0.0F ||
         params.max_current <= 0.0F || params.resistance <= 0.0F ||
-        params.gear_ratio <= 0.0F || losses.coulomb.smoothing <= 0.0F) {
+        params.gear_ratio <= 0.0F || losses.coulomb.smoothing <= 0.0F ||
+        params.thermal_time_constant <= 0.0F) {
       return "DcMotor: torque_constant, bus_voltage, max_current, resistance, "
-             "gear_ratio and coulomb_smoothing must be positive.";
+             "gear_ratio, coulomb_smoothing and thermal_time_constant must be "
+             "positive.";
     }
     if (losses.transmission.efficiency <= 0.0F ||
         losses.transmission.efficiency > 1.0F) {
       return "DcMotor: gearbox_efficiency must be in (0, 1].";
     }
     if (params.back_emf_constant < 0.0F || losses.viscous.coefficient < 0.0F ||
-        losses.coulomb.level < 0.0F) {
-      return "DcMotor: back_emf_constant, viscous_friction and "
-             "coulomb_friction "
-             "must not be negative.";
+        losses.coulomb.level < 0.0F || params.thermal_resistance < 0.0F) {
+      return "DcMotor: back_emf_constant, viscous_friction, coulomb_friction "
+             "and thermal_resistance must not be negative.";
     }
     return std::nullopt;
   }
@@ -199,7 +212,7 @@ class DcMotor : public Actuator<
   // subspace: its joint's S.
   // command: the standing command, held.
   // state: (out) its effects' state.
-  // out: (out) the effort and current.
+  // out: (out) the effort, current and winding temperature.
   // Example: motor.Drive(tick, qd, s, &command, &state, &out);
   void Drive(
       const AttachmentTick& tick,
@@ -229,6 +242,7 @@ class DcMotor : public Actuator<
         current_limit_, state->current_limit, rng, tick.dt, current
     );
     out->current = current;
+    out->temperature = Heat(tick.dt, current, state);
 
     const float rotor_torque = LossModel::Apply(
         params_.losses,
@@ -247,7 +261,34 @@ class DcMotor : public Actuator<
     );
   }
 
+  // Its settings, as configured.
+  const Params& GetParams() const { return params_; }
+
  private:
+  // One step of the winding's thermal model: toward ambient plus its I^2 R
+  // loss through the thermal resistance, integrated exactly over dt, so any
+  // step is stable.
+  //
+  // dt: the step, in s.
+  // current: the winding's, in A.
+  // state: (out) the temperature so far.
+  // Returns: the new temperature, in degC.
+  // Example: out->temperature = Heat(tick.dt, current, state);
+  float Heat(float dt, float current, DcMotorState* state) const {
+    if (!state->thermal_started) {
+      state->thermal_started = true;
+      state->temperature = params_.ambient_temperature;
+    }
+    if (params_.thermal_resistance > 0.0F) {
+      const float loss = current * current * params_.resistance;
+      const float settled =
+          params_.ambient_temperature + (loss * params_.thermal_resistance);
+      const float blend = 1.0F - std::exp(-dt / params_.thermal_time_constant);
+      state->temperature += (settled - state->temperature) * blend;
+    }
+    return state->temperature;
+  }
+
   Params params_;  // its settings
   // The bus voltage's limit on current: V / R at rest, none at V / Ke.
   domain::error::SpeedCurve::Params speed_curve_;
