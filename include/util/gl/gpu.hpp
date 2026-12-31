@@ -36,6 +36,12 @@ namespace achilles::util::gl {
 // Example: if (auto why = gl::WhyUnavailable()) { throw ...; }
 std::optional<std::string> WhyUnavailable();
 
+// Lets go of the context if the calling thread holds it, so that whichever
+// thread renders next can take it: only one can hold it at a time.
+//
+// Example: gl::ReleaseContext();  // checked here, stepped on another thread
+void ReleaseContext();
+
 // One mesh to draw. Uploaded on first use and cached by its vertex data's
 // address, so it must stay alive and unchanged for the process.
 // Example: gl::MeshData cube{geometry::UnitCube().vertices, ...};

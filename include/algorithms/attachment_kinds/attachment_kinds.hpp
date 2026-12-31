@@ -16,6 +16,7 @@
 #include "domain/attachment/attachment.hpp"
 #include "domain/attachment/attachment_contract.hpp"
 #include "domain/sensing/accelerometer.hpp"
+#include "domain/sensing/attitude.hpp"
 #include "domain/sensing/camera.hpp"
 #include "domain/sensing/encoder.hpp"
 #include "domain/sensing/gyroscope.hpp"
@@ -138,6 +139,7 @@ using SensorKinds = util::TypeList<
     domain::sensing::Magnetometer,
     domain::sensing::Lidar,
     domain::sensing::Camera,
+    domain::sensing::Attitude,
     domain::sensing::truth::JointPosition,
     domain::sensing::truth::JointVelocity,
     domain::sensing::truth::JointAcceleration,

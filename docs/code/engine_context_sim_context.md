@@ -4,7 +4,8 @@
 
 The runtime object every step receives as `sim_state`: every hosted
 algorithm's view, one topology and layout per ordering policy, and one
-parity per buffer group. Also runs step lists.
+parity per buffer group. Also runs step lists, once (`Step`) or while a
+whole-sim flag is set (`StepWhile`).
 
 ## Connections
 
@@ -26,12 +27,18 @@ parity per buffer group. Also runs step lists.
   whether it uses them or not.
 - Hosting and stepping are separate: an algorithm can be hosted and never
   stepped by the selected integrator.
+- `StepWhile` reads its flag at index 0, so the flag must be a
+  `GlobalIndexing` field, and the step list must write it for the next check.
 
 ## Pitfalls
 
 - Handles and copied contexts outlive nothing: re-`Init` builds a new arena
   and leaves old copies dangling.
 - `Step` takes the concrete `algorithms::ScalarOperationT` for `dt`.
+- `StepWhile` depends on data: ticks don't all run the same passes. Its
+  `MaxRepeats` bounds the worst case.
+- A step list holds types, so a loop inside one needs a step whose `Step`
+  calls `StepWhile`.
 
 ## When changing it
 

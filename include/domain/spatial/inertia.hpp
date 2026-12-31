@@ -443,7 +443,7 @@ class InertiaOperator {
   constexpr std::tuple<Matrix6x6> ToTuple() const {
     return std::make_tuple(data_);
   }
-  constexpr Matrix6x6 AsMatrix() const { return data_; }
+  constexpr const Matrix6x6& AsMatrix() const { return data_; }
   constexpr bool IsInverse() const { return Inverted; }
   // The same inertia as a rigid body's sparse parameters.
   //

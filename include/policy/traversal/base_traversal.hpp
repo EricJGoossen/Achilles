@@ -53,12 +53,19 @@ struct TraversalProbe {
   explicit operator size_t() const { return 0; }   // a bare count's
 };
 
+// The least a gated pass's gate can be (scan::PairGateLike).
+// Example: requires(detail::PairGateProbe g) { T::Apply(f, rows, pairs, g); }
+struct PairGateProbe {
+  bool Open(size_t /*group*/) const { return true; }  // opens every group
+};
+
 }  // namespace detail
 
 // Guarantees T is a traversal: default-constructible, with a kDirection, a
 // static Apply driving a callable over every (target, source) index pair, and
 // an InitOp calling an Op's Initialize once at the base row. A pass over pairs
-// takes the pair topology after the rows. A traversal is handed everything
+// takes the pair topology after the rows, and a gated one its gate after that.
+// A traversal is handed everything
 // the Step was, so passes wanting different things share one Step.
 template <typename T>
 concept TraversalLike =
@@ -92,6 +99,26 @@ concept TraversalLike =
              const domain::topology::PairTopology& pairs
          ) {
            { T::InitOp(callable, topology, pairs) } -> std::same_as<void>;
+         }
+     ) ||
+     // A gated pass over pairs (GatedPairTraversal) takes a gate after the
+     // pair topology.
+     (
+         requires(
+             void (&callable)(size_t, size_t),
+             detail::TraversalProbe topology,
+             const domain::topology::PairTopology& pairs,
+             detail::PairGateProbe gate
+         ) {
+           { T::Apply(callable, topology, pairs, gate) } -> std::same_as<void>;
+         } &&
+         requires(
+             void (&callable)(size_t),
+             detail::TraversalProbe topology,
+             const domain::topology::PairTopology& pairs,
+             detail::PairGateProbe gate
+         ) {
+           { T::InitOp(callable, topology, pairs, gate) } -> std::same_as<void>;
          }
      ));
 
