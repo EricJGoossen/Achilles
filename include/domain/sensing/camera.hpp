@@ -18,6 +18,7 @@
 #include <string_view>
 #include <tuple>
 
+#include "domain/geometry/mesh_library.hpp"
 #include "domain/geometry/unit_meshes.hpp"
 #include "domain/geometry/visual_shape.hpp"
 #include "domain/math/matrix.hpp"
@@ -264,12 +265,13 @@ class BasicCamera : public Sensor<
   // this sample sees -- at its world pose composed with its visual pose,
   // shifted out along that frame's +y by its half-height (limbs hang off their
   // joint), colored by its color or a fallback -- and a cylinder's stripe too.
+  // A mesh isn't shifted, and its own colors stand unless tinted.
   //
   // pose: its own body's pose, unused: Read renders from it.
   // body_pose: the seen body's pose in world.
   // visual_pose: where it's drawn, in its frame.
-  // extents: its drawn half-extents.
-  // color: its rgb, or zero for a fallback.
+  // extents: its drawn half-extents, or a mesh's scale.
+  // color: its rgb, or zero for a fallback, or a mesh's own.
   // shape: its visual_shape code.
   // state: (out) what this sample sees.
   // Example: camera.Observe(tick, own, body, visual, extents, rgb, shape, &s);
@@ -286,16 +288,26 @@ class BasicCamera : public Sensor<
     if (extents.IsZero()) {
       return;
     }
+    const spatial::Transform<float> world_from_visual =
+        body_pose * geometry::ToVisualPose(visual_pose);
+    const geometry::VisualShape drawn = geometry::ShapeOf(shape.Value());
+    if (drawn == geometry::VisualShape::kMesh) {
+      const math::Vector3<float> tint =
+          color.IsZero() ? math::Vector3<float>(1.0F, 1.0F, 1.0F) : color;
+      const std::uint32_t mesh =
+          kLibraryMeshes + geometry::MeshIndexOf(shape.Value());
+      See(world_from_visual, extents, tint, mesh, state);
+      return;
+    }
     const spatial::Transform<float> world_from_shape =
-        body_pose * geometry::ToVisualPose(visual_pose) *
-        spatial::Transform<float>(
-            math::Vector3<float>(0.0F, extents.Y(), 0.0F),
-            math::Quaternion<float>::Identity()
-        );
+        world_from_visual * spatial::Transform<float>(
+                                math::Vector3<float>(0.0F, extents.Y(), 0.0F),
+                                math::Quaternion<float>::Identity()
+                            );
     const math::Vector3<float> rgb =
         color.IsZero() ? FallbackColor(state->seen_bodies) : color;
     ++state->seen_bodies;
-    switch (geometry::ShapeOf(shape.Value())) {
+    switch (drawn) {
       case geometry::VisualShape::kSphere:
         See(world_from_shape, extents, rgb, kSphereMesh, state);
         break;
@@ -306,6 +318,8 @@ class BasicCamera : public Sensor<
       case geometry::VisualShape::kBox:
         See(world_from_shape, extents, rgb, kBoxMesh, state);
         break;
+      case geometry::VisualShape::kMesh:
+        break;  // drawn above
     }
   }
 
@@ -357,24 +371,47 @@ class BasicCamera : public Sensor<
   }
 
  private:
-  // Meshes()' order: a box, then a sphere, a cylinder and its stripe.
+  // Meshes()' order: a box, then a sphere, a cylinder and its stripe, then
+  // every MeshLibrary mesh.
   static constexpr std::uint32_t kBoxMesh = 0;
-  static constexpr std::uint32_t kSphereMesh = 1;    // UnitSphere
-  static constexpr std::uint32_t kCylinderMesh = 2;  // UnitCylinder
-  static constexpr std::uint32_t kStripeMesh = 3;    // UnitCylinderStripe
+  static constexpr std::uint32_t kSphereMesh = 1;     // UnitSphere
+  static constexpr std::uint32_t kCylinderMesh = 2;   // UnitCylinder
+  static constexpr std::uint32_t kStripeMesh = 3;     // UnitCylinderStripe
+  static constexpr std::uint32_t kLibraryMeshes = 4;  // MeshLibrary's first
 
-  // The unit shapes every camera draws with, as the GPU takes them.
+  // The meshes a camera can draw, as the GPU takes them.
+  // Example: thread_local MeshTable table;
+  struct MeshTable {
+    std::array<
+        util::gl::MeshData,
+        kLibraryMeshes + geometry::MeshLibrary::kCapacity>
+        meshes{};           // the unit shapes, then the library's
+    std::size_t count = 0;  // of them filled
+  };
+
+  // Every mesh to draw with: the unit shapes and the MeshLibrary's. Each
+  // thread keeps its own table and adds only what's new since, so a render
+  // allocates nothing.
   //
-  // Returns: in kBoxMesh .. kStripeMesh order.
+  // Returns: in kBoxMesh .. kStripeMesh order, then the library's.
   // Example: util::gl::Render(stream, view, Meshes(), instances);
   static std::span<const util::gl::MeshData> Meshes() {
-    static const std::array<util::gl::MeshData, 4> kMeshes = {
-        ToMeshData(geometry::UnitCube()),
-        ToMeshData(geometry::UnitSphere()),
-        ToMeshData(geometry::UnitCylinder()),
-        ToMeshData(geometry::UnitCylinderStripe()),
-    };
-    return kMeshes;
+    thread_local MeshTable table;
+    if (table.count == 0) {
+      table.meshes[kBoxMesh] = ToMeshData(geometry::UnitCube());
+      table.meshes[kSphereMesh] = ToMeshData(geometry::UnitSphere());
+      table.meshes[kCylinderMesh] = ToMeshData(geometry::UnitCylinder());
+      table.meshes[kStripeMesh] = ToMeshData(geometry::UnitCylinderStripe());
+      table.count = kLibraryMeshes;
+    }
+    const geometry::MeshLibrary& library = geometry::MeshLibrary::Get();
+    const std::size_t total = kLibraryMeshes + library.Size();
+    for (; table.count < total; ++table.count) {
+      const geometry::TriangleMesh& mesh =
+          library.At(table.count - kLibraryMeshes);
+      table.meshes[table.count] = {mesh.vertices, mesh.indices, mesh.colors};
+    }
+    return std::span(table.meshes).first(table.count);
   }
   // A unit mesh, as the GPU takes it.
   //

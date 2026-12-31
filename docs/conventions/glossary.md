@@ -83,6 +83,8 @@
   lane group, or one global value.
 - **Traversal**: how rows are walked: forward or backward over a tree,
   linearly, or over pairs.
+- **Gate** (`PairGate`): a field of one word per lane group of pairs that a
+  gated pair traversal reads to pick the groups it visits; zero skips one.
 
 ## Running
 

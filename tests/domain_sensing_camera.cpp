@@ -15,6 +15,8 @@
 
 #include "achilles/build_config.hpp"
 #include "domain/attachment/attachment.hpp"
+#include "domain/geometry/mesh_library.hpp"
+#include "domain/geometry/visual_shape.hpp"
 #include "domain/math/quaternion.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
@@ -24,6 +26,9 @@
 
 using achilles::domain::attachment::AttachmentOptions;
 using achilles::domain::attachment::AttachmentTick;
+using achilles::domain::geometry::MeshCode;
+using achilles::domain::geometry::MeshLibrary;
+using achilles::domain::geometry::TriangleMesh;
 using achilles::domain::sensing::BasicCamera;
 using achilles::domain::sensing::Camera;
 using achilles::domain::sensing::CameraFrame;
@@ -165,6 +170,21 @@ TEST(CameraObserve, GathersEachSeenBodysMeshes) {
   EXPECT_GT(rgb[0] + rgb[1] + rgb[2], 0.0F);
 }
 
+// A mesh is drawn where it was modeled, unlike a unit shape, after the unit
+// shapes, and in its own colors when the body gives none.
+TEST(CameraObserve, SeesAMeshWhereItWasModeled) {
+  const SmallCamera camera(AttachmentOptions{}, Small());
+  auto state = std::make_unique<SmallCamera::State>();
+  See(camera, state.get(), Vector3(1, 2, 3), 1.0F, Vector3(0, 0, 0), MeshCode(5)
+  );
+  ASSERT_EQ(state->seen_count, 1U);
+  const auto& seen = state->seen[0];
+  EXPECT_EQ(seen.mesh, 9U);
+  EXPECT_FLOAT_EQ(seen.model[13], 2.0F);
+  EXPECT_FLOAT_EQ(seen.rgb[0], 1.0F);
+  EXPECT_FLOAT_EQ(seen.rgb[2], 1.0F);
+}
+
 // More meshes than a camera holds is a bug Simulation::Init prevents.
 TEST(CameraObserve, DiesSeeingMoreThanItCanHold) {
   const SmallCamera camera(AttachmentOptions{}, Small());
@@ -228,4 +248,36 @@ TEST(CameraRead, RendersWhatItSees) {
   EXPECT_NEAR(image.depth[center], 1.5F, 0.02F);
   EXPECT_GT(image.rgb[3 * center], image.rgb[(3 * center) + 2]);
   EXPECT_TRUE(std::isinf(image.depth[0]));
+}
+
+// A library mesh renders too, and its emission shows on a face turned away
+// from the light. Needs the GPU.
+TEST(CameraRead, RendersALibraryMeshAndItsGlow) {
+  if constexpr (!achilles::kWithGpu) {
+    GTEST_SKIP() << "no GPU in this build";
+  }
+  if (const std::optional<std::string> why =
+          achilles::util::gl::WhyUnavailable()) {
+    GTEST_SKIP() << *why;
+  }
+  // A black triangle facing the camera, giving off green.
+  const TriangleMesh mesh = {
+      .vertices = {0, -4, -4, -1, 0, 0, 0, 4, -4, -1, 0, 0, 0, 0, 4, -1, 0, 0},
+      .colors = {0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0},
+      .indices = {0, 1, 2}
+  };
+  const float code = MeshCode(MeshLibrary::Get().Add("glow", mesh));
+  const SmallCamera camera(AttachmentOptions{}, Small());
+  auto state = std::make_unique<SmallCamera::State>();
+  See(camera, state.get(), Vector3(2, 0, 0), 1.0F, Vector3(0, 0, 0), code);
+  CameraFrame frame;
+  camera.Read(
+      AttachmentTick{.stream = 8}, Transform::Identity(), state.get(), &frame
+  );
+  ASSERT_EQ(frame.width, 64U);
+  const auto& image = state->images[frame.image];
+  const std::size_t center = (24U * 64U) + 32U;
+  EXPECT_NEAR(image.depth[center], 2.0F, 0.02F);
+  EXPECT_EQ(image.rgb[(3 * center) + 1], 255);
+  EXPECT_EQ(image.rgb[3 * center], 0);
 }

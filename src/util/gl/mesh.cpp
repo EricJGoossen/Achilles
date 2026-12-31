@@ -5,11 +5,14 @@
 
 #include "util/gl/mesh.hpp"
 
+#include <array>
 #include <bit>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "util/gl/gl.hpp"
 
@@ -35,20 +38,35 @@ const void* ByteOffset(std::size_t bytes) {
 }  // namespace
 
 SolidMesh::SolidMesh(
-    std::span<const float> vertices, std::span<const std::uint32_t> indices
+    std::span<const float> vertices,
+    std::span<const std::uint32_t> indices,
+    std::span<const float> colors
 )
     : index_count_(static_cast<GLsizei>(indices.size())) {
+  assert(
+      (colors.empty() || colors.size() == vertices.size()) &&
+      "SolidMesh: needs a color for every vertex, or none."
+  );
   gl::g_functions.gen_vertex_arrays(1, &vao_);
   gl::g_functions.gen_buffers(1, &vbo_);
   gl::g_functions.gen_buffers(1, &ebo_);
 
   gl::g_functions.bind_vertex_array(vao_);
 
+  // The vertices, then as many floats of color.
+  std::vector<GLfloat> data(vertices.begin(), vertices.end());
+  data.insert(data.end(), colors.begin(), colors.end());
+  if (colors.empty()) {
+    constexpr std::array<GLfloat, 6> kWhite = {1, 1, 1, 0, 0, 0};
+    for (std::size_t i = 0; i < vertices.size() / kWhite.size(); ++i) {
+      data.insert(data.end(), kWhite.begin(), kWhite.end());
+    }
+  }
   gl::g_functions.bind_buffer(gl::kArrayBuffer, vbo_);
   gl::g_functions.buffer_data(
       gl::kArrayBuffer,
-      static_cast<gl::GLsizeiptr>(vertices.size() * sizeof(GLfloat)),
-      vertices.data(),
+      static_cast<gl::GLsizeiptr>(data.size() * sizeof(GLfloat)),
+      data.data(),
       gl::kStaticDraw
   );
 
@@ -69,6 +87,21 @@ SolidMesh::SolidMesh(
       1, 3, GL_FLOAT, GL_FALSE, kStride, ByteOffset(3 * sizeof(GLfloat))
   );
   gl::g_functions.enable_vertex_attrib_array(1);
+  // Per vertex too: its diffuse color (7) and emission (8).
+  const std::size_t color_bytes = vertices.size() * sizeof(GLfloat);
+  gl::g_functions.vertex_attrib_pointer(
+      7, 3, GL_FLOAT, GL_FALSE, kStride, ByteOffset(color_bytes)
+  );
+  gl::g_functions.enable_vertex_attrib_array(7);
+  gl::g_functions.vertex_attrib_pointer(
+      8,
+      3,
+      GL_FLOAT,
+      GL_FALSE,
+      kStride,
+      ByteOffset(color_bytes + (3 * sizeof(GLfloat)))
+  );
+  gl::g_functions.enable_vertex_attrib_array(8);
 
   // Per instance: the model matrix's four columns (attributes 2-5), then
   // its color (6), each advancing once per instance rather than per vertex.
