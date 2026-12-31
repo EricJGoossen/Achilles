@@ -622,6 +622,13 @@ std::optional<std::string> WhyUnavailable() {
   return kWhy;
 }
 
+void ReleaseContext() {
+  EGLDisplay display = eglGetCurrentDisplay();
+  if (display != EGL_NO_DISPLAY) {
+    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  }
+}
+
 void Render(
     std::uint64_t key,
     const CameraView& view,

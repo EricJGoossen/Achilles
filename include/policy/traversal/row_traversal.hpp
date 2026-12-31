@@ -75,9 +75,7 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
   ) {
     const size_t end = Range::template End<Stride>(rows);
     for (size_t j = Range::template Begin<Stride>(rows); j < end; ++j) {
-      Scan::template Visit<Stride>(
-          callable, rows, j, Source::template Of<Stride>(rows, j), rest...
-      );
+      VisitGroup(callable, rows, j, rest...);
     }
   }
 
@@ -97,9 +95,7 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
   ) {
     const size_t begin = Range::template Begin<Stride>(rows);
     for (size_t j = Range::template End<Stride>(rows); j-- > begin;) {
-      Scan::template Visit<Stride>(
-          callable, rows, j, Source::template Of<Stride>(rows, j), rest...
-      );
+      VisitGroup(callable, rows, j, rest...);
     }
   }
 
@@ -123,10 +119,47 @@ struct RowTraversal : BaseTraversal<Dir, Stride> {
       callable.Initialize(Source::template InitRow<Stride>(rows));
     }
   }
+
+ private:
+  // Visits group j with its source: one broadcast row when Source says the
+  // group's lanes share it (ParentSource::SharesParent). The topology fixes
+  // that at init, so the choice never depends on tick data.
+  //
+  // Callable: an OpInvoker.
+  // Rows: a topology or a count.
+  // Rest: whatever else the Step was given, for Scan.
+  // callable: what's called.
+  // rows: what's walked.
+  // j: the group.
+  // rest: the rest.
+  // Example: VisitGroup(callable, rows, j, rest...);
+  template <typename Callable, typename Rows, typename... Rest>
+  static constexpr void VisitGroup(
+      const Callable& callable, const Rows& rows, size_t j, const Rest&... rest
+  ) {
+    if constexpr (Stride > 1 && requires {
+                    Source::template SharesParent<Stride>(rows, j);
+                  }) {
+      if (Source::template SharesParent<Stride>(rows, j)) {
+        Scan::template Visit<Stride>(
+            callable,
+            rows,
+            j,
+            Source::template SharedParent<Stride>(rows, j),
+            rest...
+        );
+        return;
+      }
+    }
+    Scan::template Visit<Stride>(
+        callable, rows, j, Source::template Of<Stride>(rows, j), rest...
+    );
+  }
 };
 
 // Each joint after its parent (forward) or before it (backward), handed its
-// parent's group as ArgIndex::kParent.
+// parent's group -- or, batched, the one row its lanes share -- as
+// ArgIndex::kParent.
 template <Direction Dir, size_t Stride>
 using TreeTraversal = RowTraversal<Dir, Stride, source::ParentSource>;
 
