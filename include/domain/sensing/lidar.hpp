@@ -60,13 +60,17 @@ using LidarShapePose = quantity::CollisionPose;
 using LidarShapeExtents = quantity::CollisionExtents;
 // A body's collision shape's radius.
 using LidarShapeRadius = quantity::CollisionRadius;
+// A body's collision groups.
+using LidarShapeGroup = quantity::CollisionGroup;
 
 // A scanning lidar: casts a fan (or, with several channels, a stack of fans)
 // of beams from its mount against every body's collision shape, and reports
 // the range to the nearest hit per beam. Each sample, Observe runs once per
 // body, culling it when out of range; Read applies the error effects. A beam
-// starting inside a body (its own housing) doesn't see it. Set a period:
-// it costs nothing on ticks it isn't sampling.
+// starting inside a body (its own housing) doesn't see it, nor a body in
+// ignore_groups: say the robot it rides, which a real one sees past through
+// gaps the collision shapes don't have. Set a period: it costs nothing on
+// ticks it isn't sampling.
 // Example: sim.Sensor<Lidar>("front_lidar").Read().value.ranges;
 class Lidar
     : public Sensor<Lidar, SimInputs<LidarPose>, LidarReturns, LidarScan> {
@@ -75,10 +79,12 @@ class Lidar
       LidarPose,
       LidarShapePose,
       LidarShapeExtents,
-      LidarShapeRadius>;
+      LidarShapeRadius,
+      LidarShapeGroup>;
   using Pose = LidarPose::Value;
   using Extents = LidarShapeExtents::Value;
   using Radius = LidarShapeRadius::Value;
+  using Group = LidarShapeGroup::Value;
 
   static constexpr std::string_view kListName = "lidar";  // its .arow kind
 
@@ -98,6 +104,8 @@ class Lidar
     float vertical_fov = 0.0F;                                // rad
     float min_range = 0.05F;  // m: nearer hits aren't seen
     float max_range = 30.0F;  // m: farther hits aren't seen
+    // Collision groups it doesn't see, a bit each as in collision_group.
+    std::uint32_t ignore_groups = 0;
     // Range errors, in meters, per beam (domain/error).
     domain::error::ConstantBias<float>::Params range_bias;  // offset
     domain::error::SampleNoise<float>::Params range_noise;  // per sample
@@ -113,6 +121,7 @@ class Lidar
       setting::Setting{"vertical_fov", &Params::vertical_fov},
       setting::Setting{"min_range", &Params::min_range},
       setting::Setting{"max_range", &Params::max_range},
+      setting::Setting{"ignore_groups", &Params::ignore_groups},
       setting::Setting{
           "range_bias",
           &Params::range_bias,
@@ -180,15 +189,17 @@ class Lidar
   }
 
   // One body of a sample: narrows every beam's nearest hit against the body's
-  // collision shape, unless its bounding sphere is out of range.
+  // collision shape, unless it's in an ignored group or its bounding sphere is
+  // out of range.
   //
   // pose: the lidar's own body's pose in world.
   // body_pose: the scanned body's pose in world.
   // shape_pose: its collision shape's pose within it.
   // extents: the shape's inner half-extents.
   // radius: the shape's radius.
+  // group: the collision groups it's in.
   // returns: (out) the nearest hit per beam so far.
-  // Example: lidar.Observe(tick, pose, body, shape, extents, radius, &out);
+  // Example: lidar.Observe(tick, pose, body, shape, half, radius, group, &out);
   void Observe(
       const AttachmentTick& /*tick*/,
       const Pose& pose,
@@ -196,8 +207,13 @@ class Lidar
       const Pose& shape_pose,
       const Extents& extents,
       const Radius& radius,
+      const Group& group,
       LidarReturns* returns
   ) const {
+    if ((group & Group(static_cast<std::int32_t>(params_.ignore_groups))) !=
+        Group::Zero()) {
+      return;
+    }
     const domain::geometry::SweptBox<float> shape(extents, radius.Value());
     const float bound = extents.Norm() + radius.Value();
     if (bound <= 0.0F) {

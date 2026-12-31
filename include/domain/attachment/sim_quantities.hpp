@@ -5,8 +5,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <string_view>
 
+#include "domain/math/activation_mask.hpp"
 #include "domain/math/matrix.hpp"
 #include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
@@ -87,6 +90,14 @@ struct CollisionExtents {
 // Example: SimInputs<quantity::CollisionRadius>
 struct CollisionRadius {
   using Value = math::Scalar<float>;  // what a kind receives
+};
+// How many collision groups there are, a bit each.
+inline constexpr std::size_t kCollisionGroupBits = 16;
+// The collision groups the body belongs to, its collision_group.
+// Example: SimInputs<quantity::CollisionGroup>
+struct CollisionGroup {
+  // What a kind receives.
+  using Value = math::ActivationMask<std::int32_t, kCollisionGroupBits>;
 };
 
 // How the body is seen (domain/geometry/visual_shape.hpp).

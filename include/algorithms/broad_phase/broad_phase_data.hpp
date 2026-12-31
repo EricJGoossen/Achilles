@@ -134,6 +134,7 @@ struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionMargin> {
 template <>
 struct BroadPhaseFieldTraits<BroadPhaseField::kCollisionGroup> {
   using Assembler = ActivationMaskAssembler<kCollisionGroupCount>;
+  using SharedAs = CollisionGroupSlot;
   using Ordering = policy::ordering::TopologicalOrdering;
   using Layout = policy::layout::PlanarLayout;
   static constexpr std::string_view kName =

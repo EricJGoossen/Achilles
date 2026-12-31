@@ -38,6 +38,9 @@ struct CollisionExtentsSlot;
 // The broad phase's shape radius, read by the narrow phase.
 // Example: using SharedAs = CollisionRadiusSlot;
 struct CollisionRadiusSlot;
+// The broad phase's collision groups, read by a lidar told to ignore some.
+// Example: using SharedAs = CollisionGroupSlot;
+struct CollisionGroupSlot;
 // The shape's frame in its body, read by the narrow phase and the lidar.
 // Example: using SharedAs = CollisionPoseSlot;
 struct CollisionPoseSlot;

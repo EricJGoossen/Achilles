@@ -176,6 +176,14 @@ struct InputBinding<quantity::CollisionPose> {
       broad_phase::BroadPhaseAlgorithm,
       broad_phase::BroadPhaseField::kCollisionPose>;
 };
+// The broad phase's kCollisionGroup.
+// Example: BoundInputT<quantity::CollisionGroup>
+template <>
+struct InputBinding<quantity::CollisionGroup> {
+  using Type = SimInput<
+      broad_phase::BroadPhaseAlgorithm,
+      broad_phase::BroadPhaseField::kCollisionGroup>;
+};
 // The broad phase's kCollisionExtents.
 // Example: BoundInputT<quantity::CollisionExtents>
 template <>
@@ -232,6 +240,11 @@ static_assert(kValueOfItsField<quantity::SpatialAcceleration>);
 static_assert(kValueOfItsField<quantity::CollisionPose>);
 static_assert(kValueOfItsField<quantity::CollisionExtents>);
 static_assert(kValueOfItsField<quantity::CollisionRadius>);
+static_assert(kValueOfItsField<quantity::CollisionGroup>);
+static_assert(
+    quantity::kCollisionGroupBits == kCollisionGroupCount,
+    "quantity::CollisionGroup must hold every broad-phase collision group"
+);
 
 // Whether a truth sensor's quantity goes by its field's own name.
 template <typename Quantity>
