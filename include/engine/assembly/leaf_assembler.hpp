@@ -8,6 +8,7 @@
 #include <bit>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -115,21 +116,23 @@ struct LeafAssembler {
     return TargetScalar(0);
   }
 
-  // Adds the sum of value's lanes into an arithmetic leaf.
+  // Adds the sum of value's lanes named in `lanes` into an arithmetic leaf.
   //
   // TargetScalar: the scalar or its batch.
   // Layout: the field's layout.
   // field0: (out) the leaf's address.
   // value: what's added.
+  // lanes: which lanes are summed, bit i for lane i.
   // Example: Assembler::Accumulate<Batch, PlanarLayout>(p, 0, partial);
   template <typename TargetScalar, typename Layout>
     requires kScalar
   static void Accumulate(
       std::byte* field0,
       size_t /*field_stride_bytes*/,
-      const Value<TargetScalar>& value
+      const Value<TargetScalar>& value,
+      std::uint64_t lanes = ~std::uint64_t{0}
   ) {
-    Layout::template AccumulateLeaf<ScalarType>(field0, value);
+    Layout::template AccumulateLeaf<ScalarType>(field0, value, lanes);
   }
 
   // What a padding row holds when this leaf is a whole field: a
