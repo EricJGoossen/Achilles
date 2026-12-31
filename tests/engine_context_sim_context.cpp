@@ -8,13 +8,17 @@
 // promises: every Step in the list runs exactly once per appearance, left to
 // right, each handed the same context, config and dt. The other half of its
 // contract -- a Step whose FieldEnum isn't hosted fails to compile -- is a
-// static_assert, so it has no runtime test here.
+// static_assert, so it has no runtime test here. SimContext::StepWhile adds a
+// flag checked before every run and a cap on the runs.
 //
 // The Steps below are instrumented fakes (testing.md 5): each records what it
 // saw into row 0 of a real ToyView, so the test can observe call order and
 // arguments without any real algorithm's math in the way.
 #include <gtest/gtest.h>
 
+#include <cstddef>
+
+#include "domain/math/scalar.hpp"
 #include "domain/math/vector3.hpp"
 #include "engine/algorithm.hpp"
 #include "engine/allocation/sim_allocator.hpp"
@@ -23,8 +27,10 @@
 #include "policy/ordering/linear_ordering.hpp"
 #include "support/toy_buffered_field.hpp"
 #include "support/toy_field.hpp"
+#include "support/toy_reduce_field.hpp"
 #include "util/tmp.hpp"
 
+using achilles::domain::math::Scalar;
 using achilles::domain::math::Vector3;
 using achilles::engine::allocation::SimAllocator;
 using achilles::engine::context::SimContext;
@@ -33,6 +39,7 @@ using achilles::engine::context::TopologySlot;
 using achilles::engine::spec::StepLike;
 using achilles::policy::ordering::LinearOrdering;
 using achilles::test_support::MakeToyBufferedSim;
+using achilles::test_support::MakeToyReduceSim;
 using achilles::test_support::MakeToySim;
 using achilles::test_support::SwapToyBuffers;
 using achilles::test_support::ToyAlgorithm;
@@ -40,6 +47,9 @@ using achilles::test_support::ToyBufferedAlgorithm;
 using achilles::test_support::ToyBufferedField;
 using achilles::test_support::ToyCommandRest;
 using achilles::test_support::ToyField;
+using achilles::test_support::ToyReduceAlgorithm;
+using achilles::test_support::ToyReduceField;
+using achilles::test_support::ToyReduceView;
 using achilles::test_support::ToyView;
 using achilles::util::TypeList;
 
@@ -86,6 +96,36 @@ static_assert(StepLike<RecordArgumentsStep>);
 
 float Digits(SimAllocator<ToyAlgorithm>& sim) {
   return sim.ViewFor<ToyAlgorithm>().Load<ToyField::kPosition, float>(0)[0];
+}
+
+// kTotal -= 1, so the flag's final value says how many runs happened.
+struct CountDownStep {
+  using FieldEnum = ToyReduceField;
+
+  template <SimContextLike SimStateT>
+  static void Step(
+      const SimStateT& sim_state, const ToyConfig& /*config*/, float /*dt*/
+  ) {
+    ToyReduceView view = sim_state.template ViewFor<ToyReduceAlgorithm>();
+    const float total = view.Load<ToyReduceField::kTotal, float>(0).Value();
+    view.Store<ToyReduceField::kTotal, float>(0, Scalar<float>(total - 1.0F));
+  }
+};
+static_assert(StepLike<CountDownStep>);
+
+// The flag's value after StepWhile counts it down from `start`.
+template <std::size_t MaxRepeats>
+float CountDownFrom(float start) {
+  SimAllocator<ToyReduceAlgorithm> sim = MakeToyReduceSim(1);
+  ToyReduceView view = sim.ViewFor<ToyReduceAlgorithm>();
+  view.Store<ToyReduceField::kTotal, float>(0, Scalar<float>(start));
+  sim.SimContext()
+      .StepWhile<
+          TypeList<CountDownStep>,
+          ToyReduceAlgorithm,
+          ToyReduceField::kTotal,
+          MaxRepeats>(0.0F, ToyConfig{0.0F});
+  return view.Load<ToyReduceField::kTotal, float>(0).Value();
 }
 
 }  // namespace
@@ -153,6 +193,21 @@ TEST(SimContextStep, ForwardsDtAndConfigToEachStep) {
       sim.ViewFor<ToyAlgorithm>().Load<ToyField::kVelocity, float>(0);
   EXPECT_FLOAT_EQ(recorded[0], 0.25F);
   EXPECT_FLOAT_EQ(recorded[1], 3.0F);
+}
+
+// Runs until the body clears the flag, well under the cap.
+TEST(SimContextStepWhile, StopsWhenTheFlagClears) {
+  EXPECT_FLOAT_EQ(CountDownFrom<10>(3.0F), 0.0F);
+}
+
+// A flag already clear runs nothing: the check comes before each run.
+TEST(SimContextStepWhile, AClearFlagRunsNothing) {
+  EXPECT_FLOAT_EQ(CountDownFrom<10>(0.0F), 0.0F);
+}
+
+// A flag that never clears in time stops at the cap.
+TEST(SimContextStepWhile, NeverRunsMoreThanTheCap) {
+  EXPECT_FLOAT_EQ(CountDownFrom<2>(5.0F), 3.0F);
 }
 
 // The parity lives in the Arena, not in any one View: a context or View
