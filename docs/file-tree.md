@@ -124,6 +124,7 @@ policies share. A base class exists only where they share logic.
 
 - `base_layout.hpp`: `LayoutPolicyLike`, `NoRowTable`, and `BaseLayout`
   with the leaf access every layout shares.
+- `blocked_layout.hpp`: rows a lane group at a time, each its batched value.
 - `planar_layout.hpp`: rows one after another, a fixed stride apart.
 - `segmented_layout.hpp`: rows in segments, each its own record type.
 
