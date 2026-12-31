@@ -9,8 +9,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "achilles/build_config.hpp"
@@ -90,4 +92,31 @@ TEST(GpuRender, RendersAndReadsBackAnImage) {
   std::vector<std::uint8_t> small(3);
   std::vector<float> small_depth(1);
   EXPECT_FALSE(Readback(7, false, small, small_depth));
+}
+
+// A sim may be built on one thread and stepped on another: once released, the
+// context goes to the thread that renders. Run in a process of its own, which
+// that thread's hold on it can't outlive.
+TEST(GpuThread, RendersOnAnotherThreadOnceReleased) {
+  if (WhyUnavailable()) {
+    GTEST_SKIP() << "no GPU";
+  }
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const auto render_elsewhere = [] {
+    CameraView view;
+    view.view = kIdentity;
+    view.projection = kIdentity;
+    view.width = kSize;
+    view.height = kSize;
+    bool read = false;
+    achilles::util::gl::ReleaseContext();
+    std::thread([&] {
+      std::vector<std::uint8_t> rgb(std::size_t{kSize} * kSize * 3);
+      std::vector<float> depth(std::size_t{kSize} * kSize);
+      Render(8, view, {}, {});
+      read = Readback(8, false, rgb, depth);
+    }).join();
+    std::_Exit(read ? 0 : 1);
+  };
+  EXPECT_EXIT(render_elsewhere(), testing::ExitedWithCode(0), "");
 }
