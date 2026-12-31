@@ -70,6 +70,7 @@ adding, moving or deleting a file updates this tree in the same commit.
 ### `geometry/`
 
 - `segment.hpp`, `rectangle.hpp`, `box.hpp`: branch-free shape queries.
+- `barrel.hpp`: a capsule with a curved side, like an omni wheel's roller.
 - `ray.hpp`: a ray and its hit, for range sensors.
 - `swept_box.hpp`: the sphere-swept box every body collides as.
 - `visual_shape.hpp`: the shape a body is drawn as.
