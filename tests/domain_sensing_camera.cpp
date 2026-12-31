@@ -25,6 +25,7 @@
 using achilles::domain::attachment::AttachmentOptions;
 using achilles::domain::attachment::AttachmentTick;
 using achilles::domain::sensing::BasicCamera;
+using achilles::domain::sensing::Camera;
 using achilles::domain::sensing::CameraFrame;
 using achilles::domain::sensing::kCameraMaxInstances;
 
@@ -77,9 +78,23 @@ TEST(CameraParams, RefusesEachOutOfRangeSetting) {
   SmallCamera::Params fov = Small();
   fov.horizontal_fov = 3.5F;
   EXPECT_TRUE(SmallCamera::WhyInvalid(fov).has_value());
+  SmallCamera::Params focal = Small();
+  focal.fx = -1.0F;
+  EXPECT_TRUE(SmallCamera::WhyInvalid(focal).has_value());
   SmallCamera::Params depth = Small();
   depth.far = depth.near;
   EXPECT_TRUE(SmallCamera::WhyInvalid(depth).has_value());
+}
+
+// The hosted camera takes a RealSense's 1280 x 800 color image, and nothing
+// larger.
+TEST(CameraParams, HasRoomForARealsense) {
+  Camera::Params params;
+  params.width = 1280;
+  params.height = 800;
+  EXPECT_FALSE(Camera::WhyInvalid(params).has_value());
+  params.width = 1281;
+  EXPECT_TRUE(Camera::WhyInvalid(params).has_value());
 }
 
 // Constructing one from invalid params is a bug the checks above prevent.
@@ -99,6 +114,38 @@ TEST(CameraImagePoint, MapsSensorPointsOntoTheImage) {
   const auto up_left = camera.ImagePoint(Vector3(2.0F, 0.5F, 0.5F));
   EXPECT_LT(up_left[0], 0.5F);
   EXPECT_LT(up_left[1], 0.5F);
+}
+
+// A calibration's intrinsics go in and come back out, a point on the optical
+// axis lands on the principal point, and one 0.1 m right of it at 2 m lands
+// fx * 0.1 / 2 px further.
+TEST(CameraIntrinsics, SetThePinholeInPixels) {
+  SmallCamera::Params params = Small();
+  params.fx = 40.0F;
+  params.fy = 42.0F;
+  params.cx = 30.0F;
+  params.cy = 26.0F;
+  const SmallCamera camera(AttachmentOptions{}, params);
+  const auto k = camera.GetIntrinsics();
+  EXPECT_NEAR(k.fx, 40.0F, 1e-4F);
+  EXPECT_NEAR(k.fy, 42.0F, 1e-4F);
+  EXPECT_NEAR(k.cx, 30.0F, 1e-4F);
+  EXPECT_NEAR(k.cy, 26.0F, 1e-4F);
+  const auto center = camera.ImagePoint(Vector3(2.0F, 0.0F, 0.0F));
+  EXPECT_NEAR(center[0] * 64.0F, 30.0F, 1e-4F);
+  EXPECT_NEAR(center[1] * 48.0F, 26.0F, 1e-4F);
+  const auto right = camera.ImagePoint(Vector3(2.0F, -0.1F, 0.0F));
+  EXPECT_NEAR(right[0] * 64.0F, 32.0F, 1e-4F);
+}
+
+// Without them the field of view sets the pinhole: 90 degrees across puts the
+// focal length at half the width, square pixels, centered.
+TEST(CameraIntrinsics, ComeFromTheFieldOfViewWhenUnset) {
+  const auto k = SmallCamera(AttachmentOptions{}, Small()).GetIntrinsics();
+  EXPECT_NEAR(k.fx, 32.0F, 1e-4F);
+  EXPECT_NEAR(k.fy, 32.0F, 1e-4F);
+  EXPECT_NEAR(k.cx, 32.0F, 1e-4F);
+  EXPECT_NEAR(k.cy, 24.0F, 1e-4F);
 }
 
 // A body with no extents is unseen; a box is one mesh and a cylinder two
@@ -128,6 +175,31 @@ TEST(CameraObserve, DiesSeeingMoreThanItCanHold) {
       },
       "kCameraMaxInstances"
   );
+}
+
+// An off-center principal point shifts the render as it does ImagePoint: a box
+// straight ahead is drawn around (cx, cy), and no longer mid-image.
+TEST(CameraRead, RendersAroundItsPrincipalPoint) {
+  if constexpr (!achilles::kWithGpu) {
+    GTEST_SKIP() << "no GPU in this build";
+  }
+  if (const std::optional<std::string> why =
+          achilles::util::gl::WhyUnavailable()) {
+    GTEST_SKIP() << *why;
+  }
+  SmallCamera::Params params = Small();
+  params.cx = 12.0F;
+  params.cy = 36.0F;
+  const SmallCamera camera(AttachmentOptions{}, params);
+  auto state = std::make_unique<SmallCamera::State>();
+  See(camera, state.get(), Vector3(2.0F, -0.1F, 0.0F), 0.1F, Vector3(1, 0, 0));
+  CameraFrame frame;
+  camera.Read(
+      AttachmentTick{.stream = 8}, Transform::Identity(), state.get(), &frame
+  );
+  const auto& image = state->images[frame.image];
+  EXPECT_NEAR(image.depth[(36U * 64U) + 12U], 1.9F, 0.02F);
+  EXPECT_TRUE(std::isinf(image.depth[(24U * 64U) + 32U]));
 }
 
 // A box straight ahead renders its color mid-image at its near face's

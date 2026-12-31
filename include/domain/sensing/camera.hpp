@@ -146,6 +146,13 @@ class BasicCamera : public Sensor<
     std::uint32_t height = MaxH;  // px, up to MaxH
     // Radians across the image's width; square pixels set the height's.
     float horizontal_fov = std::numbers::pi_v<float> / 2.0F;
+    // Pinhole intrinsics, as a calibration gives them (a RealSense's fx, fy,
+    // ppx, ppy). Left unset, they come from horizontal_fov and the image's
+    // center instead.
+    float fx = 0.0F;   // px; 0 is unset
+    float fy = 0.0F;   // px; 0 is fx, for square pixels
+    float cx = -1.0F;  // px from the image's left; negative is unset
+    float cy = -1.0F;  // px from the image's top; negative is unset
     // What it sees, in meters along the view axis.
     float near = 0.05F;  // m
     float far = 50.0F;   // m
@@ -162,6 +169,10 @@ class BasicCamera : public Sensor<
       setting::Setting{"width", &Params::width},
       setting::Setting{"height", &Params::height},
       setting::Setting{"horizontal_fov", &Params::horizontal_fov},
+      setting::Setting{"fx", &Params::fx},
+      setting::Setting{"fy", &Params::fy},
+      setting::Setting{"cx", &Params::cx},
+      setting::Setting{"cy", &Params::cy},
       setting::Setting{"near", &Params::near},
       setting::Setting{"far", &Params::far},
       setting::Setting{"background", &Params::background},
@@ -169,7 +180,8 @@ class BasicCamera : public Sensor<
   };
 
   // What's wrong with `params` -- a size past the camera's capacity, a field of
-  // view outside (0, pi), or clip planes out of order -- or nothing.
+  // view outside (0, pi), a negative focal length, or clip planes out of order
+  // -- or nothing.
   //
   // params: its settings.
   // Returns: what's wrong, or nothing.
@@ -183,6 +195,9 @@ class BasicCamera : public Sensor<
     if (!(params.horizontal_fov > 0.0F &&
           params.horizontal_fov < std::numbers::pi_v<float>)) {
       return "Camera: horizontal_fov must be in (0, pi).";
+    }
+    if (params.fx < 0.0F || params.fy < 0.0F) {
+      return "Camera: fx and fy must not be negative.";
     }
     if (params.near <= 0.0F || params.far <= params.near) {
       return "Camera: needs 0 < near < far.";
@@ -205,6 +220,30 @@ class BasicCamera : public Sensor<
   // Its settings, as configured.
   const Params& GetParams() const { return params_; }
 
+  // The pinhole it renders with, in pixels: what a calibration of it would
+  // report.
+  // Example: float focal = camera.GetIntrinsics().fx;
+  struct Intrinsics {
+    float fx = 0.0F;  // focal length across, px
+    float fy = 0.0F;  // focal length down, px
+    float cx = 0.0F;  // principal point, px from the image's left
+    float cy = 0.0F;  // principal point, px from the image's top
+  };
+  // Its pinhole, whether set in pixels or by its field of view.
+  //
+  // Returns: the intrinsics, in px.
+  // Example: Camera::Intrinsics k = camera.GetIntrinsics();
+  Intrinsics GetIntrinsics() const {
+    const float half_width = 0.5F * static_cast<float>(params_.width);
+    const float half_height = 0.5F * static_cast<float>(params_.height);
+    return {
+        half_width * FocalX(),
+        half_height * FocalY(),
+        half_width * (1.0F + CenterX()),
+        half_height * (1.0F + CenterY())
+    };
+  }
+
   // Where a point lands in its image, by the lens's one forward model:
   // distortion belongs here too, once modelled.
   //
@@ -214,8 +253,8 @@ class BasicCamera : public Sensor<
   // Example: auto [u, v] = camera.ImagePoint(point_in_sensor);
   std::array<float, 2> ImagePoint(const math::Vector3<float>& point) const {
     return {
-        0.5F * (1.0F - (FocalX() * point.Y() / point.X())),
-        0.5F * (1.0F - (FocalY() * point.Z() / point.X()))
+        0.5F * (1.0F + CenterX() - (FocalX() * point.Y() / point.X())),
+        0.5F * (1.0F + CenterY() - (FocalY() * point.Z() / point.X()))
     };
   }
 
@@ -452,12 +491,35 @@ class BasicCamera : public Sensor<
 
   // The pinhole's focal length, in half image widths.
   float FocalX() const {
+    if (params_.fx > 0.0F) {
+      return 2.0F * params_.fx / static_cast<float>(params_.width);
+    }
     return 1.0F / std::tan(0.5F * params_.horizontal_fov);
   }
   // The pinhole's focal length, in half image heights.
   float FocalY() const {
+    const float fy = params_.fy > 0.0F ? params_.fy : params_.fx;
+    if (fy > 0.0F) {
+      return 2.0F * fy / static_cast<float>(params_.height);
+    }
     return FocalX() * static_cast<float>(params_.width) /
            static_cast<float>(params_.height);
+  }
+
+  // The principal point's offset right of the image's center, in half image
+  // widths.
+  float CenterX() const {
+    return params_.cx < 0.0F
+               ? 0.0F
+               : (2.0F * params_.cx / static_cast<float>(params_.width)) - 1.0F;
+  }
+  // The principal point's offset below the image's center, in half image
+  // heights.
+  float CenterY() const {
+    return params_.cy < 0.0F
+               ? 0.0F
+               : (2.0F * params_.cy / static_cast<float>(params_.height)) -
+                     1.0F;
   }
 
   // The view (world to GL eye) and perspective projection, column-major.
@@ -496,6 +558,10 @@ class BasicCamera : public Sensor<
     const float f = params_.far;
     view.projection[0] = FocalX();
     view.projection[5] = FocalY();
+    // An off-center principal point shears the frustum; NDC y grows up, and
+    // the eye looks down -z.
+    view.projection[8] = -CenterX();
+    view.projection[9] = CenterY();
     view.projection[10] = (f + n) / (n - f);
     view.projection[11] = -1.0F;
     view.projection[14] = 2.0F * f * n / (n - f);
@@ -511,7 +577,9 @@ class BasicCamera : public Sensor<
   Params params_;  // its settings
 };
 
-// The camera kind the sim hosts: room for 640 x 480 images.
-using Camera = BasicCamera<640, 480>;
+// The camera kind the sim hosts: room for images up to 1280 x 800, each camera
+// sized by its own width and height within that. Every camera's records take
+// that room (~14 MB) whatever it uses; a scene with no camera costs nothing.
+using Camera = BasicCamera<1280, 800>;
 
 }  // namespace achilles::domain::sensing
