@@ -651,7 +651,8 @@ void ConjugacyTermsOp::operator()(
     Scalar* y_mgrad_out,
     Scalar* d_grad_out,
     Scalar* d_d_out,
-    Scalar* grad_grad_out
+    Scalar* grad_grad_out,
+    Scalar* g_mg_out
 ) const {
   const Vector6& d = search.AsVector6();
   Vector6 y = (grad - grad_prev).AsVector6();
@@ -662,6 +663,7 @@ void ConjugacyTermsOp::operator()(
   *d_grad_out += Scalar(d.Dot(grad.AsVector6()));
   *d_d_out += Scalar(d.Dot(d));
   *grad_grad_out += Scalar(grad.AsVector6().Dot(grad.AsVector6()));
+  *g_mg_out += Scalar(grad.AsVector6().Dot(m_grad.AsVector6()));
 }
 
 void ChooseWarmstartOp::operator()(
@@ -756,12 +758,6 @@ void CompositeInertiaOp::operator()(
   *I_c_parent_out += x_up.Apply(I_c);
 }
 
-void ImprovementScaleOp::operator()(
-    const GlobalScalar& trace, GlobalScalar* scale_out
-) const {
-  *scale_out = GlobalScalar(1.0F / std::max(trace.Value(), kMinVal));
-}
-
 void ContactStiffnessOp::operator()(
     const ContactRows& residual,
     const ContactRows& weight,
@@ -798,13 +794,20 @@ void FactorHessianOp::operator()(
     const MotionSubspace& S,
     const Mat6Mask& mask,
     const Transform& x_up,
-    const InertiaOperator<false>& I_H,
+    const Inertia& I,
+    const Transform& x_world,
+    const InertiaOperator<false>& stiffness_target,
+    const InertiaOperator<false>& stiffness_source,
+    const InertiaOperator<false>& children,
     const JointCoordinates& limit_weight,
     const JointCoordinates& limit_residual,
-    InertiaOperator<false>* I_H_parent_out,
+    InertiaOperator<false>* parent_out,
     InertiaOperator<false>* U_out,
     InertiaOperator<true>* D_inv_out
 ) const {
+  InertiaOperator<false> stiffness =
+      x_world.Inverse().Apply(stiffness_target + stiffness_source);
+  InertiaOperator<false> I_H = children + stiffness + I;
   InertiaOperator<false> U(I_H.AsMatrix() * S);
   Matrix6x6 d = (S.Transpose() * U).AsMatrix();
   for (std::size_t k = 0; k < 6; ++k) {
@@ -817,17 +820,18 @@ void FactorHessianOp::operator()(
   InertiaOperator<false> contribution = I_H - U_D_inv * U.Transpose();
   *U_out = U;
   *D_inv_out = D_inv;
-  *I_H_parent_out += x_up.Apply(contribution);
+  *parent_out += x_up.Apply(contribution);
 }
 
 void ConvergedOp::operator()(
     const GlobalScalar& g_mg,
-    const GlobalScalar& scale,
+    const GlobalScalar& trace,
     GlobalScalar* continue_out
 ) const {
-  float improvement = 0.5F * g_mg.Value() * scale.Value();
+  float improvement = 0.5F * g_mg.Value();
+  float threshold = tolerance_ * std::max(trace.Value(), kMinVal);
   *continue_out =
-      GlobalScalar(util::Select(improvement > tolerance_, 1.0F, 0.0F));
+      GlobalScalar(util::Select(improvement > threshold, 1.0F, 0.0F));
 }
 
 }  // namespace achilles::algorithms::contact_solver

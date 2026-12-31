@@ -121,7 +121,7 @@ enum class ContactSolverField : uint8_t {
   // --- Newton's Hessian factors ---
   kBodyStiffnessTarget,  // K_b of the rows a body is a pair's target in (world)
   kBodyStiffnessSource,  // K_b of the rows a body is a pair's source in (world)
-  kHessianInertia,       // I_H: I + K_b, plus what the subtree passes up (body)
+  kHessianInertia,       // what a body's children pass up into its I_H (body)
   kHessianU,             // U_H = I_H S
   kHessianDInv,          // D_H^-1, D_H = S^T U_H + active limit rows' D
 
@@ -139,27 +139,26 @@ enum class ContactSolverField : uint8_t {
   kLimitSearch,    // J search
 
   // --- Whole-sim scalars ---
-  kStep,              // line-search alpha
-  kStepLow,           // alpha bracket, cost decreasing below it
-  kStepHigh,          // alpha bracket, cost increasing above it
-  kRowSlope,          // rows' d cost / d alpha at alpha
-  kRowCurvature,      // rows' d^2 cost / d alpha^2 at alpha
-  kRowCostSmooth,     // rows' cost at qacc_smooth
-  kRowCostWarm,       // rows' cost at the warmstart
-  kSearchMSearch,     // search . M search
-  kSearchMa,          // search . Ma
-  kSearchDotDiff,     // d . y, d = search, y = grad - grad_prev (Hager-Zhang)
-  kDiffDotMDiff,      // y . My, My = Mgrad - Mgrad_prev
-  kDiffDotMgrad,      // y . Mgrad
-  kSearchDotGrad,     // d . grad
-  kSearchNormSq,      // |d|^2
-  kGradNormSq,        // |grad|^2
-  kBeta,              // CG beta
-  kRestart,           // 1 while the next direction must be steepest descent
-  kInertiaTrace,      // trace(M), at the initial pose
-  kImprovementScale,  // 1 / trace(M) (MuJoCo's scale)
-  kGradDotMgrad,      // grad . P grad, twice the expected improvement
-  kContinue,          // 1 while the solve hasn't converged
+  kStep,           // line-search alpha
+  kStepLow,        // alpha bracket, cost decreasing below it
+  kStepHigh,       // alpha bracket, cost increasing above it
+  kRowSlope,       // rows' d cost / d alpha at alpha
+  kRowCurvature,   // rows' d^2 cost / d alpha^2 at alpha
+  kRowCostSmooth,  // rows' cost at qacc_smooth
+  kRowCostWarm,    // rows' cost at the warmstart
+  kSearchMSearch,  // search . M search
+  kSearchMa,       // search . Ma
+  kSearchDotDiff,  // d . y, d = search, y = grad - grad_prev (Hager-Zhang)
+  kDiffDotMDiff,   // y . My, My = Mgrad - Mgrad_prev
+  kDiffDotMgrad,   // y . Mgrad
+  kSearchDotGrad,  // d . grad
+  kSearchNormSq,   // |d|^2
+  kGradNormSq,     // |grad|^2
+  kBeta,           // CG beta
+  kRestart,        // 1 while the next direction must be steepest descent
+  kInertiaTrace,   // trace(M), at the initial pose
+  kGradDotMgrad,   // grad . P grad, twice the expected improvement
+  kContinue,       // 1 while the solve hasn't converged
 
   kCount
 };
@@ -429,7 +428,8 @@ struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessTarget>
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kBodyStiffnessSource>
     : RowField<InertiaOperatorAssembler<ScalarOperationT>> {};
-// I_H: I + K_b, plus what the subtree passes up, in the body frame.
+// What a body's children pass up into its I_H = I + K_b + this, in the body
+// frame.
 // Example: auto field = view.Field<ContactSolverField::kHessianInertia>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kHessianInertia>
@@ -664,15 +664,11 @@ struct ContactSolverFieldTraits<ContactSolverField::kBeta>
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kRestart>
     : GlobalField<ScalarAssembler> {};
-// trace(M) at the initial pose; set once per sim.
+// trace(M) at the initial pose, what the tolerance is relative to; set once per
+// sim.
 // Example: auto field = view.Field<ContactSolverField::kInertiaTrace>();
 template <>
 struct ContactSolverFieldTraits<ContactSolverField::kInertiaTrace>
-    : GlobalField<ScalarAssembler> {};
-// 1 / trace(M), MuJoCo's scale for its tolerance; set once per sim.
-// Example: auto field = view.Field<ContactSolverField::kImprovementScale>();
-template <>
-struct ContactSolverFieldTraits<ContactSolverField::kImprovementScale>
     : GlobalField<ScalarAssembler> {};
 // grad . P grad, P = H^-1 or M^-1: twice the expected improvement.
 // Example: auto field = view.Field<ContactSolverField::kGradDotMgrad>();

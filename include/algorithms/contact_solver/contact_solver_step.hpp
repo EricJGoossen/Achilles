@@ -79,7 +79,7 @@ using engine::op_invoker::OpWalk;
 
 // Once per sim, after ABA at the initial pose (mj_setConst's setInertia0):
 // every body's inverse inertia, body_invweight0 and dof_invweight0, then
-// trace(M) and the tolerance's scale from it.
+// trace(M), which the tolerance is relative to.
 // Example: InvWeightStep::Step(sim_state, config, dt);
 struct InvWeightStep : SolverStep<InvWeightStep> {
   // The stage's passes.
@@ -90,12 +90,10 @@ struct InvWeightStep : SolverStep<InvWeightStep> {
     return engine::op_invoker::Ops<
         OpWalk<ComputeInverseInertiaOp, ForwardBatched>,
         OpWalk<SeedCompositeInertiaOp, LinearBatched>,
-        OpWalk<CompositeInertiaOp, BackwardBatched>,
-        OpWalk<ImprovementScaleOp, Global>>{
+        OpWalk<CompositeInertiaOp, BackwardBatched>>{
         ComputeInverseInertiaOp{},
         SeedCompositeInertiaOp{},
         CompositeInertiaOp{},
-        ImprovementScaleOp{},
     };
   }
 };
@@ -217,7 +215,6 @@ struct UpdateStep : SolverStep<UpdateStep> {
         OpWalk<ConjugacyTermsOp, LinearBatched>,
         OpWalk<ConjugateOp, Global>,
         OpWalk<UpdateSearchOp, LinearBatched>,
-        OpWalk<ConvergenceTermsOp, LinearBatched>,
         OpWalk<ConvergedOp, Global>>{
         StepJointOp{},
         StepBodyAccelerationOp{},
@@ -230,7 +227,6 @@ struct UpdateStep : SolverStep<UpdateStep> {
         ConjugacyTermsOp{},
         ConjugateOp{},
         UpdateSearchOp{},
-        ConvergenceTermsOp{},
         ConvergedOp(sim_config.contact_solver.tolerance),
     };
   }
@@ -261,13 +257,12 @@ struct NewtonFactorStep : SolverStep<NewtonFactorStep> {
     return engine::op_invoker::Ops<
         OpWalk<StepJointOp, LinearBatched>,
         OpWalk<StepBodyAccelerationOp, LinearBatched>,
-        OpWalk<ClearStiffnessOp, LinearBatched>,
+        OpWalk<ClearHessianOp, LinearBatched>,
         OpWalk<ContactForceOp, PairBatched>,
         OpWalk<ContactStiffnessOp, PairBatched>,
         OpWalk<ConstraintForceOp, BackwardBatched>,
         OpWalk<LimitForceOp, LinearBatched>,
         OpWalk<GradientOp, LinearBatched>,
-        OpWalk<SeedHessianOp, LinearBatched>,
         OpWalk<FactorHessianOp, BackwardBatched>,
         OpWalk<HessianBackwardOp, BackwardBatched>,
         OpWalk<HessianForwardOp, ForwardBatched>,
@@ -275,13 +270,12 @@ struct NewtonFactorStep : SolverStep<NewtonFactorStep> {
         OpWalk<ConvergedOp, Global>>{
         StepJointOp{},
         StepBodyAccelerationOp{},
-        ClearStiffnessOp{},
+        ClearHessianOp{},
         ContactForceOp{},
         ContactStiffnessOp{},
         ConstraintForceOp{},
         LimitForceOp{},
         GradientOp{},
-        SeedHessianOp{},
         FactorHessianOp{},
         HessianBackwardOp{},
         HessianForwardOp{},

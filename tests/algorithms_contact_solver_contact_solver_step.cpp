@@ -662,10 +662,10 @@ TEST(Solve, WarmstartedResolveLandsOnTheSameAnswer) {
   EXPECT_NEAR(Qdd(sim, 0) / first, 1.0F, 1e-4F);
 }
 
-// The Setup list's trace(M), the convergence test's scale: the coaxial
+// The Setup list's trace(M), what the tolerance is relative to: the coaxial
 // hinges' M = [[5, 1], [1, 1]], so trace(M) = 6 -- the axle's diagonal
 // includes the wheel's inertia, through the real composite-inertia pass.
-TEST(InvWeightStep, ImprovementScaleIsOneOverTheMassMatrixsTrace) {
+TEST(InvWeightStep, InertiaTraceIsTheMassMatrixs) {
   TempDir dir;
   RegisteredSim sim = MakeCoaxialHinges(dir);
   RunSteps<SetupList>(sim, SimConfig{}, 0.0F);
@@ -673,11 +673,6 @@ TEST(InvWeightStep, ImprovementScaleIsOneOverTheMassMatrixsTrace) {
   auto view = sim.ViewFor<ContactSolverAlgorithm>();
   EXPECT_NEAR(
       (view.Load<ContactSolverField::kInertiaTrace, F>(0).Value()), 6.0F, 1e-5F
-  );
-  EXPECT_NEAR(
-      (view.Load<ContactSolverField::kImprovementScale, F>(0).Value()),
-      1.0F / 6.0F,
-      1e-6F
   );
 }
 
