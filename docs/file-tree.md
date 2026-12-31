@@ -276,8 +276,8 @@ Each has `<name>_data.hpp`, `<name>_ops.hpp` `(.cpp)` and
 
 ## `include/interface/`
 
-- `simulation.hpp`: the `Simulation` object: load, init, step, and handle
-  lookups.
+- `simulation.hpp` `(.cpp)`: the `Simulation` object: load, init, step, and
+  handle lookups.
 - `sim_config.hpp`: the whole sim's config, deriving from each algorithm's.
 - `integrator.hpp` `(.cpp)`: the integrator choices, their names, and the
   step function each resolves to.

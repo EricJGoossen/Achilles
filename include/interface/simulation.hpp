@@ -17,7 +17,6 @@
 #include <vector>
 
 #include "algorithms/registry.hpp"
-#include "algorithms/step_lists.hpp"
 #include "domain/actuation/truth_actuator.hpp"
 #include "domain/archetype/archetype_set.hpp"
 #include "domain/clock/sim_clock.hpp"
@@ -27,12 +26,10 @@
 #include "domain/sensing/truth_sensor.hpp"
 #include "domain/topology/joint_topology.hpp"
 #include "engine/allocation/sim_allocator.hpp"
-#include "interface/archetype_loader.hpp"
 #include "interface/attachment_handle.hpp"
 #include "interface/attachments.hpp"
 #include "interface/integrator.hpp"
 #include "interface/sim_config.hpp"
-#include "interface/sim_config_loader.hpp"
 #include "interface/state_handle.hpp"
 #include "policy/layout/base_layout.hpp"
 #include "policy/layout/planar_layout.hpp"
@@ -42,7 +39,6 @@
 #include "policy/ordering/list_ordering.hpp"
 #include "policy/ordering/pair_ordering.hpp"
 #include "policy/ordering/topological_ordering.hpp"
-#include "util/gl/gpu.hpp"
 
 namespace achilles::interface {
 
@@ -64,7 +60,8 @@ using domain::sensing::truth::WorldTransform;
 
 // The sim, as a program uses it: load a scene and config, Init(), then Step()
 // it, reading sensors and commanding actuators through handles found once.
-// Every throw a caller can meet comes from here.
+// Every throw a caller can meet comes from here. What runs once, outside the
+// tick, is defined in simulation.cpp, so only that file compiles it.
 // Example:
 //   Simulation sim;
 //   sim.LoadArowFile("scene.arow");
@@ -97,10 +94,7 @@ class Simulation {
   //
   // path: the sim_config.yaml file.
   // Example: sim.LoadConfigFile("examples/maze/sim_config.yaml");
-  void LoadConfigFile(const std::string& path) {
-    config_ = LoadSimConfig(path);
-    SetIntegrator(integrator_);
-  }
+  void LoadConfigFile(const std::string& path);
 
   // Loads the scene at `path` and every file it includes, replacing any scene
   // loaded before. Takes effect at the next Init().
@@ -108,9 +102,7 @@ class Simulation {
   // path: the scene's .arow file.
   // Throws: ArchetypeLoadError for a missing, malformed or inconsistent file.
   // Example: sim.LoadArowFile("examples/maze/maze.arow");
-  void LoadArowFile(const std::string& path) {
-    archetypes_ = domain::archetype::ArchetypeSet(LoadArchetypes(path));
-  }
+  void LoadArowFile(const std::string& path);
 
   // Builds the sim from the loaded .arow and runs its Setup list. Without a
   // seed, a fresh one is drawn, read back with Seed() to reproduce the run. On
@@ -120,30 +112,7 @@ class Simulation {
   // Throws: std::runtime_error before LoadArowFile(); std::invalid_argument for
   // an attachment its kind rejects, or a camera with no GPU to render it.
   // Example: sim.Init(42);
-  void Init(std::optional<std::uint64_t> seed = std::nullopt) {
-    if (archetypes_.All().empty()) {
-      throw std::runtime_error(
-          "Simulation::Init() called before Simulation::LoadArowFile() -- no "
-          "archetypes loaded."
-      );
-    }
-    seed_ = seed.value_or(GenerateSeed());
-    try {
-      state_ = Allocator::Build(archetypes_);
-      ConfigureAttachments(state_->context, archetypes_, seed_);
-      if (HasCamera()) {
-        ThrowIfInvalid(util::gl::WhyUnavailable());
-        util::gl::ReleaseContext();  // Step() may run on another thread
-        ThrowIfInvalid(WhyTooManyMeshes());
-      }
-      // Model constants derived from the initial state, and every sensor's
-      // and actuator's starting state (algorithms::Setup).
-      StepIntegrator<algorithms::Setup>(state_->context, config_, 0.0F);
-    } catch (...) {
-      state_.reset();
-      throw;
-    }
-  }
+  void Init(std::optional<std::uint64_t> seed = std::nullopt);
 
   // A seed from the system's random source: what Init() uses when given none.
   //
@@ -255,25 +224,14 @@ class Simulation {
   //
   // Returns: the addresses; empty until a .arow is loaded.
   // Example: for (const JointAddress& joint : sim.Joints()) { ... }
-  std::vector<JointAddress> Joints() const {
-    return archetypes_.JointAddresses();
-  }
+  std::vector<JointAddress> Joints() const;
 
   // The world's up: against gravity, as base_acceleration's linear part
   // normalized, or +z with no gravity. What a FlyCamera rises along.
   //
   // Returns: a unit vector.
   // Example: Vector3<float> up = sim.Up();
-  domain::math::Vector3<float> Up() const {
-    // Every lane of the config holds the same value: the first's.
-    const auto linear = config_.base_acceleration.Linear();
-    const domain::math::Vector3<float> against(
-        linear.X().get(0), linear.Y().get(0), linear.Z().get(0)
-    );
-    const float length = against.Norm();
-    return length > 0.0F ? against * (1.0F / length)
-                         : domain::math::Vector3<float>(0.0F, 0.0F, 1.0F);
-  }
+  domain::math::Vector3<float> Up() const;
 
   // Every sensor and actuator the scene declares, one list per kind, each with
   // its handle, name, instance and joint. For a caller keeping every handle,
@@ -283,41 +241,7 @@ class Simulation {
   // Returns: the lists.
   // Throws: std::runtime_error before Init().
   // Example: auto lists = sim.Attachments();
-  AttachmentLists Attachments() const {
-    const auto& context = Context("Attachments");
-    AttachmentLists lists;
-    archetypes_.ForEachAttachment(
-        seed_,
-        [&](const domain::layout::JointAttachment& attachment,
-            std::size_t /*instance*/,
-            std::size_t local_instance,
-            std::size_t entry,
-            std::uint64_t /*stream*/,
-            const domain::archetype::Archetype& archetype) {
-          // Init() configured every attachment, so its kind is registered.
-          detail::WithKindNamed(
-              detail::AttachmentHandles{},
-              attachment.list,
-              [&]<typename Handle>() {
-                std::get<NamedAttachments<typename Handle::Kind>>(lists)
-                    .push_back(
-                        {.name = attachment.name,
-                         .instance = local_instance,
-                         .handle = Handle::Find(context, entry),
-                         .joint =
-                             {.archetype = archetype.name,
-                              .joint =
-                                  archetype.joint_names.empty()
-                                      ? std::string()
-                                      : archetype.joint_names[attachment.joint],
-                              .instance = local_instance}}
-                    );
-              }
-          );
-        }
-    );
-    return lists;
-  }
+  AttachmentLists Attachments() const;
 
  private:
   // The sim's clock.
@@ -338,63 +262,14 @@ class Simulation {
   //
   // Returns: true if one is.
   // Example: if (HasCamera()) { ... }
-  bool HasCamera() const {
-    for (const auto& archetype : archetypes_.All()) {
-      for (const auto& attachment : archetype.attachments) {
-        if (attachment.list == domain::sensing::Camera::kListName) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
+  bool HasCamera() const;
 
   // What's wrong when the scene has more visible meshes than a camera holds:
   // each body with visual extents is Camera::MeshesFor(its shape) of them.
   //
   // Returns: the reason, or std::nullopt.
   // Example: ThrowIfInvalid(WhyTooManyMeshes());
-  std::optional<std::string> WhyTooManyMeshes() const {
-    using algorithms::attachment::AttachmentField;
-    using algorithms::attachment::AttachmentFieldTraits;
-    using domain::sensing::Camera;
-    std::size_t meshes = 0;
-    for (const auto& archetype : archetypes_.All()) {
-      const auto* extents = domain::archetype::ArchetypeSet::FindField(
-          archetype,
-          AttachmentFieldTraits<AttachmentField::kVisualExtents>::kName
-      );
-      const auto* shape = domain::archetype::ArchetypeSet::FindField(
-          archetype, AttachmentFieldTraits<AttachmentField::kVisualShape>::kName
-      );
-      if (extents == nullptr) {
-        continue;
-      }
-      const std::size_t joints = archetype.tree_structure.size();
-      for (std::size_t i = 0; i < archetype.root_parents.size(); ++i) {
-        for (std::size_t j = 0; j < joints; ++j) {
-          bool visible = false;
-          for (std::size_t leaf = 0; leaf < 3; ++leaf) {
-            visible = visible || extents->At(i, j, leaf, joints) != 0.0;
-          }
-          if (!visible) {
-            continue;
-          }
-          const double code =
-              shape == nullptr ? 0.0 : shape->At(i, j, 0, joints);
-          meshes += Camera::MeshesFor(
-              domain::geometry::ShapeOf(static_cast<float>(code))
-          );
-        }
-      }
-    }
-    if (meshes > domain::sensing::kCameraMaxInstances) {
-      return "the scene has " + std::to_string(meshes) +
-             " visible meshes; a camera can see at most " +
-             std::to_string(domain::sensing::kCameraMaxInstances) + ".";
-    }
-    return std::nullopt;
-  }
+  std::optional<std::string> WhyTooManyMeshes() const;
 
   // Throws for a lookup the user named wrong, if there's a reason.
   //
@@ -415,13 +290,7 @@ class Simulation {
   // Throws: std::runtime_error before Init(); std::invalid_argument for an
   // unknown joint.
   // Example: std::size_t row = JointRow(joint, "State");
-  std::size_t JointRow(const JointAddress& joint, const char* caller) const {
-    const auto& layout =
-        Context(caller)
-            .template LayoutFor<policy::ordering::TopologicalOrdering>();
-    ThrowIfInvalid(archetypes_.WhyInvalid(joint));
-    return archetypes_.RowOf(joint, layout);
-  }
+  std::size_t JointRow(const JointAddress& joint, const char* caller) const;
 
   // The built sim's context, for a call that needs one.
   //

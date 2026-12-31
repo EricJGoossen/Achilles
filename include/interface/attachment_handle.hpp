@@ -161,9 +161,9 @@ class AttachmentHandle {
   // Returns: the state, valid until the next Step().
   // Example: const auto& images = camera.State();
   const typename K::State& State() const {
-    return view_.template Field<Field::kState>()
-        .template Ref<KindState<K>>(row_)
-        ->value;
+    const auto* record =
+        view_.template Field<Field::kState>().template Ref<KindState<K>>(row_);
+    return record->value;
   }
 
   // Its current configuration.
